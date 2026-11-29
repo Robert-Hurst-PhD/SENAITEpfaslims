@@ -45,6 +45,12 @@ RULES = {
     "fda": ROUND_HALF_UP,
 }
 DEFAULT_RULE = "epa"          # the rule when none is set
+# each rule in words, as a working names the rounding it was judged by
+RULE_WORDS = {
+    "iso": "round half to even",
+    "epa": "round half up",
+    "fda": "round half up",
+}
 
 
 def to_decimal(value):

@@ -1450,50 +1450,42 @@
             </tal:d>
           </tal:rp>
 
-          <!-- blanks only: each against the limit it was judged by, and how
-               close it came; the spikes are on Spike QC, the instrument's
-               checks on Calibration. Numbers end at the right; a pass is
-               plain; a column with nothing for the whole run stays, greyed,
-               its reason under its heading (qc_cells.blank_table). -->
-          <tal:bt tal:define="bt python:view.blanks_table(qc)">
-          <section class="pfas-card dr-card" tal:condition="bt/rows">
-            <h3 class="dr-card-title">Blanks</h3>
-            <table class="pfas-table dr-blanks" data-col-resize="data-review-dr-blanks">
+          <!-- blanks only: a column for each blank of a kind the method
+               uses that the run holds; the kinds with one blank share a
+               table, a kind with several has its own, scrolling sideways
+               with the analyte kept in place. Each kind carries its own
+               symbol; each limit is cited by a letter under its table
+               (qc_tabs.blank_tables). The spikes are on Spike QC, the
+               instrument's checks on Calibration. -->
+          <tal:bt tal:define="bts python:view.blank_kind_tables(qc); ti context/@@pfas-type-icons;
+                              rules view/blank_rules">
+          <section class="pfas-card dr-card dr-blank-kind" tal:repeat="bt bts">
+            <h3 class="dr-card-title"><tal:i tal:condition="bt/code"
+                tal:replace="structure python:ti.svg(bt['code'], hidden=True)">icon</tal:i><tal:t tal:replace="bt/title">Method blanks · 7</tal:t></h3>
+            <div class="pfas-muted" tal:condition="bt/several">Scrolls sideways; the analyte column stays in place.</div>
+            <div class="table-wrap">
+            <table class="pfas-table qv-table dr-blanks" data-col-resize="data-review-dr-blanks"
+                   tal:attributes="class python:'pfas-table qv-table dr-blanks qv-sticky' if bt['several'] else 'pfas-table qv-table dr-blanks'">
               <thead><tr><th>Analyte</th>
-                <tal:h tal:repeat="ty bt/types"><tal:n tal:define="hn python:bt['heading_note'].get(ty[0]) or {}">
-                  <th tal:attributes="class python:'is-right num is-muted' if hn.get('value') else 'is-right num'"><tal:t
-                      tal:replace="python:u'%s (%s)' % (ty[0], ty[1]) if ty[1] else ty[0]">LRB (ng/L)</tal:t><span
-                      class="pfas-th-note" tal:condition="hn/value|nothing" tal:content="hn/value">not judged</span></th>
-                  <th tal:attributes="class python:'is-right num is-muted' if hn.get('limit') else 'is-right num'"><tal:t
-                      tal:replace="python:u'%s limit (%s)' % (ty[0], ty[1]) if ty[1] else u'%s limit' % ty[0]">LRB limit (ng/L)</tal:t><span
-                      class="pfas-th-note" tal:condition="hn/limit|nothing" tal:content="hn/limit">not set</span></th>
-                  <th tal:attributes="class python:'is-right num is-muted' if hn.get('pct') else 'is-right num'"><tal:t
-                      tal:replace="python:u'%s (%% of limit)' % ty[0]">LRB (% of limit)</tal:t><span
-                      class="pfas-th-note" tal:condition="hn/pct|nothing" tal:content="hn/pct">not judged</span></th>
-                </tal:n></tal:h></tr></thead>
+                <th class="is-right num" tal:repeat="c bt/columns"><tal:i
+                    tal:replace="structure python:ti.svg(c['code'], hidden=not bt['several'])">icon</tal:i><tal:t
+                    tal:replace="python:c['name'] if bt['several'] else u'%s %s' % (c['kind'], c['name'])">Method blank MB1</tal:t><span
+                    class="pfas-th-note" tal:content="python:u' \u00b7 '.join(x for x in (c['time'], bt['unit']) if x)">09:12 · ng/g</span></th>
+              </tr></thead>
               <tbody><tr tal:repeat="r bt/rows"
                          tal:attributes="class python:{'fail': 'is-fail', 'review': 'is-review'}.get(r.get('state'))">
-                <td><strong tal:content="r/analyte">PFOA</strong></td>
-                <tal:c tal:repeat="c r/cells">
-                  <td tal:attributes="class python:'is-right num is-muted' if c['heading_note'].get('value') else 'is-right num'"><span
-                        tal:attributes="class python:'qv ' + c['cls'] if c['cls'].startswith('qv') else c['cls']; title python:c['tip'] or None;
-                                        data-prov c/prov; role python:'button' if c['prov'] else None;
-                                        tabindex python:0 if c['prov'] else None"
-                        ><tal:t tal:replace="c/text">N.D.</tal:t><span class="qv-word" tal:condition="c/word"
-                        tal:content="c/word">Fail</span></span></td>
-                  <td tal:attributes="class python:'is-right num is-muted' if c['heading_note'].get('limit') else ('is-right num pfas-muted' if c['limit'] == u'not set' else 'is-right num')"
-                      tal:content="python:u'\u2014' if c['heading_note'].get('limit') else c['limit']">0.667</td>
-                  <td tal:attributes="class python:'is-right num is-muted' if c['heading_note'].get('pct') else 'is-right num';
-                                      data-prov c/prov; role python:'button' if c['prov'] else None;
-                                      tabindex python:0 if c['prov'] else None" tal:content="c/pct">30</td>
-                </tal:c>
+                <td class="qv-analyte" tal:content="r/analyte">PFOA</td>
+                <td class="is-right num" tal:repeat="qv_cell r/cells"><metal:m use-macro="context/@@pfas-macros/macros/qc_value" /></td>
               </tr></tbody>
             </table>
-            <div class="dr-line" tal:repeat="n bt/notes"
-                 tal:content="python:u'%s limit: %s' % (n[0], n[1])">LRB limit: below 1/3 x RL</div>
-            <div class="dr-line" tal:repeat="a bt/absent" tal:content="a">No FRB on this worksheet.</div>
+            </div>
+            <ul class="qv-notes qv-letters" tal:condition="bt/refs">
+              <li tal:repeat="n bt/refs"><sup class="qv-cite" tal:content="python:n[0]">a</sup> <tal:t tal:replace="python:n[1]">Method blank: MB &lt; 0.5 x RL</tal:t></li>
+            </ul>
           </section>
-          <p class="dr-empty" tal:condition="not:bt/rows">No blanks are recorded for this run.</p>
+          <div class="dr-line" tal:repeat="qt python:rules.get('absent') or []"
+               tal:content="python:u'No %s on this worksheet.' % qt">No FRB on this worksheet.</div>
+          <p class="dr-empty" tal:condition="not:bts">No blanks are recorded for this run.</p>
           </tal:bt>
 
         </tal:qc_ok>
@@ -1619,23 +1611,116 @@
         </div>
 
         <div class="dr-empty"
-             tal:condition="python:not page['groups'] and not page['pending_spikes'] and not view.final_data_duplicates()">
+             tal:condition="python:not page['sets'] and not page['fortified'] and not page['missing'] and not page['pending_spikes'] and not view.final_data_duplicates()">
           No spike QC results for this worksheet yet.
         </div>
         <p class="dr-verdict" tal:define="fx page/factor|nothing" tal:condition="fx">
           <span class="dr-verdict-why" tal:content="fx/text"></span>
           <a class="btn-sm btn-secondary" tal:attributes="href fx/url" tal:content="fx/label"></a>
         </p>
-        <tal:has tal:condition="page/groups">
-          <div class="qv-legend">
-            <span class="qv qv-review">Review</span><span class="qv qv-fail">Fail</span>
+        <p class="hint" tal:define="req python:[t for t in page['types'] if page['specs'][t]['required']]"
+           tal:condition="req">Required every run: <span tal:replace="python:u', '.join(req)">LFSM</span></p>
+        <div class="dr-line" tal:repeat="m page/missing" tal:content="m">LFSMD not run: the method requires it every run</div>
+        <div class="pfas-banner is-warn" tal:condition="page/spiked_note|nothing"><span tal:content="page/spiked_note">The
+          spiked amounts could not be read.</span></div>
+        <!-- every spiked pair or replicate set of the run, one row each; the
+             whole row opens its table. Each spike is named with its own
+             kind's symbol; a worst value is the number alone, its analyte
+             in the tooltip (qc_tabs.spike_sets) -->
+        <tal:sets tal:condition="page/sets"
+                  tal:define="ti context/@@pfas-type-icons; ch page/chosen; unit page/unit;
+                              pooled python:[s for s in page['sets'] if s['kind'] == 'set']">
+          <section class="pfas-card dr-card" id="dr-spike-pairs">
+            <h3 class="dr-card-title" tal:content="python:u'%s \u00b7 %d' % (u'All sets' if pooled else u'All pairs', len(page['sets']))">All pairs · 4</h3>
+            <div class="pfas-muted">Choose a row to open its table.</div>
+            <div class="table-wrap">
+            <table class="pfas-table dr-pairs" data-col-resize="data-review-spike-pairs">
+              <thead><tr><th>Level</th><th>Pair</th><th class="is-right num">n</th><th>Acquired</th><th>Parent ID</th>
+                <th class="is-right num">Worst recovery</th><th class="is-right num">Worst RPD or RSD</th><th>Verdict</th></tr></thead>
+              <tbody>
+                <tr tal:repeat="s page/sets"
+                    tal:attributes="data-row-open string:${view/batch_url}/@@pfas-data-review?tab=spike_qc&amp;pair=${s/query};
+                                    class python:'is-current' if s is ch else None;
+                                    aria-current python:'true' if s is ch else None">
+                  <td tal:content="s/level">Low</td>
+                  <td><tal:m tal:repeat="m s/members"><span class="pfas-type-cell"><tal:i
+                      tal:replace="structure python:ti.svg(m['code'])">icon</tal:i><span tal:content="m/name">LFSM1</span></span> </tal:m></td>
+                  <td class="is-right num" tal:content="s/n">2</td>
+                  <td class="num" tal:content="python:s['acquired'] or u'\u2014'">2026-11-28 14:02</td>
+                  <td tal:content="s/parent">MILK-0027</td>
+                  <td class="is-right num"><span tal:attributes="class python:'qv ' + s['rec']['cls']; title python:s['rec']['tip'] or None"
+                        tal:content="s/rec/text">62</span></td>
+                  <td class="is-right num"><span tal:attributes="class python:'qv ' + s['prec']['cls']; title python:s['prec']['tip'] or None"
+                        tal:content="s/prec/text">18</span></td>
+                  <td><span tal:attributes="class python:'qv ' + s['verdict']['cls']" tal:content="s/verdict/word">Pass</span></td>
+                </tr>
+              </tbody>
+            </table>
+            </div>
+          </section>
+
+          <form method="get" class="pfas-filterbar" data-autosubmit="data-autosubmit"
+                tal:attributes="action string:${view/batch_url}/@@pfas-data-review">
+            <input type="hidden" name="tab" value="spike_qc" />
+            <div class="pfas-form-field"><label for="dr-pair">Spiked pair</label>
+            <select name="pair" id="dr-pair" class="pfas-select">
+              <option tal:repeat="s page/sets" tal:attributes="value s/key; selected python:'selected' if s is ch else None"
+                      tal:content="s/option">Low</option>
+            </select></div>
+            <noscript><button type="submit" class="btn btn-primary">Show</button></noscript>
+          </form>
+
+          <section class="pfas-card dr-card" id="dr-spike-table" tal:condition="ch">
+            <div class="dr-line dr-pair-meta" tal:condition="ch/meta"><tal:m tal:repeat="m ch/meta"><tal:s
+                tal:condition="not:m/first"> &#183; </tal:s><span class="pfas-type-cell"><tal:i
+                tal:replace="structure python:ti.svg(m['code'])">icon</tal:i><span tal:content="m/name">LFSM1</span></span>
+                <tal:t tal:replace="m/text">injected 14:02</tal:t></tal:m> &#183; parent <tal:p tal:replace="ch/parent">MILK-0027</tal:p><tal:n
+                tal:condition="ch/none"> &#183; LFSMD: none in this run</tal:n></div>
+            <div class="dr-line dr-pair-meta" tal:condition="ch/note" tal:content="ch/note">n</div>
+            <div class="table-wrap">
+            <table class="pfas-table qv-table dr-spike-set" data-col-resize="data-review-spike-set">
+              <thead><tr><th>Analyte</th>
+                <th class="is-right num" tal:repeat="h ch/heads"><tal:i tal:condition="h/code"
+                    tal:replace="structure python:ti.svg(h['code'])">icon</tal:i><tal:t
+                    tal:replace="python:(u'Spiked (%s)' % unit if unit else u'Spiked') if h['text'] == u'Spiked' else h['text']">Spiked (ng/kg)</tal:t></th>
+              </tr></thead>
+              <tbody>
+                <tr tal:repeat="r ch/rows" tal:attributes="class python:{'fail': 'is-fail', 'review': 'is-review'}.get(r.get('state'))">
+                  <td class="qv-analyte" tal:content="r/analyte">PFOA</td>
+                  <td class="is-right num" tal:repeat="qv_cell r/cells"><metal:m use-macro="context/@@pfas-macros/macros/qc_value" /></td>
+                </tr>
+              </tbody>
+            </table>
+            </div>
+            <ul class="qv-notes qv-letters" tal:condition="ch/refs">
+              <li tal:repeat="n ch/refs"><sup class="qv-cite" tal:content="python:n[0]">a</sup> <tal:t tal:replace="python:n[1]">Recovery 70 to 130 %</tal:t></li>
+            </ul>
+          </section>
+        </tal:sets>
+
+        <!-- the fortified blanks: the amount spiked and each kind's recovery -->
+        <section class="pfas-card dr-card" id="dr-fortified" tal:define="fb page/fortified; ti context/@@pfas-type-icons; unit page/unit"
+                 tal:condition="fb">
+          <h3 class="dr-card-title"><tal:k tal:repeat="k fb/kinds"><tal:i tal:replace="structure python:ti.svg(k, hidden=True)">icon</tal:i></tal:k><tal:t
+              tal:replace="python:u'Fortified blank \u00b7 %s' % u', '.join(fb['kinds'])">Fortified blank · LFB</tal:t></h3>
+          <div class="table-wrap">
+          <table class="pfas-table qv-table" data-col-resize="data-review-fortified">
+            <thead><tr><th>Analyte</th><tal:m tal:repeat="m fb/members"><th class="is-right num"
+                  tal:content="python:(u'%s spiked (%s)' % (m['name'], unit)) if unit else (u'%s spiked' % m['name'])">WS-1-LFB1 spiked (ng/kg)</th>
+              <th class="is-right num"><tal:i tal:replace="structure python:ti.svg(m['code'], hidden=True)">icon</tal:i><tal:t
+                  tal:replace="python:u'%s recovery' % m['name']">WS-1-LFB1 recovery</tal:t></th></tal:m></tr></thead>
+            <tbody>
+              <tr tal:repeat="r fb/rows" tal:attributes="class python:{'fail': 'is-fail', 'review': 'is-review'}.get(r.get('state'))">
+                <td class="qv-analyte" tal:content="r/analyte">PFOA</td>
+                <td class="is-right num" tal:repeat="qv_cell r/cells"><metal:m use-macro="context/@@pfas-macros/macros/qc_value" /></td>
+              </tr>
+            </tbody>
+          </table>
           </div>
-          <p class="hint" tal:define="req python:[t for t in page['types'] if page['specs'][t]['required']]"
-             tal:condition="req">Required every run: <span tal:replace="python:u', '.join(req)">LFSM</span></p>
-          <tal:g tal:repeat="qv_group page/groups"><tal:m tal:define="qv_method view/batch_method">
-            <metal:m use-macro="context/@@pfas-macros/macros/qc_values" />
-          </tal:m></tal:g>
-        </tal:has>
+          <ul class="qv-notes qv-letters" tal:condition="fb/refs">
+            <li tal:repeat="n fb/refs"><sup class="qv-cite" tal:content="python:n[0]">a</sup> <tal:t tal:replace="python:n[1]">Recovery 70 to 130 %</tal:t></li>
+          </ul>
+        </section>
         <!-- the duplicates, which Final Data leaves to this tab: each
              duplicate's results naming the sample it duplicates, then the
              RPD of each pair, in the same cells as the spikes, and their
@@ -1770,7 +1855,12 @@
                   <tr class="fd-child" tal:repeat="ch row/children|nothing">
                     <td></td>
                     <td class="qv-analyte fd-child-name" tal:content="ch/analyte">lr-PFOS</td>
-                    <td></td><td class="is-right num">&#8212;</td><td></td>
+                    <td><span class="fd-qual" tal:condition="ch/rule_code|nothing"
+                          tal:attributes="title view/estimate_meaning; aria-label view/estimate_meaning"
+                          tal:content="ch/rule_code">J</span><span class="fd-qual" tal:condition="ch/qualifier|nothing"
+                          tal:content="ch/qualifier">&lt;</span></td>
+                    <td class="is-right num" tal:content="python:ch.get('result') or u'\u2014'">57.6</td>
+                    <td tal:content="python:ch.get('unit') or u'\u2014'">ng/L</td>
                     <td class="is-right num" tal:attributes="data-prov ch/prov|nothing;
                                         role python:'button' if ch.get('prov') else None;
                                         tabindex python:0 if ch.get('prov') else None;
@@ -2081,12 +2171,12 @@
         <div class="ir-file-list">
           <div class="tree-heading">Raw data</div>
           <div tal:content="rf/read">Read from the MassLynx folder</div>
-          <div tal:condition="rf/out_of_order" tal:content="rf/out_of_order">Acquired out of sequence order: S3</div>
           <table class="dr-table" data-col-resize="data-review-dr-table-1">
             <thead><tr><th>Injection</th><th>Raw folder</th><th>Files</th><th>Read as</th><th>SHA-256</th></tr></thead>
             <tbody>
               <tr tal:repeat="i rf/injections">
-                <td tal:content="i/name">S1</td>
+                <td tal:define="ic context/@@pfas-icons"><tal:n tal:replace="i/name">S1</tal:n><tal:w tal:condition="i/late"
+                    tal:replace="structure python:ic.tip('warn', view.OUT_OF_ORDER)">late</tal:w></td>
                 <td tal:content="i/folder">S1.raw</td>
                 <td tal:content="python:u', '.join(u'%s (%s)' % (f['name'], f['sha256'][:12]) for f in i['files'])">files</td>
                 <td tal:content="i/read">S1.mzML</td>

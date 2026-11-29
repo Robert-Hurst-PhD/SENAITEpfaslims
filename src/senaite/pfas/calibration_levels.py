@@ -30,9 +30,22 @@ and the pipeline cannot disagree. Pure; Python 2.7 and 3.
 from __future__ import absolute_import, division, unicode_literals
 
 # ppt (ng/L, ng/kg) in one unit of a reporting unit
-PPT_PER_UNIT = {"ng/l": 1.0, "ng/kg": 1.0, "pg/g": 1.0, "pg/ml": 1.0,
-                "ng/ml": 1000.0, "ng/g": 1000.0, "ug/l": 1000.0, "ug/kg": 1000.0,
-                "µg/l": 1000.0, "µg/kg": 1000.0, "mg/kg": 1e6}
+# (the one table of concentration scales: ppt, ppb and ppm by name too)
+PPT_PER_UNIT = {"ng/l": 1.0, "ng/kg": 1.0, "pg/g": 1.0, "pg/ml": 1.0, "ppt": 1.0,
+                "ng/ml": 1000.0, "ng/g": 1000.0, "ug/l": 1000.0, "ug/kg": 1000.0, "ppb": 1000.0,
+                "µg/l": 1000.0, "µg/kg": 1000.0, "mg/kg": 1e6, "mg/l": 1e6, "ug/ml": 1e6, "ug/g": 1e6,
+                "µg/ml": 1e6, "µg/g": 1e6, "ppm": 1e6}
+
+
+def same_scale(a, b):
+    """Whether two concentration units are one scale (ng/L and ng/kg; ng/mL
+    and ppb); a unit not given is no conflict, an unknown one only matches
+    itself."""
+    a, b = (a or u"").strip().lower(), (b or u"").strip().lower()
+    if not a or not b or a == b:
+        return True
+    fa, fb = PPT_PER_UNIT.get(a), PPT_PER_UNIT.get(b)
+    return fa is not None and fa == fb
 PATH = ("instrument_verification", "calibration")
 PPT, EXTRACT = "ppt", "ng/mL"
 UNITS = (EXTRACT, PPT)

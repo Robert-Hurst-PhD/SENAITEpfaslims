@@ -32,6 +32,9 @@ from .models import (
 # `source` string. The review queue matches on these, never on display text.
 # ─────────────────────────────────────────────────────────────────────────────
 KIND_IS_RESPONSE = "is_response"
+# the code an injection standard's response failure is filed under: its own,
+# never the surrogate recovery's
+IS_RESPONSE_TAG  = "(IS)"
 KIND_RT          = "rt"
 KIND_ION_RATIO   = "ion_ratio"
 KIND_CALIBRATION = "calibration"
@@ -184,17 +187,13 @@ def is_raw_check(
     matrix: str = "",
 ) -> list[ISRawResult]:
     """
-    Labelled-compound PEAK AREA against the ICAL average (the profile's
-    ``is_response: vs_ical_avg``).
+    An INJECTION INTERNAL STANDARD's PEAK AREA against the ICAL average (the
+    profile's ``is_response: vs_ical_avg``), a failure filed as
+    IS_RESPONSE_TAG. A surrogate (extracted internal standard) is not judged
+    here: it is judged by its recovery alone, so it has no result.
 
-    Dilution is handled by ROLE, not by injection type:
-
-      * a SURROGATE (extracted internal standard) is added before extraction
-        and diluted with the sample: its area is scaled back by the recorded
-        factor before comparison.
-
-      * the INJECTION INTERNAL STANDARD is added at reconstitution, AFTER the
-        dilution: it is compared as measured, and a drop is a real finding.
+    The injection standard is added at reconstitution, AFTER any dilution:
+    it is compared as measured, and a drop is a real finding.
 
     Roles come from the method, else the AnalysisService's `pfas_role`.
     """
@@ -224,27 +223,24 @@ def is_raw_check(
                                  and keyword not in surrogates)
     else:
         is_injection_standard = is_compound in injection_is_names()
+    # the area screen judges the injection standards only: a surrogate is
+    # judged by its recovery (the surrogate recovery check), never its area
+    if not is_injection_standard:
+        return []
 
     def corrected(row):
         """Area, undiluted-equivalent. A dilution made at the bench records
-        how each labelled standard was handled (is_handling / sur_handling:
-        not_added, topped_up, added): one not added was diluted with the
-        extract, so its area is read at 1 / fold and scaled back; one added or
-        topped up is read as measured. Without a record: a surrogate is
-        scaled, the injection IS read as measured (added after dilution)."""
+        how the injection standard was handled (is_handling: not_added,
+        topped_up, added): one not added was diluted with the extract, so its
+        area is read at 1 / fold and scaled back; one added or topped up, or
+        with no record, is read as measured (added after dilution)."""
         if row.response is None:
             return None
         entry = dilutions.get(row.injection_name)
         if not entry:
             return row.response
         factor = entry.get("factor")
-        handling = entry.get("is_handling" if is_injection_standard else "sur_handling") or ""
-        if handling == "not_added":
-            scale = True
-        elif handling in ("added", "topped_up"):
-            scale = False
-        else:
-            scale = not is_injection_standard
+        scale = (entry.get("is_handling") or "") == "not_added"
         return row.response * factor if (scale and factor) else row.response
 
     from .importer import classify_injection
@@ -326,18 +322,14 @@ def is_raw_check(
                             pct_ccv, ccv_lo, ccv_hi))
                     fail_evaluate.append(ccv_evaluate)
             if fails:
-                note = ""
-                if r.injection_name in dilutions:
-                    note = (" (injection IS — not diluted)"
-                            if is_injection_standard
-                            else " (surrogate, dilution-corrected)")
+                note = " (injection IS — not diluted)" if r.injection_name in dilutions else ""
                 flag = QCFlag(
-                    source="SUR-IS Response Table",
-                check_kind=KIND_IS_RESPONSE,
+                    source="IS Response Table",
+                    check_kind=KIND_IS_RESPONSE,
                     analyte=is_compound,
                     injection_name=r.injection_name,
                     value="; ".join(fails) + note,
-                    issue="(SUR)",
+                    issue=IS_RESPONSE_TAG,
                     # advisory only when every rule that failed is Evaluate
                     advisory=all(fail_evaluate),
                 )
@@ -356,7 +348,7 @@ def is_raw_check(
             flag=flag,
             window_min=lo, window_max=hi, configured=configured or not ical_owed, judged_pct=judged,
             ccv_min=ccv_lo, ccv_max=ccv_hi,
-            std_role="injection_is" if is_injection_standard else "surrogate",
+            std_role="injection_is",
         ))
 
     return results
@@ -1231,6 +1223,35 @@ def calibration_check_profiled(
     return results
 
 
+def rt_band(avg_rt, rrt_tol_pct=None, rt_tol_abs_min=None):
+    """(low, high) of the method's RT band about `avg_rt` (rt_outside's
+    tolerance: relative where set, else absolute); None with neither or no
+    mean."""
+    if not avg_rt:
+        return None
+    if rrt_tol_pct is not None:
+        return avg_rt * (1 - rrt_tol_pct / 100.0), avg_rt * (1 + rrt_tol_pct / 100.0)
+    if rt_tol_abs_min is not None:
+        return avg_rt - rt_tol_abs_min, avg_rt + rt_tol_abs_min
+    return None
+
+
+def rt_outside(rt, avg_rt, rrt_tol_pct=None, rt_tol_abs_min=None):
+    """Whether a retention time lies outside the method's RT band about the
+    calibrators' mean `avg_rt`: its relative deviation over `rrt_tol_pct`
+    where that is set, else its distance over `rt_tol_abs_min` minutes.
+    Neither set, or no time or mean, is no band: False. The QC RT rule
+    (rrt_check_profiled) and the raw engine's choice of a peak
+    (raw_run._identified) both judge by it."""
+    if not rt or not avg_rt:
+        return False
+    if rrt_tol_pct is not None:
+        return abs(rt / avg_rt - 1.0) * 100 > rrt_tol_pct
+    if rt_tol_abs_min is not None:
+        return abs(rt - avg_rt) > rt_tol_abs_min
+    return False
+
+
 def rrt_check_profiled(
     profile: MethodProfile,
     rows: list[InstrumentRow],
@@ -1261,10 +1282,11 @@ def rrt_check_profiled(
         rt = r.observed_rt
         flag = None
         pct_dev = None
+        outside = rt_outside(rt, avg_rt, conf.rrt_tol_pct, conf.rt_tol_abs_min)
         if rt and avg_rt:
             pct_dev = (rt / avg_rt) - 1.0
             if conf.rrt_tol_pct is not None:
-                if abs(pct_dev) * 100 > conf.rrt_tol_pct:
+                if outside:
                     flag = QCFlag(
                         source=f"{profile.method_id} RRT",
                 check_kind=KIND_RT,
@@ -1274,7 +1296,7 @@ def rrt_check_profiled(
                               f"> ±{conf.rrt_tol_pct}%",
                         advisory=advisory,
                     )
-            elif abs(rt - avg_rt) > conf.rt_tol_abs_min:
+            elif outside:
                 flag = QCFlag(
                     source=f"{profile.method_id} RT",
                     check_kind=KIND_RT,

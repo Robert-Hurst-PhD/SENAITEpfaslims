@@ -83,6 +83,24 @@ class ProvenanceStore(object):
         finally:
             conn.close()
 
+    def records_of_kind(self, batch_id, kind):
+        """{key: record} of one kind on a run (the Spike QC tab's spiked
+        amounts); {} when the store does not exist or holds none. A read
+        never creates the store."""
+        import os
+        if not batch_id or not os.path.exists(self.db_path):
+            return {}
+        conn = self._connect()
+        try:
+            if not conn.execute("SELECT name FROM sqlite_master WHERE name='value_provenance'").fetchone():
+                return {}
+            # through sqlite_rows: a Python 2 sqlite3.Row refuses this module's
+            # unicode keys
+            return dict((r["key"], self._load(r)) for r in as_dicts(conn.execute(
+                "SELECT * FROM value_provenance WHERE batch_id=? AND kind=?", (batch_id, kind)).fetchall()))
+        finally:
+            conn.close()
+
     def get(self, batch_id, key):
         """The record for a key: exact, else the same kind and analyte on the
         injection whose concat id starts with the key's injection (a page

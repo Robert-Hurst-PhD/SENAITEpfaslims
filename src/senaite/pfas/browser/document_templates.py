@@ -250,7 +250,7 @@ class PFASDocumentTemplatesView(ViewHelpers, GateMixin, BrowserView):
 
     @staticmethod
     def kind_group(kind):
-        if kind in ("label", "extraction_label"):
+        if kind in ("label", "extraction_label", "sample_label"):
             return u"labels"
         if kind == "coa":
             return u"certificates"

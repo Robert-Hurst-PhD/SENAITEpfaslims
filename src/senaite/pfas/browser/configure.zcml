@@ -1517,4 +1517,93 @@
       permission="zope2.View"
       />
 
+  <!-- Field sample submission (field_contract.VIEW_NAMES): the client's project
+       page and Field plan, its JSON, and the phone page with its service worker
+       and manifest. A signed-in sampler is a client: the wall lists in perms.py
+       name each one. -->
+  <browser:page
+      name="pfas-client-project"
+      for="*"
+      class=".client_project.ClientProjectView"
+      permission="zope2.View"
+      />
+  <browser:page
+      name="pfas-field-map"
+      for="*"
+      class=".field_map.FieldMapView"
+      permission="zope2.View"
+      />
+  <browser:page
+      name="pfas-field-kit"
+      for="*"
+      class=".field_kit.FieldKitView"
+      permission="zope2.View"
+      />
+  <browser:page
+      name="pfas-field-kit-labels"
+      for="*"
+      class=".field_kit.FieldKitLabelsView"
+      permission="zope2.View"
+      />
+  <browser:page
+      name="pfas-field-params-json"
+      for="*"
+      class=".field_api.ParamsJSON"
+      permission="zope2.View"
+      />
+  <browser:page
+      name="pfas-field-people-json"
+      for="*"
+      class=".field_api.PeopleJSON"
+      permission="zope2.View"
+      />
+  <browser:page
+      name="pfas-field-plan-json"
+      for="*"
+      class=".field_api.PlanJSON"
+      permission="zope2.View"
+      />
+  <browser:page
+      name="pfas-field-point-json"
+      for="*"
+      class=".field_api.PointJSON"
+      permission="zope2.View"
+      />
+  <browser:page
+      name="pfas-sampling"
+      for="*"
+      class=".field_sampling.SamplingPage"
+      permission="zope2.View"
+      />
+  <browser:page
+      name="pfas-sampling-manifest"
+      for="*"
+      class=".field_sampling.Manifest"
+      permission="zope2.Public"
+      />
+  <browser:page
+      name="pfas-sampling-pack"
+      for="*"
+      class=".field_api.SamplingPack"
+      permission="zope2.View"
+      />
+  <browser:page
+      name="pfas-sampling-start"
+      for="*"
+      class=".field_api.SamplingStart"
+      permission="zope2.View"
+      />
+  <browser:page
+      name="pfas-sampling-sw"
+      for="*"
+      class=".field_sampling.ServiceWorker"
+      permission="zope2.Public"
+      />
+  <browser:page
+      name="pfas-sampling-sync"
+      for="*"
+      class=".field_api.SamplingSync"
+      permission="zope2.View"
+      />
+
 </configure>

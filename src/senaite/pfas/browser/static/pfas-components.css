@@ -2355,6 +2355,27 @@ td[data-limit-box] .pfas-placard, tr[data-limit-box] .pfas-placard { margin-left
 .pfas-limit-box > .pfas-placard { flex: none; align-self: center; }
 .pfas-limit-w { min-width: 0; white-space: normal; overflow-wrap: break-word; }
 
+/* ── field plan: the client project page's Field plan (pfas-field-plan.js) ──
+   its shared rules go here, under this line */
+.pfas-fp-card, .pfas-fp-sec { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card);
+  padding: var(--sp-4); margin-bottom: var(--sp-4); }
+.pfas-fp-sec h3, .pfas-fp-card h2 { margin: 0 0 var(--sp-2); font-family: var(--font-heading); font-size: var(--fs-md); font-weight: var(--fw-heading); }
+.pfas-fp-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-1) var(--sp-4); margin: 0; }
+.pfas-fp-facts dt { color: var(--text-muted); }
+.pfas-fp-facts dd { margin: 0; }
+.pfas-fp-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) 0;
+  border-top: 1px solid var(--line); }
+.pfas-fp-row:first-of-type { border-top: 0; }
+.pfas-fp-name { font-weight: var(--fw-strong); min-width: 12ch; }
+.pfas-fp-low { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--text-muted); font-size: var(--fs-sm); }
+.pfas-fp-add { margin-top: var(--sp-3); display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.pfas-fp-point { border-top: 1px solid var(--line); padding-top: var(--sp-2); margin-top: var(--sp-2); }
+.pfas-fp-locs { margin-left: var(--sp-5); }
+.pfas-fp-loc.is-off { color: var(--text-muted); }
+.pfas-fp-lab { font-size: var(--fs-sm); font-weight: var(--fw-strong); }
+.pfas-fp-flag { color: var(--s-warn-text); font-size: var(--fs-sm); }
+.pfas-fp .alert ul { margin: 0; padding-left: var(--sp-4); }
+
 /* ── Motion across the app (shared): each on a token, transform and opacity
    only, at once with reduced motion (the tokens read 0) ─────────────────── */
 @keyframes pfas-fade-in { from { opacity: 0; } to { opacity: 1; } }
@@ -2514,3 +2535,19 @@ td img.pfas-core-img { display: none; }
   .pfas-nav-menu, .pfas-menu, .pfas-fab-item { background: var(--surface-raised); }
   .pfas-toast { background: var(--frame); }
 }
+
+/* ── keypad: the phone's number keypad (pfas-sampling.js) ──────────────────
+   its shared rules go here, under this line */
+/* three columns of digits and a side column for Delete and the page's own
+   keys; every key is a thumb's width high, wet gloves included */
+.pfas-keypad { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: var(--sp-2); }
+.pfas-keypad-keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.pfas-keypad-side { display: flex; flex-direction: column; gap: var(--sp-2); }
+.pfas-keypad-key { min-height: 60px; padding: 0 var(--sp-2); font: inherit; font-size: var(--fs-xl); font-weight: var(--fw-strong);
+  font-variant-numeric: tabular-nums; color: var(--text); background: var(--surface-raised);
+  border: 1.5px solid var(--line-strong); border-radius: var(--radius-lg); cursor: pointer; touch-action: manipulation; }
+.pfas-keypad-key:active { background: var(--accent-soft); }
+.pfas-keypad-key:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.pfas-keypad-side .pfas-keypad-key { font-size: var(--fs-md); }
+.pfas-keypad-side .pfas-keypad-key.is-tall { flex: 1; }
+.pfas-keypad-key[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }

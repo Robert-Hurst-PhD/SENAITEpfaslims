@@ -227,6 +227,15 @@ def setup_handler(context):
     except Exception as e:
         logger.warning("EDD export settings not seeded: %s", e)
 
+    # ── Matrix codes the lookup knows (an old seeded value only) ─────
+    try:
+        from senaite.pfas.migrations import edd_matrix_codes
+        recoded = edd_matrix_codes.run(portal, apply=True)
+        if recoded:
+            logger.info("EDD matrix codes updated on: %s", ", ".join(recoded))
+    except Exception as exc:
+        logger.error("EDD matrix codes not updated: %s", exc)
+
     # ── Reagent lots: where each expiry came from, recorded once ─────────
     _migrate_expiry_source(portal)
 
@@ -584,6 +593,16 @@ def post_install(context):
     # fails is logged and the install goes on, an import that fails raises.
     from senaite.pfas.method_profile_store import (
         refresh_analyte_sets, seed_default_profiles)
+
+    # ── The QC database brought to its schema, its file copied first ──────
+    # (qc_schema.backup: an older add-on refuses a newer schema, so a
+    # rollback restores that copy)
+    try:
+        from senaite.pfas.qc.store import QCResultStore
+        QCResultStore()
+        logger.info("QC database at its schema")
+    except Exception as exc:
+        logger.error("The QC database could not be brought to its schema: %s", exc)
 
     # ── Automation service-account group ──────────────────────────────────
     try:

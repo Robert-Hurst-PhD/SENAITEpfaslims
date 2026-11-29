@@ -305,7 +305,60 @@
     }
     return { nodes: fold(nodes), pos: pos, closed: false };
   }
-  function sub(text) { return esc(text).replace(/_\{([^}]*)\}/g, "<sub>$1</sub>"); }
+  /* A symbol's subscripts and superscripts are drawn as such, never as "_"
+     or "^": "_{x}" or "_x" is a subscript, "^{x}" or "^x" a superscript,
+     and the Unicode forms (c₀, r²) the same. The escaped text is marked up,
+     so no data reaches the page unescaped; each marked symbol reads by its
+     accessible name ("A sub IS", "r sup 2"). */
+  var SUBS = "₀₁₂₃₄₅₆₇₈₉", SUPS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+  var SCRIPT = /([A-Za-z0-9À-ɏ̀-ͯͰ-Ͽ]*)((?:_\{[^}]*\}|_[A-Za-z0-9]+|\^\{[^}]*\}|\^[A-Za-z0-9]+|[₀-₉]+|[⁰¹²³⁴-⁹]+)+)/g;
+  var MARK = /_\{([^}]*)\}|_([A-Za-z0-9]+)|\^\{([^}]*)\}|\^([A-Za-z0-9]+)|([₀-₉]+)|([⁰¹²³⁴-⁹]+)/g;
+  function digits(s, set) { return s.replace(/./g, function (c) { return String(set.indexOf(c)); }); }
+  function sub(text) {
+    return esc(text).replace(SCRIPT, function (all, base, marks) {
+      var vis = base, said = [base], m;
+      MARK.lastIndex = 0;
+      while ((m = MARK.exec(marks))) {
+        var low = m[1] != null ? m[1] : m[2] != null ? m[2] : m[5] != null ? digits(m[5], SUBS) : null;
+        var high = m[3] != null ? m[3] : m[4] != null ? m[4] : m[6] != null ? digits(m[6], SUPS) : null;
+        vis += low != null ? "<sub>" + low + "</sub>" : "<sup>" + high + "</sup>";
+        said.push(low != null ? "sub " + low : "sup " + high);
+      }
+      return '<span class="pv-script" role="img" aria-label="' + said.join(" ").trim() + '">' + vis + "</span>";
+    });
+  }
+  /* text that names terms (a term's or a step's words): each term's symbol
+     drawn with its subscripts as a whole word, every other word as written
+     (a sample name keeps its "_") */
+  function marked(text, terms) {
+    text = String(text == null ? "" : text);
+    var syms = (terms || []).map(function (t) { return t.symbol; })
+      .filter(function (s) { return s && sub(s) !== esc(s); })
+      .sort(function (a, b) { return b.length - a.length; });
+    var out = "", i = 0;
+    while (i < text.length) {
+      var hit = null;
+      for (var n = 0; n < syms.length && !hit; n++) {
+        var s = syms[n], a = text.charAt(i - 1), b = text.charAt(i + s.length);
+        if (text.substr(i, s.length) === s && !(a && WORD.test(a)) && !(b && WORD.test(b))) { hit = s; }
+      }
+      if (hit) { out += sub(hit); i += hit.length; } else { out += esc(text.charAt(i)); i += 1; }
+    }
+    return out;
+  }
+  /* the words of an equation no term names: what a check of a working
+     reads to find a symbol left without a definition */
+  function unnamed(formula, terms) {
+    var left = [];
+    (function walk(nodes) {
+      nodes.forEach(function (x) {
+        if (x.k === "atom") { left.push(x.text); }
+        if (x.k === "group") { walk(x.nodes); }
+        if (x.k === "frac") { walk(x.num); walk(x.den); }
+      });
+    })(parse(lex(split(formula).eq, terms || []), 0, null).nodes);
+    return left;
+  }
   function draw(nodes) {
     return nodes.map(function (x) {
       if (x.k === "sp") { return " "; }
@@ -421,7 +474,8 @@
     });
   }
   var equation = { esc: esc, colour: colour, split: split, html: html, block: block, lines: lines, inline: inline,
-                   key: key, terms: termsTable, window: windowHtml, hover: hover };
+                   key: key, terms: termsTable, window: windowHtml, hover: hover, sub: sub, marked: marked,
+                   unnamed: unnamed };
   g.PFAS = g.PFAS || {};
   g.PFAS.equation = equation;
   if (typeof module !== "undefined" && module.exports) { module.exports.equation = equation; }
@@ -431,6 +485,9 @@
   "use strict";
   if (typeof document === "undefined") { return; }   /* node: the helpers above only */
   var doc = document;
+  /* what the keypad anchor adds: it sets later.<name>, which joins
+     PFAS.components after the components object is made (the end) */
+  var later = {};
 
   /* theme: applied as early as the script runs, before first paint of the body */
   function theme(set) {
@@ -4697,6 +4754,44 @@
     });
   }
 
+  /* ── keypad: the phone's number keypad (pfas-sampling.js) ─────────────────
+     its controls go here, under this line, exported as later.keypad */
+  /* A meter reading typed with one gloved thumb, where a stepper is no use:
+     digits, a decimal point, a sign and Delete as big keys, and a column
+     beside them for the page's own keys (the phone's Below range).
+     press(value, key) is the whole rule: one decimal point, the sign leads,
+     a lone leading zero gives way to the next digit, at most 8 characters.
+     valid(value) is a whole signed decimal, never "-" or "7.". */
+  var KEYPAD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "sign", "0", "."];
+  var KEYPAD_WORDS = { sign: "Change the sign", ".": "Decimal point", del: "Delete the last digit" };
+  function keypadPress(value, key) {
+    var v = String(value == null ? "" : value), neg = v.charAt(0) === "-", body = neg ? v.slice(1) : v;
+    if (key === "del") { return v.slice(0, -1); }
+    if (key === "sign") { return neg ? body : "-" + body; }
+    if (v.length >= 8) { return v; }
+    if (key === ".") {
+      if (body.indexOf(".") >= 0) { return v; }
+      return (neg ? "-" : "") + (body === "" ? "0." : body + ".");
+    }
+    if (!/^\d$/.test(key)) { return v; }
+    if (body === "0") { body = ""; }
+    return (neg ? "-" : "") + body + key;
+  }
+  function keypadValid(value) { return /^-?\d+(\.\d+)?$/.test(String(value == null ? "" : value)); }
+  function keypadMarkup(opts) {
+    var o = opts || {}, keys = "";
+    KEYPAD_KEYS.forEach(function (k) {
+      var face = k === "sign" ? "±" : k;
+      keys += '<button type="button" class="pfas-keypad-key" data-key="' + k + '"' +
+        (KEYPAD_WORDS[k] ? ' aria-label="' + KEYPAD_WORDS[k] + '"' : "") + ">" + face + "</button>";
+    });
+    return '<div class="pfas-keypad" role="group" aria-label="' + esc(o.label || "Number pad") + '">' +
+      '<div class="pfas-keypad-keys">' + keys + "</div>" +
+      '<div class="pfas-keypad-side"><button type="button" class="pfas-keypad-key is-del" data-key="del" aria-label="' +
+      KEYPAD_WORDS.del + '">Delete</button>' + (o.side || "") + "</div></div>";
+  }
+  later.keypad = { press: keypadPress, valid: keypadValid, markup: keypadMarkup, KEYS: KEYPAD_KEYS };
+
   /* ── .pfas-menu: a context menu, or an Actions button's list ─────────────
      menu.open(items, opts) draws one menu at a time, fixed to the viewport
      and appended to the body (over the drawer and the page's dialogs).
@@ -6292,4 +6387,7 @@
                              tiles: { init: initTiles, open: openTile, spec: tileSpec, act: actOf, press: pressAct },
                              hier: { init: initHierAll, band: band, drawBand: bandOf, select: hierSelect, view: showView },
                              equation: { init: initEquations, draw: drawEquations, open: openEquation } };
+  for (var laterName in later) {
+    if (Object.prototype.hasOwnProperty.call(later, laterName)) { window.PFAS.components[laterName] = later[laterName]; }
+  }
 })();

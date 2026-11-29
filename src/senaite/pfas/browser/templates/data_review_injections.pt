@@ -6,7 +6,7 @@
            choice remembered (data-fold-store); its summary line says how
            many and how many were corrected, and when a correction waits -->
       <details class="pfas-sec dr-card" id="dr-injections" data-sec="injections"
-               tal:define="inj view/identity_injections; rm context/@@pfas-row-menu; ti context/@@pfas-type-icons;
+               tal:define="inj view/identity_injections; rm context/@@pfas-row-menu; ti context/@@pfas-type-icons; ic context/@@pfas-icons;
                            fold view/injections_in_raw_tab" tal:condition="inj"
                tal:attributes="open python:None if fold else 'open';
                                data-fold-store python:'pfas.raw.injections.open' if fold else None">
@@ -18,7 +18,7 @@
           <li class="bench-bad" tal:content="view/IDENTITY_PENDING">Pending</li>
         </ul>
         <table class="pfas-table dr-injections" data-col-resize="data-review-injections">
-          <thead><tr><th>Injection</th><th>Judged as</th><th>Sample</th><th class="is-right num">Compounds</th></tr></thead>
+          <thead><tr><th>Injection</th><th>Judged as</th><th>Sample</th><th>Acquired</th></tr></thead>
           <tbody><tr tal:repeat="i inj"
                      tal:attributes="data-identity-injection i/injection; data-identity-role i/role;
                                      data-identity-label i/role_label; data-row-actions i/actions">
@@ -28,7 +28,10 @@
                                   title i/marker/title"
                   tal:content="i/marker/text">Corrected</span></td>
             <td tal:content="python:i['sample_id'] or u'\u2014'">S-1</td>
-            <td class="is-right num" tal:content="i/compounds">32</td>
+            <td class="dr-acquired" tal:attributes="data-sort-value i/acquired_at"><time tal:condition="i/acquired"
+                  tal:attributes="datetime i/acquired_at" tal:content="i/acquired">2026-10-27 09:14</time><tal:n
+                  tal:condition="not:i/acquired">&#8212;</tal:n><tal:w tal:condition="i/late"
+                  tal:replace="structure python:ic.tip('warn', view.OUT_OF_ORDER)">late</tal:w></td>
           </tr></tbody>
         </table>
         </div>

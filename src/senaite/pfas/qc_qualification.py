@@ -182,7 +182,6 @@ INJECTION_FLAG_TAGS = (
     (u"(QQ)", u"Ion ratio"),
     (u"(J)", u"S/N"),
     (u"(N.C.)", u"S/N"),
-    (u"(SUR)", u"Surrogate"),
 )
 LABELLED_ROLES = (u"internal standard", u"surrogate")
 
@@ -191,8 +190,8 @@ def injection_flag_qc_types(flag, role=u"", std_role=u""):
     """The QC Summary types a field sample's injection flag qualifies under,
     in order, each once. A recovery tag on a labelled standard is its
     surrogate recovery. An injection standard's flag is never a surrogate
-    one: the engine tags an IS response failure "(SUR)" too, and that
-    failure is the QC Summary's IS row, which holds."""
+    one: its response failure ("(IS)") is the QC Summary's IS row, which
+    holds."""
     text = flag or u""
     if std_role == u"injection_is":
         return []

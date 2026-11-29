@@ -140,6 +140,26 @@ EXTRACTION_LABEL_GROUPS = _df.grouped(EXTRACTION_LABEL_FIELDS, {
     "worksheet": _df.BATCH, "batch": _df.BATCH,
     "method": _df.ANALYSIS, "date": _df.PREPARER, "analyst": _df.PREPARER})
 
+# A planned bottle's label (field_kit): the lab sample ID and the client
+# sample ID, each as text, the sample ID also as the barcode a field sampler
+# scans. DEMO values only.
+SAMPLE_LABEL_FIELDS = [
+    ("sample_id", "Lab sample ID", "DEMO-0151"),
+    ("client_sid", "Client sample ID", "WELL-01-01"),
+    ("client", "Client", "DEMO Valley Farm"),
+    ("point", "Sample point", "WELL-01"),
+    ("matrix", "Matrix", "Drinking Water"),
+    ("method", "Analysis", "EPA 537.1"),
+    ("container", "Container", "250 mL HDPE, Trizma"),
+    ("qc", "Field QC", "Field duplicate"),
+    ("date", "Planned", "2026-11-28"),
+]
+
+SAMPLE_LABEL_GROUPS = _df.grouped(SAMPLE_LABEL_FIELDS, {
+    "sample_id": _df.SAMPLE, "client_sid": _df.SAMPLE, "client": _df.SAMPLE, "point": _df.SAMPLE,
+    "matrix": _df.SAMPLE, "qc": _df.QC, "method": _df.ANALYSIS, "container": _df.ANALYSIS,
+    "date": _df.PREPARER})
+
 PAGE_SIZES = [("a4", "A4", 210.0, 297.0), ("letter", "US Letter", 215.9, 279.4)]
 
 KINDS = {
@@ -152,6 +172,10 @@ KINDS = {
                          "sizes": LABEL_SIZES, "tables": {}, "groups": EXTRACTION_LABEL_GROUPS,
                          "starter": _lab.extraction_label_starter,
                          "required": ("injection",), "required_codes": ("injection",)},
+    "sample_label": {"title": "Sample labels", "fields": SAMPLE_LABEL_FIELDS,
+                     "sizes": LABEL_SIZES, "tables": {}, "groups": SAMPLE_LABEL_GROUPS,
+                     "starter": _lab.sample_label_starter,
+                     "required": ("sample_id",), "required_codes": ("sample_id",)},
     # The certificate: one design, issued WITH the reporting-template revision
     # (report_templates), not on its own.
     "coa": {"title": "Certificate of Analysis", "fields": _coa.FIELDS, "sizes": PAGE_SIZES,

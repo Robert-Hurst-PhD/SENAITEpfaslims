@@ -15,6 +15,7 @@ Python 2.7 compatible.
 """
 from __future__ import absolute_import, print_function, unicode_literals
 
+from senaite.pfas.doc_fields import utext  # noqa: E402  (a stored value as text, Python 2 and 3)
 import json
 import logging
 import os
@@ -366,7 +367,7 @@ def _effective_expiry_of(portal, parent, seen, depth, as_of=None):
         return _effective_expiry(_rdict(obj), get_expiry_defaults(portal), as_of=as_of)
     child = _obj_to_dict(obj)
     if (child.get("lot_number") or u"").strip() in seen:
-        return lot_extension.in_force(str(child.get("expiry_date") or "")[:10], child.get("extensions"), as_of)
+        return lot_extension.in_force(utext(child.get("expiry_date") or "")[:10], child.get("extensions"), as_of)
     return effective_expiry_info(portal, child, seen, depth + 1, as_of=as_of)["date"]
 
 
@@ -484,7 +485,7 @@ def build_parentage(portal, rec, used_on=None, _seen=None, _depth=0):
     own_lot = (rec.get("lot_number") or u"").strip()
     if own_lot:
         _seen.add(own_lot)
-    used_on = used_on or (str(rec.get("prepared_date") or "")[:10])
+    used_on = used_on or (utext(rec.get("prepared_date") or "")[:10])
 
     nodes = []
     parents = rec.get("parent_reagents") or []
@@ -602,8 +603,8 @@ def build_parentage(portal, rec, used_on=None, _seen=None, _depth=0):
         elif kind == KIND_PREPARED:
             child_rec = _obj_to_dict(obj)
             child_lot = (child_rec.get("lot_number") or u"").strip()
-            _in_force_node(node, str(child_rec.get("expiry_date") or "")[:10], child_rec)
-            node["prepared_date"] = str(child_rec.get("prepared_date") or "")[:10]
+            _in_force_node(node, utext(child_rec.get("expiry_date") or "")[:10], child_rec)
+            node["prepared_date"] = utext(child_rec.get("prepared_date") or "")[:10]
             node["prepared_by"] = child_rec.get("prepared_by") or u""
             node["entry_id"] = child_rec.get("entry_id") or u""
             node["recipe"] = child_rec.get("recipe") or {}
@@ -625,7 +626,7 @@ def build_parentage(portal, rec, used_on=None, _seen=None, _depth=0):
                 # The child's own preparation date governs ITS water check.
                 node["children"] = build_parentage(
                     portal, child_rec,
-                    used_on=str(child_rec.get("prepared_date") or "")[:10]
+                    used_on=utext(child_rec.get("prepared_date") or "")[:10]
                             or used_on,
                     _seen=_seen | {child_lot} if child_lot else _seen,
                     _depth=_depth + 1)
@@ -795,7 +796,7 @@ def build_equipment(portal, rec):
     extraction. A second implementation here would be a second answer.
     """
     out = []
-    as_of = str(rec.get("prepared_date") or u"")[:10]
+    as_of = utext(rec.get("prepared_date") or u"")[:10]
     from senaite.pfas import facility_qc as fq
     for item in rec.get("equipment") or []:
         unit_id = (item.get("unit_id") or u"").strip()

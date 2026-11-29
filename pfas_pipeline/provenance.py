@@ -60,6 +60,129 @@ def term(symbol, label, value, unit="", source=None):
             "source": source or {}}
 
 
+# What every symbol a working shows means: the one wording of each term,
+# keyed by its meaning, as (symbol, words). A symbol may mean one thing in
+# one working and another elsewhere (R is the response ratio of a result and
+# the recovery of a QC check), never two things in one working. Every
+# symbol a formula or a step names has its row (tests/test_working_terms.py);
+# a setting that is off takes no part and has none. "{...}" is filled from
+# the run.
+TERMS = {
+    # a result's working from the raw data
+    "peak_area": ("A", "area of the peak"),
+    "member_area": ("A_{n}", "area of {name}"),
+    "std_area": ("A_IS", "area of {name}, its labelled standard"),
+    "std_mean": ("A_IS", "mean of its members' areas, {names}"),
+    "linked_is_area": ("A_IS", "area of {name}, the internal standard {std} is linked to"),
+    "ratio": ("R", "response ratio: the peak's area over its standard's, A ÷ {std}"),
+    "ratio_linked": ("R", "linked response ratio: A × A_IS ÷ A_sur, the surrogate's and the internal "
+                          "standard's levels in the slope"),
+    "slope": ("m", "slope of this run's curve: {curve}"),
+    "intercept": ("b", "intercept of this run's curve"),
+    "quad_x2": ("a", "x² term of this run's curve: {curve}"),
+    "quad_x": ("m", "x term of this run's curve"),
+    "curve_conc": ("C", "concentration read on this run's curve, where it rises, for the ratio R"),
+    "fit_area": ("A_fit", "area of the fitted peak reported: {shape}, peak {n} of the fit"),
+    "fit_ci": ("CI95", "95 % interval of the fitted area: the middle 95 % of the area over {resamples} refits "
+                       "with the fit's residuals resampled"),
+    "fit_residual": ("residual", "RMS of what the fit leaves over the fitted span"),
+    "fit_noise": ("noise", "the trace's baseline noise, as its signal-to-noise is read; the fit leaves {times} "
+                           "times it"),
+    # a labelled standard's recovery on the standard it is linked to
+    "salt_recovery": ("f_salt", "salt factor of {name}: its stated amounts as acid, found and spiked alike"),
+    "found": ("C_found", "amount found on {name}, its internal standard"),
+    "spiked": ("C_spiked", "{words}"),
+    "sur_recovery": ("Rec", "recovery: the amount found over the amount spiked, × 100"),
+    "sur_exported": ("Rec", "recovery reported by the instrument for the labelled standard"),
+    # how a native was quantified (a setting that is on)
+    "lrr_raw": ("LRR", "linked response ratio on, the method's setting: read on A × A_IS ÷ A_sur, A_IS the "
+                       "area of {is_name}, the internal standard {std} is linked to"),
+    "lrr_exported": ("LRR", "linked response ratio {mode}, the method's setting; the instrument quantified it "
+                            "on {std} and the LIMS recomputes nothing"),
+    # a result from its reading to the value reported
+    "c0_raw": ("c₀", "concentration this LIMS calculated from the raw data"),
+    "c0_imported": ("c₀", "concentration the instrument reported"),
+    "isomer": ("c_{n}", "{name} as the instrument reported it"),
+    "salt": ("f_salt", "salt factor, for the counter-ion"),
+    "matrix_factor": ("f_m", "matrix or per-sample factor: sample amount and final volume"),
+    "dilution": ("d", "dilution fold, from the extraction record"),
+    "dilution_reading": ("c_dil", "the dilution's reading, before its fold"),
+    "blank_subtracted": ("c_blank", "method blank subtracted"),
+    "blank_lod": ("c_blank", "the method blank's result, at or above the sample's: the result is < LOD"),
+    "rl": ("RL", "reporting limit on the sample basis"),
+    "result": ("c", "the result on the sample basis"),
+    "rounded": ("round(c)", "the result rounded by the method's rule: {n} significant figures, {rule}"),
+    # the value reported with its qualifier, c (<qualifier>)
+    "q_BLoQ": ("c (BLoQ)", "below the limit of quantitation, reported as BLoQ: the rounded result is under "
+                           "the LOQ it was compared with, {loq}"),
+    "q_BLoQ_instrument": ("c (BLoQ)", "below the limit of quantitation, reported as BLoQ: the instrument wrote "
+                                      "BLoQ and gave no number"),
+    "q_ALoQ": ("c (ALoQ)", "above the top calibrator, reported as ALoQ: no number within the calibration range"),
+    "q_N.D.": ("c (N.D.)", "not detected, reported as N.D.: no number for it"),
+    "q_< LOD": ("c (< LOD)", "reported as < LOD: the method blank reads at or above the sample"),
+    "q_N.C.": ("c (N.C.)", "not calculated, reported as N.C.: no isotope standard quantifies it"),
+    "q_N.Q.": ("c (N.Q.)", "not quantified, reported as N.Q.: its isotope standard's peak was deleted"),
+    "q_other": ("c ({q})", "reported as {q}"),
+    # the run's checks
+    "is_pct": ("R", "this injection's area as a percentage of the calibrators' mean"),
+    "is_area": ("A", "area of the labelled standard in this injection"),
+    "is_mean": ("Ā", "mean area over the {n} calibrators"),
+    "is_window": ("W", "the method's response window"),
+    "rt": ("RT", "retention time in this injection"),
+    "rt_mean": ("RT̄", "mean retention time over the {n} calibrators"),
+    "rt_dev": ("Δ", "deviation"),
+    "rt_tol": ("T", "the method's retention-time tolerance"),
+    "ion": ("ratio", "qualifier ÷ quantifier response: the export's ion ratio, else the two responses"),
+    "ion_expected": ("ratio̅", "expected ratio: the export's, else the mean over {n} calibrators"),
+    "ion_pct": ("%", "of the expected ratio"),
+    "ion_tol": ("T", "the method's ion-ratio tolerance"),
+    "cal_dev": ("D", "deviation of the calibrator from its level"),
+    "cal_found": ("C", "calculated concentration of the calibrator"),
+    "cal_level": ("E", "expected concentration of the level"),
+    "cal_limit": ("L", "the method's {which} deviation limit"),
+    "ccv_rec": ("R", "recovery of the check standard"),
+    "ccv_found": ("C", "calculated concentration"),
+    "ccv_level": ("E", "the level's expected concentration"),
+    "ccv_window": ("W", "the method's {kind} window"),
+    "dil_choice": ("DR", "a dilution's recovery: its own, {how}"),
+    "dil_fold": ("DF", "the dilution's fold, from the extraction record"),
+    "sur_window": ("W", "the method's surrogate window{guidance}"),
+    "spike_rec": ("R", "recovery of the spike"),
+    "fortified": ("F", "fortified {what} result"),
+    "unfortified": ("U", "unfortified parent result, 0 when not detected"),
+    "lfsm_unfortified": ("U", "the LFSM's unfortified result"),
+    "spike": ("S", "spike added, from the extraction record{level}"),
+    "lfsm_spike": ("S", "the LFSM's spike"),
+    "spike_window": ("W", "the recovery window at this level"),
+    "rpd": ("RPD", "relative percent difference of the two results"),
+    "lfsm_conc": ("a", "LFSM concentration"),
+    "lfsmd_conc": ("b", "LFSMD concentration"),
+    "rpd_window": ("W", "the RPD limit at this level"),
+    "lcs_rec": ("R", "recovery of the fortified sample"),
+    "lcs_found": ("C", "measured concentration"),
+    "lcs_spike": ("S", "{what}"),
+    "named_window": ("W", "{basis}"),
+    "dup_parent": ("c₁", "parent sample result"),
+    "dup_dup": ("c₂", "duplicate result"),
+    "blank_conc": ("C", "blank result as reported, rounded"),
+    "blank_x": ("x", "the method's blank limit, in multiples of the RL"),
+    "blank_rl": ("RL", "the reporting limit"),
+    # the amount a spiked QC sample was spiked with, per amount of sample
+    "spk_result": ("C", "amount spiked per amount of sample, in the reporting unit"),
+    "spk_conc": ("C_spk", "concentration of the spiking standard"),
+    "spk_volume": ("V_spk", "volume of standard added"),
+    "spk_salt": ("f_salt", "salt adjustment factor, stating the amount as the acid"),
+    "spk_amount": ("m_s", "sample amount"),
+}
+
+
+def defined(meaning, value=None, unit="", source=None, symbol=None, **words):
+    """The term of one meaning (TERMS): its symbol (or the one given, as a
+    composite's A_1 or a standard's A_sur), its words filled from the run."""
+    sym, text = TERMS[meaning]
+    return term(symbol or sym.format(**words), text.format(**words), value, unit, source)
+
+
 def peak_text(peak):
     """A raw row's peak as one line: where it was integrated, over which
     baseline, its area and how it was measured, and the settings."""
@@ -115,12 +238,9 @@ def raw_terms(row):
         return terms + fit_terms(record), steps
     if quant.get("ratio") is None or not curve.get("slope"):
         return [], []
-    terms = _area_terms(row, quant) + fit_terms(record)
-    terms += [
-             term("m", "slope of this run's curve (%s, %s, origin %s, r² %s)" % (
-                 curve.get("kind"), curve.get("weighting"), curve.get("origin"), curve.get("r2")),
-                 curve.get("slope"), "", {"computed": True}),
-             term("b", "intercept of this run's curve", curve.get("intercept"), "", {"computed": True})]
+    terms = _area_terms(row, quant) + [_ratio_term(quant)] + fit_terms(record)
+    terms += [defined("slope", curve.get("slope"), "", {"computed": True}, curve=_curve_words(curve)),
+              defined("intercept", curve.get("intercept"), "", {"computed": True})]
     steps = _mean_steps(quant) + [
              _ratio_step(quant),
              {"label": "read on this run's curve", "expression": "(R − b) ÷ m",
@@ -145,15 +265,13 @@ def fit_terms(record):
     comp = comps[pick] if isinstance(pick, int) and 0 <= pick < len(comps) else {}
     shape = review.fit_words(fit.get("shape"), len(comps))
     src = {"record": "fit"}
-    return [term("A_fit", "area of the fitted peak reported (%s, peak %d of the fit)" % (
-                     shape, (pick if isinstance(pick, int) else 0) + 1), comp.get("area"), "counts", src),
-            term("CI95", "95 %% interval of the fitted area: the middle 95 %% of the area over %s refits with the "
-                 "fit's residuals resampled" % (fit.get("resamples") or "its"), fit.get("ci"), "counts", src),
-            term("residual", "RMS of what the fit leaves over the fitted span", fit.get("residual_rms"), "counts",
-                 src),
-            term("noise", "the trace's baseline noise, as its signal-to-noise is read (the fit leaves %s times "
-                 "it)" % ("%.2f" % fit["noise_multiple"] if isinstance(fit.get("noise_multiple"), float)
-                          else "an unknown number of"), fit.get("noise"), "counts", src)]
+    return [defined("fit_area", comp.get("area"), "counts", src, shape=shape,
+                    n=(pick if isinstance(pick, int) else 0) + 1),
+            defined("fit_ci", fit.get("ci"), "counts", src, resamples=fit.get("resamples") or "its"),
+            defined("fit_residual", fit.get("residual_rms"), "counts", src),
+            defined("fit_noise", fit.get("noise"), "counts", src,
+                    times=("%.2f" % fit["noise_multiple"] if isinstance(fit.get("noise_multiple"), float)
+                           else "an unknown number of"))]
 
 
 def _members(quant):
@@ -169,26 +287,39 @@ def _area_terms(row, quant):
     members = _members(quant)
     linked = quant.get("linked") or {}
     std = "A_sur" if linked else "A_IS"
-    terms = [term("A", "area of the peak", getattr(row, "response", None), "counts", src_row(row, "response"))]
+    terms = [defined("peak_area", getattr(row, "response", None), "counts", src_row(row, "response"))]
     if members:
-        terms += [term("A_%d" % (i + 1), "area of %s" % (m.get("kw") or ""), m.get("area"), "counts",
-                       {"computed": True}) for i, m in enumerate(members)]
-        terms.append(term(std, "mean of its members' areas, %s" % _mean_of(m.get("kw") for m in members),
-                          quant.get("is_area"), "counts", {"computed": True}))
+        terms += [defined("member_area", m.get("area"), "counts", {"computed": True}, symbol="A_%d" % (i + 1),
+                          name=m.get("kw") or "") for i, m in enumerate(members)]
+        terms.append(defined("std_mean", quant.get("is_area"), "counts", {"computed": True}, symbol=std,
+                             names=_mean_of(m.get("kw") for m in members)))
     else:
-        terms.append(term(std, "area of %s, its labelled standard" % (quant.get("is") or ""),
-                          quant.get("is_area"), "counts", {"computed": True}))
+        terms.append(defined("std_area", quant.get("is_area"), "counts", {"computed": True}, symbol=std,
+                             name=quant.get("is") or ""))
     if linked:
-        terms.append(term("A_IS", "area of %s, the internal standard %s is linked to" % (
-            linked.get("is") or "", quant.get("is") or ""), linked.get("is_area"), "counts", {"computed": True}))
+        terms.append(defined("linked_is_area", linked.get("is_area"), "counts", {"computed": True},
+                             name=linked.get("is") or "", std=quant.get("is") or ""))
     return terms
+
+
+def _ratio_term(quant):
+    """R, the response ratio every reading on the curve starts from."""
+    if quant.get("linked"):
+        return defined("ratio_linked", quant.get("ratio"), "", {"computed": True})
+    return defined("ratio", quant.get("ratio"), "", {"computed": True}, std="A_IS")
+
+
+def _curve_words(curve):
+    return "%s, %s, origin %s, r² %s" % (curve.get("kind"), curve.get("weighting"), curve.get("origin"),
+                                         curve.get("r2"))
 
 
 def _ratio_step(quant):
     """R = A / A_IS, or, linked, R = A x A_IS / A_sur: C_sur and C_IS are one
     level in every injection, so they fold into the curve's slope."""
     if quant.get("linked"):
-        return {"label": "linked response ratio (C_sur ÷ C_IS, one level in every injection, is in the slope)",
+        return {"label": "linked response ratio: the surrogate's and the internal standard's levels are one "
+                         "level in every injection, so their ratio is in the slope",
                 "expression": "R = A × A_IS ÷ A_sur", "value": quant.get("ratio")}
     return {"label": "response ratio", "expression": "R = A ÷ A_IS", "value": quant.get("ratio")}
 
@@ -235,60 +366,57 @@ def recovery_terms(row):
     terms, steps = raw_terms(row)
     if quant.get("salt"):
         # both amounts are the acid form: the stated ones times the factor
-        terms = terms + [term("f_salt", "salt factor of %s: its stated amounts as acid, found and spiked alike"
-                              % (getattr(row, "compound_name", "") or ""), quant.get("salt"), "",
-                              {"computed": True})]
+        terms = terms + [defined("salt_recovery", quant.get("salt"), "", {"computed": True},
+                                 name=getattr(row, "compound_name", "") or "")]
     terms = terms + [
-        term("C_found", "amount found on %s, its internal standard" % (rec.get("is") or ""), rec.get("found"),
-             getattr(row, "conc_units", "") or "", {"computed": True}),
-        term("C_spiked", SPIKED_FROM.get(rec.get("from"), "amount added"), rec.get("spiked"),
-             getattr(row, "conc_units", "") or "", {"run_record": "injections[%s].%s" % (
-                 getattr(row, "injection_name", "") or "", rec.get("from") or "")})]
+        defined("found", rec.get("found"), getattr(row, "conc_units", "") or "", {"computed": True},
+                name=rec.get("is") or ""),
+        defined("spiked", rec.get("spiked"), getattr(row, "conc_units", "") or "", {"run_record": "injections[%s].%s" % (
+                getattr(row, "injection_name", "") or "", rec.get("from") or "")},
+                words=SPIKED_FROM.get(rec.get("from"), "amount added")),
+        defined("sur_recovery", rec.get("pct"), "%", {"computed": True})]
     steps = steps + [{"label": "recovery on %s" % (rec.get("is") or "its internal standard"),
-                      "expression": "R = C_found ÷ C_spiked × 100", "value": rec.get("pct")}]
+                      "expression": "Rec = C_found ÷ C_spiked × 100", "value": rec.get("pct")}]
     return terms, steps
 
 
 def linked_terms(row):
-    """(terms, steps) naming how a native was quantified: on its injection
-    standard (no linked ratio applies), or on a surrogate with the method's
-    linked response ratio, on or off; an export's number is the
+    """(terms, steps) naming how a native was quantified on a surrogate
+    with the method's linked response ratio on: an export's number is the
     instrument's and the LIMS recomputes nothing; a raw result whose linked
-    ratio could not be formed is held, saying why."""
+    ratio could not be formed is held, saying why. A setting that is off,
+    and a standard it does not apply to (an injection standard), take no
+    part in the working and name no term."""
     of = getattr(row, "quantified_on", None) or {}
     mode = getattr(row, "linked_ratio", "") or ""
-    if of.get("role") == "injection_is":
-        return [term("LRR", "quantified on %s, its injection standard: no linked response ratio applies"
-                     % of.get("standard"), None, "", {"computed": True})], []
-    if not mode:
+    if of.get("role") == "injection_is" or not mode:
         return [], []
-    raw = (getattr(row, "derived_from", "") or "").startswith("raw:")
-    linked = _quant_of(row).get("linked") or {}
-    if not raw:
-        label = ("linked response ratio %s (the method's setting); the instrument quantified it on %s and "
-                 "the LIMS recomputes nothing" % (mode, of.get("standard") or "its surrogate"))
-    elif mode == "on":
-        label = ("linked response ratio on (the method's setting): read on A × A_IS ÷ A_sur, A_IS the area "
-                 "of %s, the internal standard %s is linked to" % (linked.get("is") or "its internal standard",
-                                                                    of.get("standard") or "its surrogate"))
-    else:
-        label = "linked response ratio off (the method's setting): read on A ÷ A_sur"
-    terms = [term("LRR", label, mode, "", {"profile_key": "linked_response_ratio"})]
     held = getattr(row, "ratio_held", "") or ""
     steps = [{"label": "held: " + held, "expression": "no number", "value": None}] if held else []
-    return terms, steps
+    if mode != "on":
+        return [], steps
+    if not (getattr(row, "derived_from", "") or "").startswith("raw:"):
+        t = defined("lrr_exported", mode, "", {"profile_key": "linked_response_ratio"}, mode=mode,
+                    std=of.get("standard") or "its surrogate")
+    else:
+        linked = _quant_of(row).get("linked") or {}
+        t = defined("lrr_raw", mode, "", {"profile_key": "linked_response_ratio"},
+                    is_name=linked.get("is") or "its internal standard", std=of.get("standard") or "its surrogate")
+    return [t], steps
 
 
 def _quadratic_terms(row, quant, curve):
     """A value read on a quadratic curve: the curve's three terms, and its
     reading on the rising branch, or that the ratio has none there."""
     from .addon import load
+    reading = (quant.get("below_reading") if quant.get("below")
+               else load("quant_fit").concentration(curve, quant["ratio"]))
     terms = _area_terms(row, quant) + [
-             term("a", "x² term of this run's curve (%s, %s, origin %s, r² %s)" % (
-                 curve.get("kind"), curve.get("weighting"), curve.get("origin"), curve.get("r2")),
-                 curve.get("quadratic"), "", {"computed": True}),
-             term("m", "x term of this run's curve", curve.get("slope"), "", {"computed": True}),
-             term("b", "intercept of this run's curve", curve.get("intercept"), "", {"computed": True})]
+             _ratio_term(quant),
+             defined("quad_x2", curve.get("quadratic"), "", {"computed": True}, curve=_curve_words(curve)),
+             defined("quad_x", curve.get("slope"), "", {"computed": True}),
+             defined("intercept", curve.get("intercept"), "", {"computed": True}),
+             defined("curve_conc", reading, "", {"computed": True})]
     steps = _mean_steps(quant) + [_ratio_step(quant)]
     if quant.get("below"):
         # a sample below the lowest calibrator: its reading on the rising
@@ -299,8 +427,7 @@ def _quadratic_terms(row, quant, curve):
         return terms, steps
     steps.append({"label": ("read on this run's curve, where it rises" if not quant.get("no_reading")
                             else "no reading: " + quant["no_reading"]),
-                  "expression": "a·C² + m·C + b = R",
-                  "value": load("quant_fit").concentration(curve, quant["ratio"])})
+                  "expression": "a·C² + m·C + b = R", "value": reading})
     return terms, steps
 
 
@@ -338,6 +465,15 @@ def src_extraction(path):
     return {"extraction": path}
 
 
+def _spike_source(batch, injection, analyte):
+    """Where a recovery's spike came from: its spiked-amount record (SPK)
+    when spike_amount supplied it, else the extraction record's row."""
+    from .spike_amount import working_of
+    if working_of(batch, injection, analyte):
+        return src_record("SPK", injection, analyte)
+    return src_extraction("spikes[%s]" % injection)
+
+
 def record(batch, kind, injection, analyte, value, formula, terms, unit="", verdict="",
            steps=None, rule=None, value_text=""):
     """Append one record to batch.provenance (replacing one of the same key)."""
@@ -361,6 +497,17 @@ def record(batch, kind, injection, analyte, value, formula, terms, unit="", verd
 def _window(w):
     w = w or {}
     return {k: w.get(k) for k in ("lo", "hi", "basis") if w.get(k) is not None}
+
+
+def _range_text(w):
+    """A check's window as its W term reads: "65–135" (both ends), "≤ 30"
+    (a limit alone), "" for none set."""
+    lo, hi = (w or {}).get("lo"), (w or {}).get("hi")
+    if lo is not None and hi is not None:
+        return "%g–%g" % (lo, hi)
+    if hi is not None:
+        return "≤ %g" % hi
+    return "≥ %g" % lo if lo is not None else ""
 
 
 def _verdict(flag):
@@ -391,13 +538,14 @@ def record_run(batch, rows, profile, matrix):
         row = by.get((res.injection_name, res.is_compound))
         cals = _calibrators(rows, res.is_compound)
         pct = res.pct_from_cal * 100.0 if res.pct_from_cal is not None else None
-        terms = [term("A", "area of the labelled standard in this injection", res.response, "counts",
-                      src_row(row, "is_response" if row is not None and row.is_response is not None else "response")),
-                 term("Ā", "mean area over the %d calibrators" % len(cals), res.average_response, "counts",
-                      {"rows": [src_row(c, "response") for c in cals]})]
+        terms = [defined("is_pct", pct, "%", {"computed": True}),
+                 defined("is_area", res.response, "counts",
+                         src_row(row, "is_response" if row is not None and row.is_response is not None else "response")),
+                 defined("is_mean", res.average_response, "counts", {"rows": [src_row(c, "response") for c in cals]},
+                         n=len(cals))]
         if res.configured:
-            terms.append(term("W", "the method's response window", "%s–%s %%" % (res.window_min, res.window_max), "",
-                              src_profile(method, "is_response", res.std_role or "")))
+            terms.append(defined("is_window", "%s–%s %%" % (res.window_min, res.window_max), "",
+                                 src_profile(method, "is_response", res.std_role or "")))
         record(batch, "IS", res.concat_id or res.injection_name, res.is_compound, pct, "R = A ÷ Ā × 100", terms, "%",
                _verdict(res.flag) if res.configured else "no criterion",
                rule={"text": res.flag.issue if res.flag else "", "judged": res.judged_pct,
@@ -409,11 +557,10 @@ def record_run(batch, rows, profile, matrix):
         dev = res.pct_deviation * 100.0 if res.pct_deviation is not None else None
         record(batch, "RT", res.concat_id or res.injection_name, res.analyte, res.observed_rt,
                "Δ = (RT ÷ RT̄ − 1) × 100", [
-                   term("RT", "retention time in this injection", res.observed_rt, "min", src_row(row, "rt")),
-                   term("RT̄", "mean retention time over the %d calibrators" % len(cals), res.average_rt, "min",
-                        {"rows": [src_row(c, "rt") for c in cals]}),
-                   term("Δ", "deviation", dev, "%", {"computed": True}),
-                   term("T", "the method's retention-time tolerance", "", "", src_profile(method, "rt_tolerance"))],
+                   defined("rt", res.observed_rt, "min", src_row(row, "rt")),
+                   defined("rt_mean", res.average_rt, "min", {"rows": [src_row(c, "rt") for c in cals]}, n=len(cals)),
+                   defined("rt_dev", dev, "%", {"computed": True}),
+                   defined("rt_tol", "", "", src_profile(method, "rt_tolerance"))],
                "min", _verdict(res.flag), rule={"text": res.flag.issue if res.flag else ""})
 
     for res in getattr(batch, "qual_quan_results", None) or []:
@@ -422,13 +569,11 @@ def record_run(batch, rows, profile, matrix):
         pct = res.pct_of_cal * 100.0 if res.pct_of_cal is not None else None
         record(batch, "ION", res.concat_id or res.injection_name, res.analyte, res.response_ratio,
                "ratio ÷ ratio̅ × 100", [
-                   term("ratio", "qualifier ÷ quantifier response (the export's ion ratio, else the two responses)",
-                        res.response_ratio, "", src_row(row, "ion_ratios")),
-                   term("ratio̅", "expected ratio (the export's, else the mean over %d calibrators)" % len(cals),
-                        res.avg_response_ratio, "", {"rows": [src_row(c, "ion_ratios") for c in cals],
-                                                     "column": "expected_ion_ratios"}),
-                   term("%", "of the expected ratio", pct, "%", {"computed": True}),
-                   term("T", "the method's ion-ratio tolerance", "", "%", src_profile(method, "ion_ratio_tol_pct"))],
+                   defined("ion", res.response_ratio, "", src_row(row, "ion_ratios")),
+                   defined("ion_expected", res.avg_response_ratio, "", {"rows": [src_row(c, "ion_ratios") for c in cals],
+                                                                        "column": "expected_ion_ratios"}, n=len(cals)),
+                   defined("ion_pct", pct, "%", {"computed": True}),
+                   defined("ion_tol", "", "%", src_profile(method, "ion_ratio_tol_pct"))],
                # each qualifier's observed and expected ratio and its source,
                # kept in the rule so the stored record carries them (the
                # Raw Data card reads them back)
@@ -440,11 +585,11 @@ def record_run(batch, rows, profile, matrix):
         exp = getattr(row, "expected_conc", None) if row is not None else None
         pct = res.pct_deviation * 100.0 if res.pct_deviation is not None else None
         record(batch, "CAL", res.concat_id or res.injection_name, res.analyte, pct, "D = (C − E) ÷ E × 100", [
-                   term("C", "calculated concentration of the calibrator", res.calculated_conc, "",
-                        src_row(row, "calc_conc")),
-                   term("E", "expected concentration of the level", exp, "", src_row(row, "expected_conc")),
-                   term("L", "the method's %s deviation limit" % ("lowest-level" if res.lowest else "point"),
-                        res.limit, "%", src_profile(method, "calibration.point_deviation"))],
+                   defined("cal_dev", pct, "%", {"computed": True}),
+                   defined("cal_found", res.calculated_conc, "", src_row(row, "calc_conc")),
+                   defined("cal_level", exp, "", src_row(row, "expected_conc")),
+                   defined("cal_limit", res.limit, "%", src_profile(method, "calibration.point_deviation"),
+                           which="lowest-level" if res.lowest else "point")],
                "%", _verdict(res.flag), rule={"text": res.flag.issue if res.flag else ""})
 
     for d in getattr(batch, "ccv_results", None) or []:
@@ -452,11 +597,11 @@ def record_run(batch, rows, profile, matrix):
         kind = "ICV" if (d.get("qc_type") or "").upper() in ("ICV", "QCS") else "CCV"
         row = by.get((inj, d.get("analyte")))
         record(batch, kind, d.get("concat_id") or inj, d.get("analyte"), d.get("recovery"), "R = C ÷ E × 100", [
-                   term("C", "calculated concentration", d.get("calculated"), "", src_row(row, "calc_conc")),
-                   term("E", "the level's expected concentration", d.get("expected"), "",
-                        src_row(row, "expected_conc")),
-                   term("W", "the method's %s window" % kind, "", "%",
-                        src_profile(method, "ccv.recovery" if kind == "CCV" else "icv.deviation"))],
+                   defined("ccv_rec", d.get("recovery"), "%", {"computed": True}),
+                   defined("ccv_found", d.get("calculated"), "", src_row(row, "calc_conc")),
+                   defined("ccv_level", d.get("expected"), "", src_row(row, "expected_conc")),
+                   defined("ccv_window", "", "%", src_profile(method, "ccv.recovery" if kind == "CCV" else "icv.deviation"),
+                           kind=kind)],
                "%", "within" if d.get("passed") else "outside", rule={"text": d.get("issue") or ""})
 
     for e in getattr(batch, "surrogate_results", None) or []:
@@ -464,24 +609,21 @@ def record_run(batch, rows, profile, matrix):
         row = by.get((inj, comp))
         # a raw run's recovery is this LIMS's own: its amounts and readout
         terms, steps = recovery_terms(row)
-        formula = "R = C_found ÷ C_spiked × 100, judged rounded" if terms else "R (as exported), judged rounded"
+        formula = "Rec = C_found ÷ C_spiked × 100, judged rounded" if terms else "Rec (as exported), judged rounded"
         if not terms:
-            terms = [term("R", "recovery reported by the instrument for the labelled standard",
-                          e.get("measured", e.get("value")), "%", src_row(row, "pct_recovery_is"))]
+            terms = [defined("sur_exported", e.get("measured", e.get("value")), "%", src_row(row, "pct_recovery_is"))]
         if e.get("dilution"):
             # a diluted field sample's recovery, taken as the method chose
-            terms.append(term("DR", "a dilution's recovery: its own, corrected for its fold" if e.get("fold")
-                              else "a dilution's recovery: its own, as measured", e.get("dilution"), "",
-                              {"profile_key": "dilution_recovery"}))
+            terms.append(defined("dil_choice", e.get("dilution"), "", {"profile_key": "dilution_recovery"},
+                                 how="corrected for its fold" if e.get("fold") else "as measured"))
             if e.get("fold"):
-                terms.append(term("DF", "the dilution's fold (the extraction record)", e.get("fold"), "",
-                                  src_extraction("dilutions[%s]" % inj)))
-                steps = list(steps) + [{"label": "corrected for the dilution's fold", "expression": "R × DF",
+                terms.append(defined("dil_fold", e.get("fold"), "", src_extraction("dilutions[%s]" % inj)))
+                steps = list(steps) + [{"label": "corrected for the dilution's fold", "expression": "Rec × DF",
                                         "value": e.get("value")}]
         if e.get("window_min") is not None:
-            terms.append(term("W", "the method's surrogate window%s" % (" (guidance)" if e.get("guidance") else ""),
-                              "%s–%s %%" % (e.get("window_min"), e.get("window_max")), "",
-                              src_profile(method, "qc_acceptance.SUR", e.get("std_role") or "")))
+            terms.append(defined("sur_window", "%s–%s %%" % (e.get("window_min"), e.get("window_max")), "",
+                                 src_profile(method, "qc_acceptance.SUR", e.get("std_role") or ""),
+                                 guidance=", as guidance" if e.get("guidance") else ""))
         record(batch, "SUR", inj, comp, e.get("value"), formula, terms, "%",
                e.get("status") or "", steps=steps,
                rule={"judged": e.get("judged"), "guidance": bool(e.get("guidance"))})
@@ -493,14 +635,12 @@ def record_run(batch, rows, profile, matrix):
         ped = spikes.get(res.lfsm_injection) or {}
         record(batch, "LFSM", res.lfsm_injection, res.analyte, res.recovery_pct,
                "R = (F − U) ÷ S × 100", [
-                   term("F", "fortified sample result", res.fortified_conc, "", src_row(frow, "calc_conc")),
-                   term("U", "unfortified parent result (0 when not detected)", res.unfortified_conc, "",
-                        src_row(urow, "calc_conc")),
-                   term("S", "spike added (the extraction record%s)" % (
-                       ", level %s" % ped.get("level") if ped.get("level") else ""), res.spike_value_ppt, "",
-                        src_extraction("spikes[%s]" % res.lfsm_injection)),
-                   term("W", "the recovery window at this level", "", "%",
-                        src_profile(method, "qc_acceptance.LFSM.tiers"))],
+                   defined("spike_rec", res.recovery_pct, "%", {"computed": True}),
+                   defined("fortified", res.fortified_conc, "", src_row(frow, "calc_conc"), what="sample"),
+                   defined("unfortified", res.unfortified_conc, "", src_row(urow, "calc_conc")),
+                   defined("spike", res.spike_value_ppt, "", _spike_source(batch, res.lfsm_injection, res.analyte),
+                           level=", level %s" % ped.get("level") if ped.get("level") else ""),
+                   defined("spike_window", _range_text(res.window), "%", src_profile(method, "qc_acceptance.LFSM.tiers"))],
                "%", _verdict(res.flag), rule=dict(_window(res.window), text=res.flag.issue if res.flag else ""))
 
     for res in getattr(batch, "lfsmd_results", None) or []:
@@ -509,19 +649,18 @@ def record_run(batch, rows, profile, matrix):
         if getattr(res, "rpd_judged", True):
             record(batch, "LFSMD", res.lfsmd_injection, res.analyte, res.rpd_pct,
                    "RPD = |a − b| ÷ ((a + b) ÷ 2) × 100, of the two concentrations", [
-                       term("a", "LFSM concentration", res.conc_lfsm, "",
-                            src_record("LFSM", res.lfsm_injection, res.analyte)),
-                       term("b", "LFSMD concentration", res.conc_lfsmd, "",
-                            src_row(drow, "calc_conc")),
-                       term("W", "the RPD limit at this level", "", "%",
-                            src_profile(method, "qc_acceptance.LFSMD.tiers"))],
+                       defined("rpd", res.rpd_pct, "%", {"computed": True}),
+                       defined("lfsm_conc", res.conc_lfsm, "", src_record("LFSM", res.lfsm_injection, res.analyte)),
+                       defined("lfsmd_conc", res.conc_lfsmd, "", src_row(drow, "calc_conc")),
+                       defined("rpd_window", _range_text(res.window), "%", src_profile(method, "qc_acceptance.LFSMD.tiers"))],
                    "%", _verdict(res.flag), rule=dict(_window(res.window), text=res.flag.issue if res.flag else ""))
         if getattr(res, "recovery_judged", False):
             record(batch, "LFSMD_REC", res.lfsmd_injection, res.analyte, res.recovery_lfsmd,
                    "R = (F − U) ÷ S × 100 (the duplicate, at the LFSM's spike)", [
-                       term("F", "fortified duplicate result", None, "", src_row(drow, "calc_conc")),
-                       term("U, S", "the LFSM's unfortified result and spike", None, "",
-                            src_record("LFSM", res.lfsm_injection, res.analyte))],
+                       defined("spike_rec", res.recovery_lfsmd, "%", {"computed": True}),
+                       defined("fortified", None, "", src_row(drow, "calc_conc"), what="duplicate"),
+                       defined("lfsm_unfortified", None, "", src_record("LFSM", res.lfsm_injection, res.analyte)),
+                       defined("lfsm_spike", None, "", src_record("LFSM", res.lfsm_injection, res.analyte))],
                    "%", _verdict(res.recovery_flag),
                    rule=dict(_window(res.recovery_window), text=res.recovery_flag.issue if res.recovery_flag else ""))
 
@@ -529,25 +668,25 @@ def record_run(batch, rows, profile, matrix):
         inj, an = d.get("injection_name"), d.get("analyte")
         row = by.get((inj, an))
         record(batch, d.get("qc_type") or "LFB", inj, an, d.get("recovery"), "R = C ÷ S × 100", [
-                   term("C", "measured concentration", reported_conc(row) if row is not None else None, "",
-                        src_row(row, "calc_conc")),
-                   term("S", "the lot's reference value" if d.get("qc_type") == "MxB"
-                        else "spike added (the extraction record, else the method's level)",
-                        d.get("spike"), d.get("spike_unit") or "", src_extraction("spikes[%s]" % inj)),
-                   term("W", d.get("basis") or "the recovery window", "%s–%s" % (d.get("lo"), d.get("hi")), "%",
-                        src_profile(method, "qc_acceptance.%s.tiers" % (d.get("qc_type") or "LFB")))],
+                   defined("lcs_rec", d.get("recovery"), "%", {"computed": True}),
+                   defined("lcs_found", reported_conc(row) if row is not None else None, "", src_row(row, "calc_conc")),
+                   defined("lcs_spike", d.get("spike"), d.get("spike_unit") or "", _spike_source(batch, inj, an),
+                           what="the lot's reference value" if d.get("qc_type") == "MxB"
+                           else "spike added, from the extraction record, else the method's level"),
+                   defined("named_window", "%s–%s" % (d.get("lo"), d.get("hi")), "%",
+                           src_profile(method, "qc_acceptance.%s.tiers" % (d.get("qc_type") or "LFB")),
+                           basis=d.get("basis") or "the recovery window")],
                "%", "within" if d.get("passed") else "outside", rule={"text": d.get("issue") or ""})
 
     for d in getattr(batch, "dup_results", None) or []:
         inj, an = d.get("injection_name"), d.get("analyte")
         r1, r2 = by.get((d.get("parent"), an)), by.get((inj, an))
         record(batch, "DUP", inj, an, d.get("rpd"), "RPD = |c₁ − c₂| ÷ ((c₁ + c₂) ÷ 2) × 100", [
-                   term("c₁", "parent sample result", reported_conc(r1) if r1 is not None else None, "",
-                        src_row(r1, "calc_conc")),
-                   term("c₂", "duplicate result", reported_conc(r2) if r2 is not None else None, "",
-                        src_row(r2, "calc_conc")),
-                   term("W", d.get("basis") or "the RPD limit", "%s–%s" % (d.get("lo"), d.get("hi")), "%",
-                        src_profile(method, "qc_acceptance.Dup"))],
+                   defined("rpd", d.get("rpd"), "%", {"computed": True}),
+                   defined("dup_parent", reported_conc(r1) if r1 is not None else None, "", src_row(r1, "calc_conc")),
+                   defined("dup_dup", reported_conc(r2) if r2 is not None else None, "", src_row(r2, "calc_conc")),
+                   defined("named_window", "%s–%s" % (d.get("lo"), d.get("hi")), "%", src_profile(method, "qc_acceptance.Dup"),
+                           basis=d.get("basis") or "the RPD limit")],
                "%", "within" if d.get("passed") else "outside", rule={"text": d.get("issue") or ""})
 
     failed = set((f.injection_name, f.analyte) for f in (getattr(batch, "qc_flags", None) or [])
@@ -555,17 +694,107 @@ def record_run(batch, rows, profile, matrix):
     for (inj, an), lim in (getattr(batch, "blank_limits", None) or {}).items():
         row = by.get((inj, an))
         record(batch, "BLANK", inj, an, lim.get("value"), "C ≤ x × RL", [
-                   term("C", "blank result as reported (rounded)", lim.get("value"), lim.get("unit") or "",
-                        src_row(row, "calc_conc")),
-                   term("x", "the method's blank limit, in multiples of the RL", lim.get("x_rl"), "",
-                        src_profile(method, "qc_acceptance.blank_limits")),
-                   term("RL", "the reporting limit", (lim.get("limit") / lim.get("x_rl"))
-                        if lim.get("limit") is not None and lim.get("x_rl") else None, lim.get("unit") or "",
-                        src_profile(method, "reporting_limits"))],
+                   defined("blank_conc", lim.get("value"), lim.get("unit") or "", src_row(row, "calc_conc")),
+                   defined("blank_x", lim.get("x_rl"), "", src_profile(method, "qc_acceptance.blank_limits")),
+                   defined("blank_rl", (lim.get("limit") / lim.get("x_rl"))
+                           if lim.get("limit") is not None and lim.get("x_rl") else None, lim.get("unit") or "",
+                           src_profile(method, "reporting_limits"))],
                lim.get("unit") or "", "outside" if (inj, an) in failed else "within",
                rule={"limit": lim.get("limit"), "fails_at_limit": bool(lim.get("at_limit")),
                      "covers": list(lim.get("covers") or [])})
+    # the spiked amounts; the run queue records them again on their own,
+    # so a failure above never drops them (record_spiked replaces by key)
+    record_spiked(batch, m)
     return getattr(batch, "provenance", None) or []
+
+
+SPIKED_FORMULA = "C = C_spk × V_spk → × f_salt → ÷ m_s"
+RECORDED_FORMULA = "C = S"
+
+
+def record_spiked(batch, matrix):
+    """A record per spiked QC sample (LFSM, LFSMD, LFB, LCS) and analyte: the
+    spike its recovery was judged against (spike_amount: worked out from
+    the extraction log, else the recorded spike, said so), and for an
+    analyte of its lot no recovery judged, the spike as the log gives it.
+    A term the log does not hold is shown without a value."""
+    from .analyte_alias import keyword_for
+    from .spike_amount import worked, working_of
+    method = getattr(batch, "method_id", "") or ""
+    spikes = getattr(batch, "spikes", None) or {}
+    used = getattr(batch, "spike_used", None) or {}
+    names = {}
+    for (inj, analyte) in used:
+        names.setdefault(inj, []).append(analyte)
+    for inj, entry in spikes.items():
+        have = set(keyword_for(a) or a for a in names.get(inj, []))
+        for a in sorted((entry or {}).get("lot_conc") or {}):
+            if (keyword_for(a) or a) not in have:
+                names.setdefault(inj, []).append(a)
+    for inj in sorted(names):
+        for analyte in sorted(names[inj]):
+            w = working_of(batch, inj, analyte) or worked(batch, inj, analyte)
+            if w is None:
+                continue
+            if w.get("from") == "lfsm":
+                _record_recorded_spike(batch, inj, analyte, w, LFSM_NOTE % w.get("lfsm", ""))
+                continue
+            if w.get("from") == "record":
+                _record_recorded_spike(batch, inj, analyte, w)
+                continue
+            _record_worked_spike(batch, method, inj, analyte, w)
+    # an analyte outside the spike a sample was given: not spiked, not judged
+    for inj, analyte in sorted(getattr(batch, "not_spiked", None) or ()):
+        record(batch, "SPK", inj, analyte, None, "—", [], "", "",
+               rule={"from": "not_spiked", "text": NOT_SPIKED_NOTE})
+
+
+def _record_worked_spike(batch, method, inj, analyte, w):
+    lot, unit = w.get("lot") or "", w.get("unit") or ""
+    if w.get("basis") == "acid":
+        salt_src = src_extraction("lot %s states %s as the acid" % (lot, analyte))
+    elif w.get("has_salt"):
+        salt_src = src_profile(method, "salt_adjustment_factors.%s" % analyte)
+    else:
+        salt_src = src_profile(method, "salt_adjustment_factors", "none for %s, factor 1" % analyte)
+    value = w.get("value")
+    terms = [defined("spk_result", value, unit, {"computed": True}),
+             defined("spk_conc", w.get("conc"), "ng/mL", src_extraction("spike lot %s" % lot)),
+             defined("spk_volume", w.get("volume"), "µL", src_extraction("members[%s].spike_volume_ul" % w.get("whose"))),
+             defined("spk_salt", w.get("salt"), "", salt_src),
+             defined("spk_amount", w.get("portion"), w.get("portion_unit") or "g",
+                     src_profile(method, "nominal_amounts", "the matrix's nominal amount: results use the nominal factor")
+                     if w.get("portion_basis") == "nominal" else src_extraction("samples[%s].amount" % inj))]
+    steps = [{"label": "mass added", "expression": "C_spk × V_spk", "value": w.get("mass")},
+             {"label": "as the acid", "expression": "× f_salt", "value": w.get("acid")},
+             {"label": "per sample", "expression": "÷ m_s", "value": value}]
+    said = ("Stored with the run as read: spiked %s %s from lot %s." % ("%.4g" % value, unit, lot)
+            if value is not None else "Not worked out: the extraction log does not hold every term.")
+    record(batch, "SPK", inj, analyte, value, SPIKED_FORMULA, terms, unit, "", steps=steps,
+           rule={"text": said, "from": "log", "lot": lot, "volume_ul": w.get("volume"),
+                 "amount": w.get("portion"), "amount_unit": w.get("portion_unit"), "conc": w.get("conc"),
+                 "salt": w.get("salt")})
+
+
+RECORDED_NOTE = ("The extraction log does not hold every term: the recovery is judged against the "
+                 "spike recorded on the extraction batch.")
+
+
+NOT_SPIKED_NOTE = ("Not spiked: the spike this sample was given does not hold this analyte, so its recovery "
+                   "is not judged.")
+LFSM_NOTE = "Its own portion is not logged: the recovery is judged against the spike of its LFSM, %s."
+
+
+def _record_recorded_spike(batch, inj, analyte, w, note=None):
+    """The recorded spike a recovery fell back to, said so (`note`, else
+    RECORDED_NOTE)."""
+    ped = (getattr(batch, "spikes", None) or {}).get(inj) or {}
+    value, unit = w.get("value"), w.get("unit") or ""
+    record(batch, "SPK", inj, analyte, value, RECORDED_FORMULA, [
+               defined("spk_result", value, unit, {"computed": True}),
+               defined("spike", value, unit, src_extraction("spikes[%s]" % inj),
+                       level=", level %s" % ped.get("level") if ped.get("level") else "")],
+           unit, "", rule={"text": note or RECORDED_NOTE, "from": w.get("from") or "record", "lot": w.get("lot") or ""})
 
 
 # ── the final sample values ──────────────────────────────────────────────────
@@ -579,9 +808,8 @@ def _instrument_chain(src):
     if raw is None and conc is not None:
         raw = conc
     raw_t, raw_s = raw_terms(src) if src is not None else ([], [])
-    terms = list(raw_t) + [term("c₀", "concentration this LIMS calculated from the raw data" if raw_t
-                                else "concentration the instrument reported", raw,
-                                getattr(src, "conc_units", "") if src is not None else "", src_row(src, "calc_conc"))]
+    terms = list(raw_t) + [defined("c0_raw" if raw_t else "c0_imported", raw,
+                                   getattr(src, "conc_units", "") if src is not None else "", src_row(src, "calc_conc"))]
     steps = list(raw_s) + [{"label": "as calculated" if raw_t else "as imported", "expression": "c₀", "value": raw}]
     return terms, steps, raw
 
@@ -590,21 +818,18 @@ def _factor_chain(src, method, analyte, sample_injection, value):
     """(terms, steps, value) of the factors a row's reading is taken through
     to the sample basis: the salt (counter-ion) factor, then the matrix /
     per-sample factor; the last step's value is the row's reported
-    concentration (reported_conc), the number its row shows."""
+    concentration (reported_conc), the number its row shows. A factor not
+    applied (no salt factor, standards stated as the acid) takes no part
+    and names no term."""
     terms, steps = [], []
     if src is None:
         return terms, steps, value
     if getattr(src, "salt_factor", None):
-        terms.append(term("f_salt", "salt (counter-ion) factor", src.salt_factor, "",
-                          src_profile(method, "salt_factors.%s" % analyte)))
+        terms.append(defined("salt", src.salt_factor, "", src_profile(method, "salt_factors.%s" % analyte)))
         value = value * src.salt_factor if value is not None else None
-        steps.append({"label": "salt correction", "expression": "c₀ × f_salt", "value": value})
-    elif getattr(src, "salt_basis", None) == "acid":
-        terms.append(term("f_salt", "salt factor not applied: the calibration standards are stated as acid",
-                          None, "", src_profile(method, "salt_factors.%s" % analyte)))
+        steps.append({"label": "salt correction", "expression": "× f_salt", "value": value})
     if getattr(src, "matrix_factor", None):
-        terms.append(term("f_m", "matrix / per-sample factor (sample amount and final volume)", src.matrix_factor,
-                          "", src_extraction("samples[%s]" % sample_injection)))
+        terms.append(defined("matrix_factor", src.matrix_factor, "", src_extraction("samples[%s]" % sample_injection)))
         value = value * src.matrix_factor if value is not None else None
         steps.append({"label": "to the sample basis", "expression": "× f_m", "value": reported_conc(src)})
     return terms, steps, value
@@ -654,8 +879,8 @@ def record_summary(batch, profile=None):
             for i, pr in enumerate(sorted(parts, key=lambda r: r.compound_name)):
                 v = reported_conc(pr)
                 total += v or 0.0
-                terms.append(term("c%s" % chr(0x2081 + i), "%s as the instrument reported it" % pr.compound_name, v,
-                                  getattr(pr, "conc_units", "") or "", src_row(pr, "calc_conc")))
+                terms.append(defined("isomer", v, getattr(pr, "conc_units", "") or "", src_row(pr, "calc_conc"),
+                                     symbol="c%s" % chr(0x2081 + i), name=pr.compound_name))
                 # each peak's own working, opened from its row
                 record_part(batch, getattr(pr, "injection_name", None) or s.source_injection or s.sample_injection, pr,
                             method, s.analyte, s.sample_injection)
@@ -669,35 +894,52 @@ def record_summary(batch, profile=None):
             chain_t, chain_s, raw = _instrument_chain(src)
             terms.extend(chain_t)
             steps.extend(chain_s)
-        f_t, f_s, value = _factor_chain(src, method, s.analyte, s.sample_injection, raw)
-        terms.extend(f_t)
-        steps.extend(f_s)
+            f_t, f_s, value = _factor_chain(src, method, s.analyte, s.sample_injection, raw)
+            terms.extend(f_t)
+            steps.extend(f_s)
+        # a sum adds the numbers its peaks' rows show, each already on the
+        # sample basis through its own factors (its own working,
+        # record_part): no factor is applied to the sum again
         if src is not None:
             # how it was quantified: the method's linked response ratio
             lrr_t, lrr_s = linked_terms(src)
             terms.extend(lrr_t)
             steps.extend(lrr_s)
+        unit = getattr(src, "conc_units", "") if src is not None else ""
         if s.neat_result is not None or s.dilution_factor:
-            terms.append(term("d", "dilution fold (the extraction record)", s.dilution_factor, "",
-                              src_extraction("dilutions[%s]" % (s.source_injection or ""))))
+            terms.append(defined("dilution_reading", reported_conc(src) if src is not None else None, unit,
+                                 src_row(src, "calc_conc")))
+            terms.append(defined("dilution", s.dilution_factor, "",
+                                 src_extraction("dilutions[%s]" % (s.source_injection or ""))))
             steps.append({"label": "neat reading above the top calibrator: the dilution %s is reported"
                                    % (s.source_injection or ""), "expression": "c_dil × d",
                           "value": s.result_ppt if s.blank_subtracted is None else None})
-        if s.qualifier == "< LOD":
-            steps.append({"label": "the method blank reads at or above the sample: < LOD", "expression": "blank ≥ c",
-                          "value": None})
         if s.blank_subtracted is not None:
-            terms.append(term("b", "method blank subtracted", s.blank_subtracted, "",
-                              src_record("BLANK", getattr(batch, "subtraction_blank", "") or "", s.analyte)))
-            steps.append({"label": "blank subtraction", "expression": "c − b", "value": s.result_ppt})
+            terms.append(defined("blank_subtracted", s.blank_subtracted, unit,
+                                 src_record("BLANK", getattr(batch, "subtraction_blank", "") or "", s.analyte)))
+        elif s.qualifier == "< LOD":
+            blank_value, blank_src = _blank_of(batch, s.analyte)
+            terms.append(defined("blank_lod", blank_value, unit, blank_src))
+        if s.qualifier == "< LOD":
+            steps.append({"label": "the method blank reads at or above the sample: < LOD",
+                          "expression": "c_blank ≥ c", "value": None})
+        if s.blank_subtracted is not None:
+            steps.append({"label": "blank subtraction", "expression": "c − c_blank", "value": s.result_ppt})
         rl = getattr(src, "reporting_limit", None) if src is not None else None
         if rl is not None:
-            terms.append(term("RL", "reporting limit on the sample basis", rl, "", src_row(src, "reporting_limit")))
+            terms.append(defined("rl", rl, "", src_row(src, "reporting_limit")))
+        terms.append(defined("result", s.result_ppt, unit, {"computed": True}))
         judged = None
         if profile is not None and s.result_ppt is not None:
             judged = profile.judged_conc(s.result_ppt, matrix)
         if judged is not None:
+            rule, n = profile.rounding(matrix)
+            from .addon import load
+            terms.append(defined("rounded", judged, unit, src_profile(method, "report_format.coa_sig_figs"),
+                                 n=n, rule=load("rounding").RULE_WORDS.get(rule, rule)))
             steps.append({"label": "rounded by the method's rule", "expression": "round(c)", "value": judged})
+        if s.qualifier:
+            terms.append(_qualifier_term(batch, profile, s, src, unit))
         text = s.display() if hasattr(s, "display") else ""
         steps.append({"label": "reported", "expression": "c" + (" (%s)" % s.qualifier if s.qualifier else ""),
                       "value": s.result_ppt})
@@ -709,6 +951,41 @@ def record_summary(batch, profile=None):
                                   "dilution_in_software": bool(dilutions) and s.dilution_factor is None},
                value_text=text)
     return getattr(batch, "provenance", None) or []
+
+
+def _blank_of(batch, analyte):
+    """(value, source) of the method blank a result was compared with: the
+    blank's own record."""
+    for (inj, an), lim in sorted((getattr(batch, "blank_limits", None) or {}).items()):
+        if an == analyte:
+            return lim.get("value"), src_record("BLANK", inj, an)
+    return None, {}
+
+
+def _qualifier_term(batch, profile, s, src, unit):
+    """The term of the value reported with its qualifier, c (<qualifier>):
+    what the qualifier says, and for BLoQ the limit of quantitation the
+    rounded result was compared with (pipeline.quantitation_limit, the limit
+    the qualifier was decided by)."""
+    q = s.qualifier
+    if q == "BLoQ":
+        if s.result_ppt is None:
+            return defined("q_BLoQ_instrument", None, "", src_row(src, "calc_conc"))
+        from .pipeline import quantitation_limit
+        diluted = s.source_injection and s.source_injection != s.sample_injection
+        loq, where = quantitation_limit(profile, s.analyte, getattr(batch, "matrix", "") or "",
+                                        getattr(batch, "acid_basis", None),
+                                        s.dilution_factor if diluted else None,
+                                        getattr(src, "reporting_limit", None) if src is not None else None)
+        source = (src_profile(getattr(batch, "method_id", "") or "", "reporting_limits",
+                              "times the dilution's fold %g" % s.dilution_factor
+                              if diluted and s.dilution_factor else "")
+                  if where == "method" else src_row(src, "reporting_limit") if where == "row" else {})
+        return defined("q_BLoQ", loq, unit, source,
+                       loq=("%g %s" % (loq, unit)).strip() if loq is not None else "not recorded")
+    if "q_" + q in TERMS:
+        return defined("q_" + q, s.result_ppt, unit, {"computed": True})
+    return defined("q_other", s.result_ppt, unit, {"computed": True}, q=q)
 
 
 def record_file(batch, file_name, import_profile):

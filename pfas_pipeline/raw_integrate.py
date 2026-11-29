@@ -57,6 +57,12 @@ AUTO_BASELINES = ("valley", "flat")
 AREAS = ("trapezoid", "gaussian", "emg")
 
 
+# a smoothing of 0 or 1 point (2m + 1 at m = 0) is none: the raw trace is
+# read for the apex, the height, the edges and the noise, and the adaptive
+# engine's half-width m is 0
+NO_SMOOTHING = (0, 1)
+
+
 @dataclass(frozen=True)
 class Settings:
     """The classic engine's settings. A fitted area (gaussian, emg) needs
@@ -73,8 +79,9 @@ class Settings:
         if isinstance(self.edge_points, bool) or int(self.edge_points) != self.edge_points \
                 or self.edge_points < 1:
             raise ValueError("the edge points are a whole number of points, 1 or more")
-        if int(self.smooth_points) < 5 or int(self.smooth_points) % 2 == 0:
-            raise ValueError("smoothing is an odd number of points, 5 or more")
+        if int(self.smooth_points) not in NO_SMOOTHING and (int(self.smooth_points) < 5
+                                                            or int(self.smooth_points) % 2 == 0):
+            raise ValueError("smoothing is none (0 or 1 point) or an odd number of points, 5 or more")
         if self.baseline not in BASELINES:
             raise ValueError("baseline is one of %s" % ", ".join(BASELINES))
         if self.area not in AREAS:
@@ -116,8 +123,8 @@ class AdaptiveSettings:
 
     def __post_init__(self):
         if self.smooth != "auto" and (isinstance(self.smooth, bool) or not isinstance(self.smooth, int)
-                                      or self.smooth < 1):
-            raise ValueError("smoothing is auto or an odd number of points, 3 or more")
+                                      or self.smooth < 0):
+            raise ValueError("smoothing is auto, none or an odd number of points, 3 or more")
         if self.area not in AREAS:
             raise ValueError("area is one of %s" % ", ".join(AREAS))
         if not self.min_sn > 0:
@@ -182,6 +189,17 @@ class Peak:
     drop_rt: Optional[float] = None
     # the peak scored under each fitting method (raw_run._fit_scores)
     fit_scores: Optional[list] = None
+    # a peak not detected because the peak found was refused as no peak of
+    # the compound (raw_run._identified): that peak, kept for review
+    refused: Optional["Peak"] = None
+    # why it was refused: {"kind": "rt" | "width", the measure and its limit}
+    refused_why: Optional[dict] = None
+    # a flat, clipped top: how long, in s, the raw signal held its highest
+    # value (raw_run._saturated_s); None for a peak that is not saturated
+    saturated_s: Optional[float] = None
+    # a scan between its edges overflowed the detector (raw_run._overflowed):
+    # saturated as a flat top is
+    overflow: bool = False
 
 
 # ── shapes ──────────────────────────────────────────────────────────────────
@@ -209,6 +227,8 @@ def _arrays(t, y):
 
 
 def _smooth(y, settings):
+    """The trace smoothed over settings.smooth_points; unchanged at
+    NO_SMOOTHING, or with fewer than 5 points to smooth over."""
     n = min(int(settings.smooth_points), len(y) - (1 - len(y) % 2))
     return savgol_filter(y, n, 2) if n >= 5 else y
 
@@ -655,6 +675,33 @@ def half_height_width(t, y, ys, peak, points=EDGE_POINTS):
     return float(right - left)
 
 
+def half_height_span(t, y, ys, peak, points=EDGE_POINTS):
+    """A found peak's width at half its height, in minutes, between its
+    OUTERMOST half-height crossings: walked in from each of its own edges
+    to the first sample above half height (on `ys`, above its own edge
+    levels, _own_height), each crossing on the straight line between the
+    samples either side of it. A dip inside the peak (a top that wrapped,
+    a valley between members) does not narrow it, as the walk out from the
+    apex (half_height_width) is narrowed. 0 for no height above that line;
+    None for an apex on or outside its own edges."""
+    t = np.asarray(t, dtype=float)
+    own = _own_height(t, y, ys, peak, points)
+    if own is None:
+        return None
+    s, e, _a, above, half = own
+    if not half > 0:
+        return 0.0
+    i = s
+    while i < e and above(ys, i) <= half:
+        i += 1
+    left = t[i] if i == s else np.interp(half, [above(ys, i - 1), above(ys, i)], [t[i - 1], t[i]])
+    j = e
+    while j > i and above(ys, j) <= half:
+        j -= 1
+    right = t[j] if j == e else np.interp(half, [above(ys, j + 1), above(ys, j)], [t[j + 1], t[j]])
+    return float(max(right - left, 0.0))
+
+
 def points_above_half(t, y, ys, peak, points=EDGE_POINTS):
     """How many RAW samples of `y` between a found peak's own edges stand at
     or above half its height above its own edge levels (_own_height, the
@@ -953,6 +1000,7 @@ def _review_words():
 
 FIT_NOT_CONVERGED = _review_words().FIT_NOT_CONVERGED
 FIT_RESIDUAL = _review_words().FIT_RESIDUAL
+FIT_RESIDUAL_SHARE = _review_words().FIT_RESIDUAL_SHARE
 FIT_INTERVAL = _review_words().FIT_INTERVAL
 FIT_COUNT = _review_words().FIT_COUNT
 FIT_APART = _review_words().FIT_APART
@@ -1397,18 +1445,33 @@ def noise_multiple(result, noise):
     return result.residual_rms / float(noise)
 
 
-def fit_problem(result, pick, max_noise_multiple, noise):
+def fit_limit(result, pick, max_noise_multiple, noise, height_pct=None):
+    """The residual the fit may leave, in times the noise: the method's
+    largest multiple, or `height_pct` % (peak_limits.FIT_HEIGHT_PCT where
+    None) of the picked component's height over the noise, whichever is
+    larger (peak_limits.fit_limit_for)."""
+    from .addon import load
+    return load("peak_limits").fit_limit_for(max_noise_multiple, result.components[pick].height, noise, height_pct)
+
+
+def fit_problem(result, pick, max_noise_multiple, noise, height_pct=None):
     """Why a fit cannot be reported, or "": no baseline noise to judge it
-    by (FIT_NO_NOISE); a residual RMS over the method's largest multiple of
-    the trace's baseline noise (FIT_RESIDUAL), so a good fit passes at any
-    level; or the picked component's resampled 95 % interval wider than its
-    area, hi - lo > area (FIT_INTERVAL)."""
+    by (FIT_NO_NOISE); a residual RMS over the fit's limit, the larger of
+    the method's largest multiple of the trace's baseline noise and its
+    share of the picked peak's height (fit_limit; FIT_RESIDUAL), so a good
+    fit passes at any level; or the picked component's resampled 95 %
+    interval wider than its area, hi - lo > area (FIT_INTERVAL)."""
     multiple = noise_multiple(result, noise)
     if multiple is None:
         return FIT_NO_NOISE
-    if not multiple <= max_noise_multiple:
+    allowed = fit_limit(result, pick, max_noise_multiple, noise, height_pct)
+    if not multiple <= allowed:
         from .addon import load
-        return FIT_RESIDUAL % (load("raw_preview")._above(multiple, max_noise_multiple), max_noise_multiple)
+        above = load("raw_preview")._above(multiple, allowed)
+        if allowed > max_noise_multiple:
+            pct = load("peak_limits").FIT_HEIGHT_PCT if height_pct is None else height_pct
+            return FIT_RESIDUAL_SHARE % (above, "%.1f" % allowed, pct)
+        return FIT_RESIDUAL % (above, max_noise_multiple)
     comp = result.components[pick]
     if comp.hi - comp.lo > comp.area:
         counts = _review_words().counts

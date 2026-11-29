@@ -88,7 +88,7 @@
           <tr tal:repeat="r view/list_rows" tal:attributes="data-row-open string:${purl}/@@pfas-coc?coc=${r/number}">
             <td><strong tal:content="r/number">COC-2026-0001</strong></td>
             <td tal:content="r/client">Client</td>
-            <td tal:content="python:'Received on paper' if r['origin'] == 'paper' else 'Generated in-house'">Generated in-house</td>
+            <td tal:content="python:{'paper': 'Received on paper', 'field': 'Field'}.get(r['origin'], 'Generated in-house')">Generated in-house</td>
             <td tal:content="python:r['status'].capitalize()">Open</td>
             <td tal:content="python:len(r.get('samples') or []) or len(r.get('rows') or [])">0</td>
             <td tal:content="python:view.lab_at(r.get('created_at'), (r.get('created_at') or '')[:10], u'%Y-%m-%d')">2026-10-06</td>
@@ -107,6 +107,9 @@
         <span tal:replace="python:rec['status'].capitalize()">Open</span>
         <tal:p condition="python:rec['origin'] == 'paper'">&#183; paper CoC</tal:p>
       </p>
+      <!-- a field CoC is drawn read-only: the sampler changes it from the
+           phone until the lab receives it -->
+      <metal:f use-macro="view/field_macros/macros/panel" />
       <!-- the state's next step and its button -->
       <div class="pfas-banner" id="coc-next" tal:condition="python:rec['status'] in ('submitted', 'received')">
         <tal:s condition="python:rec['status'] == 'submitted'">
@@ -120,7 +123,8 @@
             <a class="btn-sm btn-primary" tal:attributes="href string:${purl}/@@pfas-receipt?coc=${rec/number}">Receipt</a></span>
         </tal:r>
       </div>
-      <form method="post" id="coc-form" tal:attributes="action string:${purl}/@@pfas-coc?coc=${rec/number}">
+      <form method="post" id="coc-form" tal:condition="python:rec['origin'] != 'field'"
+            tal:attributes="action string:${purl}/@@pfas-coc?coc=${rec/number}">
         <fieldset class="pfas-ro" tal:attributes="disabled python:None if edit else 'disabled'">
         <div class="section-group-hdr">Shipment</div>
         <div class="pfas-form-row">

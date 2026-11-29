@@ -317,13 +317,15 @@ FILE_TRANSITION_NOTED = 0.005
 
 def _traces(base, injections, analytes, tolerance=DEFAULT_MZ_TOLERANCE):
     """({injection: {analyte: {transition: (t, y)}}}, {injection: {analyte:
-    {transition: file transition}}}), after every file is checked. Each analyte has its own traces: one transition scheduled in two
+    {transition: file transition}}}, {injection: {analyte: {transition:
+    [times of the scans that overflowed the detector]}}}: a MassLynx
+    folder's, read natively; none for mzML), after every file is checked. Each analyte has its own traces: one transition scheduled in two
     windows can serve two analytes, each from the window it elutes in. Each
     configured transition is matched to the file's nearest within `tolerance`
     on Q1 and Q3 and stored under the configured one's key; the third result
     names, per injection and analyte, the file transition where it differs."""
     mzml = load("raw_mzml")
-    out, renamed, problems = {}, {}, []
+    out, renamed, overflow, problems = {}, {}, {}, []
     tol = float(tolerance)
     for inj in injections:
         path = safe_join(base, inj.get("file"))
@@ -346,7 +348,7 @@ def _traces(base, injections, analytes, tolerance=DEFAULT_MZ_TOLERANCE):
         by_key = {}
         for c in records:
             by_key.setdefault((float(c["q1"]), float(c["q3"])), []).append(c)
-        out[inj["name"]], renamed[inj["name"]] = {}, {}
+        out[inj["name"]], renamed[inj["name"]], overflow[inj["name"]] = {}, {}, {}
         for name in sorted(analytes):
             a = analytes[name]
             chosen, differs = {}, {}
@@ -373,9 +375,10 @@ def _traces(base, injections, analytes, tolerance=DEFAULT_MZ_TOLERANCE):
                         differs[key] = "%.2f > %.2f" % (file_q[0], file_q[1])
             out[inj["name"]][name] = dict((k, (c["t"], c["y"])) for k, c in chosen.items())
             renamed[inj["name"]][name] = differs
+            overflow[inj["name"]][name] = dict((k, list(c.get("overflow") or ())) for k, c in chosen.items())
     if problems:
         raise RawRunError("The raw run cannot be quantified: " + "; ".join(problems))
-    return out, renamed
+    return out, renamed, overflow
 
 
 def settings_for(a, settings, name):
@@ -412,7 +415,7 @@ MANUAL_LIMITS = ("min_manual_change_pct", "min_manual_sn")
 # (_fit_limits), never an engine setting
 FIT_LIMITS = ("fit_noise_multiple",)
 REVIEW_RULES = ("min_peak_points", "edge_sigma", "drop_valley_max_pct", "skim_ratio_pct",
-                "search_amp_sn", "candidate_min_points", "candidate_min_fwhm_pct")
+                "search_amp_sn", "candidate_min_points", "candidate_min_fwhm_pct", "peak_min_fwhm_pct")
 UNUSED_COMPOUND_SETTINGS = {"classic": ("min_qual_sn", "sensitivity", "shoulder_pct", "qual_apex_tol",
                                         "rt_anchor") + MANUAL_LIMITS + FIT_LIMITS + REVIEW_RULES,
                             "adaptive": ("min_qual_sn", "edge_points") + MANUAL_LIMITS + FIT_LIMITS
@@ -424,10 +427,17 @@ def _fit_limits(a, integration):
     the trace's baseline noise (None when unset: no fit is made), "min_manual_change_pct", "min_manual_sn": the
     limits on a manual change, the compound's own where it sets one, else
     the method's (raw_preview.manual_limits: the change defaults, an unset
-    S/N is no limit)}. A fit is judged by them when the run is processed:
-    the add-on cannot fit."""
+    S/N is no limit), "fit_accept_score": the method's score to accept a
+    fit (None: the lab's, which only the add-on holds), "sn_quan_min": the
+    quantitation S/N floor the fit score reads (None when not judged)}. A
+    fit is judged by them when the run is processed: the add-on cannot
+    fit."""
     own = a.get("settings") or {}
-    out = {"fit_noise_multiple": integration.get("fit_noise_multiple")}
+    out = {"fit_noise_multiple": integration.get("fit_noise_multiple"),
+           "fit_accept_score": integration.get("fit_accept_score"),
+           "edge_height_pct": integration.get("edge_height_pct"),
+           "fit_height_pct": integration.get("fit_height_pct"),
+           "sn_quan_min": integration.get("sn_quan_min")}
     defaults = {"min_manual_change_pct": load("raw_preview").DEFAULT_MIN_MANUAL_CHANGE_PCT, "min_manual_sn": None}
     for key in MANUAL_LIMITS:
         value = own.get(key)
@@ -438,12 +448,15 @@ def _fit_limits(a, integration):
 
 
 def _half_width(points):
-    """"auto", or the half-width m = (n - 1) / 2 of an odd number of points n, 3 or more."""
+    """"auto", 0 for no smoothing (0 or 1 point, ri.NO_SMOOTHING), or the
+    half-width m = (n - 1) / 2 of an odd number of points n, 3 or more."""
     if points == "auto":
         return "auto"
     n = int(points)
+    if n in ri.NO_SMOOTHING:
+        return 0
     if n < 3 or n % 2 == 0:
-        raise ValueError("smoothing is auto or an odd number of points, 3 or more")
+        raise ValueError("smoothing is auto, none (0 or 1 point) or an odd number of points, 3 or more")
     return (n - 1) // 2
 
 
@@ -799,6 +812,219 @@ def _peak(traces, analytes, name, settings, smooth=None, rt=None, partner_peak=N
     return ri.integrate(t, y, a["rt"], a["window"], settings)
 
 
+# why a native's peak found in a sample is no peak of the compound
+OUTSIDE_RT_BAND = "the peak at %.3f min is outside the RT band about the calibrators' mean of %.3f min"
+TOO_NARROW = ("the peak at %.3f min is %.2f s wide at half height, under %g %% of the calibrators' "
+              "median of %.2f s")
+
+
+def _width_s(xy, peak, settings):
+    """A found peak's width at half height in seconds: the adaptive
+    engine's own measure where it has one, else read on the trace as the
+    peak's engine smooths it (raw_integrate.half_height_width: Classic at
+    its smoothing window and edge points, Adaptive at the peak's m) between
+    its outermost half-height crossings (half_height_span: a top that
+    wrapped past the detector's ceiling does not narrow it), so the
+    narrowest-peak floor judges under either engine; a summed peak's spans
+    its members. None for no peak or no width to read."""
+    if peak is None or not peak.detected or peak.start is None or peak.rt is None:
+        return None
+    if peak.fwhm_s is not None:
+        return peak.fwhm_s
+    t, y = np.asarray(xy[0], dtype=float), np.asarray(xy[1], dtype=float)
+    if isinstance(settings, ri.AdaptiveSettings):
+        m = peak.smoothing if peak.smoothing is not None else _adaptive_m(settings)
+        m = 2 if m is None else int(m)
+        ys, points = raw_adaptive._smooth(y, m), max(m, 1)
+    else:
+        ys, points = ri._smooth(y, settings), settings.edge_points
+    w = ri.half_height_span(t, y, ys, peak, points)
+    return None if w is None or not w > 0 else 60.0 * w
+
+
+def _saturated_s(xy, peak, min_s, min_sn=None):
+    """How long, in s, a peak's raw signal holds its highest value: the
+    longest run of consecutive samples between its edges within one count
+    of the highest, from the first to the last of them, when that reaches
+    `min_s` seconds (peak_limits.SATURATION_MIN_S where None) and the top
+    stands at least `min_sn` (peak_limits.SATURATION_MIN_SN where None)
+    times the baseline noise above the peak's baseline, the noise read as
+    one count at least: a flat, clipped top that is genuinely high, the
+    detector saturated and the peak's shape no longer its own. A flat top
+    at blank level (a few counts, digitised) is no saturation. None for a
+    peak whose top is not flat that long or not that high, or no peak."""
+    if peak is None or peak.start is None or peak.end is None:
+        return None
+    L = load("peak_limits")
+    min_s = L.SATURATION_MIN_S if min_s is None else float(min_s)
+    min_sn = L.SATURATION_MIN_SN if min_sn is None else float(min_sn)
+    t, y = np.asarray(xy[0], dtype=float), np.asarray(xy[1], dtype=float)
+    inside = np.where((t >= peak.start) & (t <= peak.end))[0]
+    if inside.size < 2:
+        return None
+    top = float(y[inside].max())
+    # above the baseline's lower end: a flat top can cut an edge on itself
+    base = min(float(peak.base_start), float(peak.base_end)) if peak.base_start is not None \
+        and peak.base_end is not None else 0.0
+    if not (top - base) >= min_sn * max(float(peak.noise or 0.0), 1.0):
+        return None
+    best, run = 0.0, []
+    for i in inside:
+        if y[i] >= top - 1.0:
+            run.append(i)
+            best = max(best, 60.0 * float(t[run[-1]] - t[run[0]]))
+        else:
+            run = []
+    return best if best >= min_s else None
+
+
+def _wrapped_top(xy, peak, min_sn=None):
+    """Whether the peak's top wrapped past the detector's maximum, read on
+    the trace alone (an mzML file names no overflow): near its top (0.8 of
+    the highest raw value about the peak or more) the signal falls to a
+    quarter or less from one sample to the next and climbs back as abruptly
+    to near the top, a notch no chromatographic peak sampled across it has;
+    and that top genuinely high, as a flat top must be: at least `min_sn`
+    (peak_limits.SATURATION_MIN_SN where None) times the baseline noise
+    (one count at least) above the peak's baseline, so a few-count peak's
+    scatter is never an overflow. Read over the peak's span widened by its
+    own width each side, so a peak cut at the notch is seen whole."""
+    if peak is None or peak.start is None or peak.end is None:
+        return False
+    t, y = np.asarray(xy[0], dtype=float), np.asarray(xy[1], dtype=float)
+    w = peak.end - peak.start
+    idx = np.where((t >= peak.start - w) & (t <= peak.end + w))[0]
+    if idx.size < 3:
+        return False
+    seg = y[idx]
+    top = float(seg.max())
+    if not top > 0:
+        return False
+    L = load("peak_limits")
+    min_sn = L.SATURATION_MIN_SN if min_sn is None else float(min_sn)
+    base = min(float(peak.base_start), float(peak.base_end)) if peak.base_start is not None \
+        and peak.base_end is not None else 0.0
+    if not (top - base) >= min_sn * max(float(peak.noise or 0.0), 1.0):
+        return False
+    fell = False
+    for k in range(1, seg.size):
+        if seg[k - 1] >= 0.8 * top and seg[k] <= 0.25 * seg[k - 1]:
+            fell = True
+        elif fell and seg[k] >= 0.8 * top and seg[k - 1] <= 0.25 * seg[k]:
+            return True
+    return False
+
+
+def _judges_saturation(inj):
+    """Whether saturation and overflow are judged in an injection: in
+    samples and extracted QC (blanks, spikes, duplicates), never in a
+    calibrator or instrument QC (CAL, ICV, CCV, QCS, CCB), which are not
+    flagged, refused or read above the range by them."""
+    if (inj or {}).get("type") == "Standard":
+        return False
+    from .importer import classify_injection
+    role = ((inj or {}).get("role") or classify_injection((inj or {}).get("name") or "") or "").upper()
+    return role not in ("CAL", "ICV", "CCV", "QCS", "CCB")
+
+
+def _overflowed(times, peak):
+    """Whether a scan between the peak's edges overflowed the detector (its
+    value past the detector's maximum, as the reader found it: restored or
+    wrapped): saturated as a flat top is."""
+    if not times or peak is None or peak.start is None or peak.end is None:
+        return False
+    return any(peak.start <= x <= peak.end for x in times)
+
+
+def _calibrator_refs(peaks, calibrators, analytes, widths=None):
+    """{compound: (mean apex time, median half-height width in s)} of each
+    compound's automatic peaks in the run's `calibrators` (their names),
+    over those detected; None for a measure none of them has, no entry for
+    a compound none detected. `widths` ({(injection, compound): s}, as
+    _width_s reads them) gives each peak's width, the peak's own fwhm_s
+    where it has none. The mean apex is the QC RT rule's reference
+    (qc_engine.rrt_check_profiled)."""
+    widths = widths or {}
+    out = {}
+    for n in analytes:
+        found = [(c, peaks[(c, n)]) for c in calibrators if (c, n) in peaks]
+        found = [(c, p) for c, p in found if p.detected and p.rt is not None]
+        if not found:
+            continue
+        ws = [widths.get((c, n), p.fwhm_s) for c, p in found]
+        ws = sorted(w for w in ws if w is not None)
+        out[n] = (sum(p.rt for _c, p in found) / len(found), float(np.median(ws)) if ws else None)
+    return out
+
+
+def _refusal(a, ref, integration):
+    """What a native's peak found in a sample must pass to be its peak, as
+    a callable (apex time, half-height width in s or None, the band's
+    shift) -> (why it is no peak of the compound, {"kind": "rt" | "width",
+    the measure and its limit}), or None when it is: its apex inside the QC
+    RT rule's band about the calibrators' mean apex (qc_engine.rt_outside,
+    on the method's tolerances, given only while its box is Enforced),
+    moved by `shift` (the quantitation standard's apex in this injection
+    over its calibrators' mean, under relative retention; 1 otherwise), and
+    its width at half height at least the compound's peak_min_fwhm_pct of
+    the calibrators' median (a peak with no width of its own is not judged
+    by width, nor a saturated one, _saturated_s: its flat top is no longer
+    its own shape). None, judging nothing, for a labelled standard (the QC RT
+    rule judges the natives) or a compound no calibrator found. Qualifiers
+    and S/N are not judged here: a real peak that fails them is kept."""
+    if a.get("labelled") or ref is None:
+        return None
+    from .qc_engine import rt_band, rt_outside
+    mean_rt, width = tuple(ref)[:2]
+    tol = (integration.get("rrt_tol_pct"), integration.get("rt_tol_abs_min"))
+    pct = _review_rules(a).get("peak_min_fwhm_pct")
+
+    def why(rt, fwhm_s, shift=1.0):
+        centre = mean_rt * shift if mean_rt is not None else None
+        if centre is not None and rt_outside(rt, centre, *tol):
+            return OUTSIDE_RT_BAND % (rt, centre), {"kind": "rt", "rt": rt, "centre": centre,
+                                                    "band": list(rt_band(centre, *tol))}
+        if width and pct and fwhm_s is not None and fwhm_s < pct / 100.0 * width:
+            return TOO_NARROW % (rt, fwhm_s, pct, width), {"kind": "width", "width_s": fwhm_s,
+                                                           "min_width_s": pct / 100.0 * width,
+                                                           "calibrator_width_s": width, "pct": pct}
+        return None
+    return why
+
+
+def _identified(peak, refuse, width_s=None, shift=1.0):
+    """`peak` as the engine chose it, or not detected when `refuse` names
+    why it is no peak of the compound: the window then holds no peak of it
+    (another candidate is not taken in its place: past the one chosen, the
+    window holds the noise beside it), the refused peak kept (refused, its
+    reason as refused_why) and the reason its note. `width_s` is the peak's
+    width at half height (_width_s), a summed peak's its tallest member's;
+    `shift` moves the RT band with the quantitation standard (_band_shift)."""
+    if refuse is None or not peak.detected or peak.rt is None:
+        return peak
+    saturated = peak.saturated_s is not None or peak.overflow
+    width = None if saturated else (width_s if width_s is not None else peak.fwhm_s)
+    got = refuse(peak.rt, width, shift)
+    if got is None:
+        return peak
+    why, detail = got
+    return dataclasses.replace(peak, area=None, rt=None, start=None, end=None, base_start=None, base_end=None,
+                               sn=None, detected=False, note=why, fwhm_s=None, tailing=None, plates=None,
+                               fit_note=None, fit=None, height=None, refused=peak, refused_why=detail)
+
+
+def _band_shift(peaks, inj, analytes, name, settings, surrogate_map, composites, refs):
+    """How far the RT band moves in this injection: under relative
+    retention (a native's rt_anchor "labelled"), its quantitation
+    standard's apex here over that standard's calibrators' mean apex, so
+    the band follows the standard as the native's expected time does
+    (_anchor); 1.0 otherwise, or with the standard not found."""
+    std, found = _anchor(peaks, inj, analytes, name, settings, surrogate_map, composites)
+    if found is None or std not in refs or not refs[std][0]:
+        return 1.0
+    return found.rt / refs[std][0]
+
+
 ANCHOR_NOT_FOUND = "anchor not found"
 RESUMMED = "re-summed beside the re-integrated linear peak"
 RESUMMED_PROCESSED = "re-summed beside the processed linear peak"
@@ -848,7 +1074,8 @@ def _deleted(auto):
     kept."""
     return dataclasses.replace(auto, area=None, rt=None, start=None, end=None, base_start=None, base_end=None,
                                sn=None, detected=False, note=PEAK_DELETED, fwhm_s=None, tailing=None,
-                               plates=None, fit_note=None, processing=None, processing_skipped=None, fit=None)
+                               plates=None, fit_note=None, processing=None, processing_skipped=None, fit=None,
+                               saturated_s=None, overflow=False)
 
 
 # how a manual peak's area is measured: the trapezoid of the raw signal
@@ -877,7 +1104,7 @@ def _span_points(t, start, end):
     return int(np.argmin(abs(tt - end))) - int(np.argmin(abs(tt - start))) + 1
 
 
-def _fit(t, y, start, end, apexes, shape, pick, limit, noise, refuse, min_sn=None, alone=False):
+def _fit(t, y, start, end, apexes, shape, pick, limit, noise, refuse, min_sn=None, alone=False, height_pct=None):
     """The component `pick` (the index among `apexes`, fixed before the
     fit, never chosen again from where the fitted peaks fell) of the fit of
     overlapping peaks over [start, end] (raw_integrate.fit_peaks,
@@ -885,9 +1112,10 @@ def _fit(t, y, start, end, apexes, shape, pick, limit, noise, refuse, min_sn=Non
     (FIT_NO_LIMIT_TEXT), a fit the engine refuses (FitRefused: one that
     did not converge or collapsed, or why it cannot be made), or one
     fit_problem refuses: its residual's RMS over `limit` times the trace's
-    baseline `noise` (the noise its S/N is read against), the picked
-    area's resampled interval wider than the area. Under the engine's
-    detection floor `min_sn` the peak reads not detected."""
+    baseline `noise` (the noise its S/N is read against) or `height_pct` of
+    the picked peak's height, whichever is larger, the picked area's
+    resampled interval wider than the area. Under the engine's detection
+    floor `min_sn` the peak reads not detected."""
     review = load("raw_review")
     if limit is None:
         raise refuse(review.FIT_NO_LIMIT_TEXT)
@@ -895,16 +1123,20 @@ def _fit(t, y, start, end, apexes, shape, pick, limit, noise, refuse, min_sn=Non
         result = ri.fit_peaks(t, y, start, end, apexes, shape, alone=alone)
     except ValueError as exc:                 # FitRefused is a ValueError
         raise refuse(str(exc))
-    problem = ri.fit_problem(result, pick, float(limit), noise)
+    problem = ri.fit_problem(result, pick, float(limit), noise, height_pct)
     if problem:
         raise refuse(problem)
-    return ri.fitted_peak(result, pick, apexes, noise, float(limit), min_sn)
+    return ri.fitted_peak(result, pick, apexes, noise, ri.fit_limit(result, pick, float(limit), noise, height_pct),
+                          min_sn)
 
 
 # why the fitted shapes are left unscored without a method fit limit
 NOT_TRIED_NO_LIMIT = "not tried: no fit limit"
 # a fit scored but over the method's fit limit: its residual check fails
 OVER_FIT_LIMIT = "the fit leaves %.1f times the noise, over the method's fit limit of %g"
+# where the share of the peak's height is the larger limit
+OVER_FIT_ALLOWANCE = ("the fit leaves %.1f times the noise, over its allowance of %.1f times the noise "
+                      "(%g %% of the peak height)")
 
 
 def _clean(value):
@@ -931,83 +1163,161 @@ def _score_settings(settings, found):
     the engine's edge points."""
     if isinstance(settings, ri.AdaptiveSettings):
         m = found.smoothing if found.smoothing is not None else _adaptive_m(settings)
-        m = 2 if m is None else max(int(m), 1)
-        return ri.Settings(smooth_points=max(2 * m + 1, 5), baseline="valley", area="trapezoid",
-                           min_sn=settings.min_sn, edge_points=max(m, 1))
+        m = 2 if m is None else max(int(m), 0)
+        # no smoothing (m 0) scores the raw trace
+        return ri.Settings(smooth_points=1 if m == 0 else max(2 * m + 1, 5), baseline="valley",
+                           area="trapezoid", min_sn=settings.min_sn, edge_points=max(m, 1))
     return dataclasses.replace(settings, area="trapezoid")
 
 
 def _scored(t, y, method, start, end, apex, base_start, base_end, height, sn, noise, min_sn,
-            residual_noise=None):
+            residual_noise=None, residual_limit=None, accept=None, edge_pct=None):
     """peak_score.score of one candidate (edges and apex in minutes), with
     the edges and baseline levels it was scored on. The checks carry their
-    key and points only: a label is read from peak_limits on display."""
+    key, points, measure and limit only: a label is read from peak_limits on
+    display."""
     tt = np.asarray(t, dtype=float)
     factor, _why = peak_asymmetry.measure(tt, y, apex, start, end, base_start, base_end)
     got = peak_score.score(tt, y, {
         "method": method, "start": int(np.argmin(abs(tt - start))), "end": int(np.argmin(abs(tt - end))),
         "apex_i": int(np.argmin(abs(tt - apex))), "base_start": base_start, "base_end": base_end,
-        "height": height, "asymmetry": factor, "sn": sn, "residual_noise": residual_noise}, noise, min_sn)
+        "height": height, "asymmetry": factor, "sn": sn, "residual_noise": residual_noise,
+        "residual_limit": residual_limit}, noise, min_sn, accept, edge_pct)
     return {"method": got["method"], "score": got["score"],
-            "checks": [dict((k, c[k]) for k in ("key", "points", "max", "ok")) for c in got["checks"]],
+            "checks": [dict((k, c[k]) for k in ("key", "points", "max", "ok", "value", "limit"))
+                       for c in got["checks"]],
             "start": start, "end": end, "base_start": base_start, "base_end": base_end}
 
 
-def _scored_fit(t, y, peak, shape, limit, noise, min_sn):
-    """One apex fitted under `shape` over the automatic peak's own edges,
-    scored there like the baseline candidates: the fit's line gives the
-    baseline levels, its component the height and apex. The fit is a point
-    estimate, never kept; judged on its residual alone (the interval is the
-    applied fit's). A residual over the method's fit limit still scores, its
-    residual check failing, with the reason as the note."""
-    result = ri.fit_peaks(t, y, peak.start, peak.end, [peak.rt], shape, resamples=0, alone=True)
-    comp = result.components[0]
+def _fit_group(found, choices, t):
+    """(start, end, apexes, pick) a fitted shape is scored over: the
+    automatic peak and the window's candidates that touch it, edge to edge
+    within one sample, transitively (the peaks of one overlap), the three
+    nearest the automatic apex at most; the span from the first one's start
+    to the last one's end, the apexes in time order, `pick` the automatic
+    peak's among them. One peak alone where nothing touches it."""
     tt = np.asarray(t, dtype=float)
-    s, e = int(np.argmin(abs(tt - peak.start))), int(np.argmin(abs(tt - peak.end)))
+    tol = float(np.median(np.diff(tt))) if len(tt) > 1 else 0.0
+    others = [c for c in choices or () if c.detected and c.start is not None and c.rt is not None
+              and abs(c.rt - found.rt) > tol]
+    members = [found]
+    grew = True
+    while grew:
+        grew = False
+        lo, hi = min(m.start for m in members), max(m.end for m in members)
+        for c in list(others):
+            if c.start <= hi + tol and c.end >= lo - tol:
+                members.append(c)
+                others.remove(c)
+                grew = True
+    members = sorted(sorted(members, key=lambda m: abs(m.rt - found.rt))[:3], key=lambda m: m.rt)
+    apexes = [float(m.rt) for m in members]
+    return (min(m.start for m in members), max(m.end for m in members), apexes,
+            [m is found for m in members].index(True))
+
+
+def _scored_fit(t, y, peak, shape, limit, noise, min_sn, accept=None, edge_pct=None, group=None,
+                height_pct=None):
+    """The shape fitted at each apex of `group` (_fit_group: the automatic
+    peak and the window's candidates overlapping it, one apex where none
+    does) over their span, scored there like the baseline candidates on
+    the component of the automatic peak: the fit's line gives the baseline
+    levels, that component the height and apex. The fit is a point
+    estimate, never kept; judged on its residual alone (the interval is the
+    applied fit's), against the larger of the method's fit limit and its
+    share of the component's height (peak_limits.fit_limit_for). A
+    residual over that limit still scores, its residual check failing and
+    graded by how far past it lies, with the reason as the note. A fit of
+    several apexes carries them ("apexes", in time order) and "pick", so
+    the stepper draws the fit that was scored."""
+    start, end, apexes, pick = group or (peak.start, peak.end, [peak.rt], 0)
+    result = ri.fit_peaks(t, y, start, end, apexes, shape, resamples=0, alone=len(apexes) == 1)
+    comp = result.components[pick]
+    tt = np.asarray(t, dtype=float)
+    s, e = int(np.argmin(abs(tt - start))), int(np.argmin(abs(tt - end)))
     base = [result.b0 + result.b1 * (float(tt[i]) - result.t0) for i in (s, e)]
     multiple = _fit_residual_noise(result, noise)
-    note, residual = None, multiple
+    allowed = load("peak_limits").fit_limit_for(limit, comp.height, noise, height_pct)
+    note = None
     if multiple is None:
         note = ri.FIT_NO_NOISE
-    elif not multiple <= limit:
-        note, residual = OVER_FIT_LIMIT % (multiple, limit), None
-    got = _scored(t, y, shape, peak.start, peak.end, comp.apex, base[0], base[1], comp.height,
-                  ri._sn(comp.height, noise) if noise is not None else None, noise, min_sn, residual)
+    elif not multiple <= allowed:
+        pct = load("peak_limits").FIT_HEIGHT_PCT if height_pct is None else height_pct
+        note = (OVER_FIT_ALLOWANCE % (multiple, allowed, pct) if allowed > limit else OVER_FIT_LIMIT % (multiple, limit))
+    got = _scored(t, y, shape, start, end, comp.apex, base[0], base[1], comp.height,
+                  ri._sn(comp.height, noise) if noise is not None else None, noise, min_sn, multiple, allowed,
+                  accept, edge_pct)
+    if len(apexes) > 1:
+        got["apexes"], got["pick"] = apexes, pick
     if note:
         got["note"] = note
     return got
 
 
-def _fit_scores(t, y, peak, settings, limits, labelled, amp=None):
+def _own_line(peak, settings):
+    """The baseline the peak is drawn on: its own, else the method's
+    (Adaptive's line is "valley")."""
+    if peak.baseline:
+        return peak.baseline
+    return "valley" if isinstance(settings, ri.AdaptiveSettings) else settings.baseline
+
+
+def _fit_scores(t, y, peak, settings, limits, amp=None, group=None):
     """The automatic peak scored under each of peak_limits.METHODS, in that
     order, all on its own edges: [{"method", "score", "checks", "start",
     "end", "base_start", "base_end"[, "note"]} or {"method", "score": None,
-    "note"}]. Valley, drop, flat and skim are measured between the edges
-    (raw_integrate.integrate_between); Gaussian and EMG are one apex fitted
-    over them (_scored_fit). A fit is left unscored with no fit limit set,
-    and a labelled compound has no fitted candidate at all. A candidate the
-    engine refuses, or that cannot be scored, has no score, its reason as
-    the note, and never stops the run. The score reads no QC outcome."""
+    "note"}], for every compound, labelled standards too. Each candidate is
+    scored on the line it is drawn on: the peak's own method on the peak's
+    own baseline and height (the line the chart draws, a drop line's split
+    included); each other baseline as the review would measure it there
+    (Adaptive: raw_adaptive.between at the peak's smoothing and noise, as
+    an edit is replayed; Classic: integrate_between); Gaussian and EMG are
+    one apex fitted over the edges (_scored_fit), left unscored with no fit
+    limit set. The S/N check reads the method's quantitation floor
+    (`limits` sn_quan_min) where it judges one, else the engine's
+    detection floor; a score is held under the method's score to accept a
+    fit (fit_accept_score) when any check fails. A candidate the engine
+    refuses, or that cannot be scored, has no score, its reason as the
+    note, and never stops the run. The score reads no QC outcome."""
     limits_mod = load("peak_limits")
+    limits = limits or {}
+    adaptive = isinstance(settings, ri.AdaptiveSettings)
     line = _score_settings(settings, peak)
-    noise, min_sn = peak.noise, settings.min_sn
+    noise = peak.noise
+    min_sn = limits.get("sn_quan_min")
+    if min_sn is None:
+        min_sn = settings.min_sn
+    accept = limits.get("fit_accept_score")
+    edge_pct = limits.get("edge_height_pct")
+    own = _own_line(peak, settings)
     out = []
     for method in limits_mod.METHODS:
         fitted = method in ("gaussian", "emg")
-        if fitted and labelled:
-            continue
-        limit = (limits or {}).get("fit_noise_multiple")
+        limit = limits.get("fit_noise_multiple")
         if fitted and limit is None:
             out.append({"method": method, "score": None, "note": NOT_TRIED_NO_LIMIT})
             continue
         try:
             if fitted:
-                out.append(_scored_fit(t, y, peak, method, float(limit), noise, min_sn))
+                out.append(_scored_fit(t, y, peak, method, float(limit), noise, min_sn, accept, edge_pct, group,
+                                       limits.get("fit_height_pct")))
+                continue
+            if method == own and peak.height is not None:
+                out.append(_scored(t, y, method, peak.start, peak.end, peak.rt, peak.base_start, peak.base_end,
+                                   peak.height, peak.sn, noise, min_sn, accept=accept, edge_pct=edge_pct))
+                continue
+            if adaptive:
+                m = peak.smoothing if peak.smoothing is not None else _adaptive_m(settings)
+                m = 2 if m is None else m
+                cand = _adaptive_between(t, y, peak.start, peak.end, dataclasses.replace(settings, area="trapezoid"),
+                                         m, "", (), method, noise, None, amp)
+                out.append(_scored(t, y, method, cand.start, cand.end, cand.rt, cand.base_start, cand.base_end,
+                                   cand.height, cand.sn, noise, min_sn, accept=accept, edge_pct=edge_pct))
                 continue
             cand = ri.integrate_between(t, y, peak.start, peak.end, ri.with_baseline(line, method),
                                         noise=noise, amp=amp)
             out.append(_scored(t, y, method, cand.start, cand.end, cand.rt, cand.base_start, cand.base_end,
-                               cand.height, cand.sn, noise, min_sn))
+                               cand.height, cand.sn, noise, min_sn, accept=accept, edge_pct=edge_pct))
         except Exception as exc:       # one candidate's failure leaves the rest and the run
             out.append({"method": method, "score": None, "note": str(exc) or exc.__class__.__name__})
     return out
@@ -1037,8 +1347,8 @@ def _drop_rt(peak, t, neighbours, adaptive=False):
 
 def _fit_edit(edit, auto, t, y, a, where, limits, min_sn=None):
     """The peak an analyst's fit of overlapping peaks makes (_replay, kind
-    fit), kept with no effect (Unapplied) on an isotope standard, with
-    fewer samples than the compound's fewest points in a peak or than the
+    fit) on any compound, labelled standards too, kept with no effect
+    (Unapplied) with fewer samples than the compound's fewest points in a peak or than the
     fit is made over, for any refusal of _fit, or under the smallest manual
     change or the manual S/N floor (raw_preview.edit_problem: the fitted
     area against the automatic peak's, its height over the automatic call's
@@ -1046,15 +1356,13 @@ def _fit_edit(edit, auto, t, y, a, where, limits, min_sn=None):
     reads not detected. The add-on refuses what it can see before writing;
     the fit itself is made here."""
     review = load("raw_review")
-    if a.get("labelled"):
-        raise Unapplied(review.FIT_LABELLED_TEXT % where)
     start, end, shape = edit["start"], edit["end"], edit["shape"]
     points = _span_points(t, start, end)
     fewest = max(int(_review_rules(a)["min_peak_points"]), review.fit_fewest(shape, len(edit["apexes"])))
     if points < fewest:
         raise Unapplied(review.TOO_FEW_POINTS % (fewest, points))
     peak = _fit(t, y, start, end, edit["apexes"], shape, edit["pick"], limits.get("fit_noise_multiple"),
-                auto.noise, Unapplied, min_sn, alone=bool(edit.get("alone")))
+                auto.noise, Unapplied, min_sn, alone=bool(edit.get("alone")), height_pct=limits.get("fit_height_pct"))
     problem = load("raw_preview").edit_problem("fit", auto.area, peak.area, peak.sn,
                                                limits.get("min_manual_change_pct"), limits.get("min_manual_sn"))
     if problem:
@@ -1174,8 +1482,7 @@ def _processed(rec, auto, t, y, settings, a, where, exclude, kept=None, limits=N
                  click nearest the expected time, fixed when the change
                  was made): a MAJOR processing change. Placed from the
                  expected time, never the automatic apex, so a taller
-                 interference does not carry the fit. An isotope standard
-                 is never fitted; no expected time (SKIP_NO_TIME), an
+                 interference does not carry the fit. No expected time (SKIP_NO_TIME), an
                  unset fit limit (in `limits`, _fit_limits), a fit the
                  engine refuses (one collapsed among them), a residual
                  over the limit or an interval wider than the area is
@@ -1198,10 +1505,10 @@ def _processed(rec, auto, t, y, settings, a, where, exclude, kept=None, limits=N
     its reason. The peak's change names who applied it and when."""
     review = load("raw_review")
     if rec["kind"] == "fit":
-        if a.get("labelled"):
-            raise Skipped(review.FIT_LABELLED_TEXT % where)
         if expected is None:
             raise Skipped(review.SKIP_NO_TIME)
+        if getattr(auto, "refused", None) is not None:
+            raise Skipped(review.SKIP_REFUSED)
         anchor = expected
     elif not auto.detected or auto.rt is None:
         raise Skipped(review.SKIP_NO_APEX)
@@ -1227,7 +1534,8 @@ def _processed(rec, auto, t, y, settings, a, where, exclude, kept=None, limits=N
     if rec["kind"] == "fit":
         apexes = [anchor + off for off in rec["apex_offsets"]]
         peak = _fit(t, y, start, end, apexes, rec["shape"], rec["pick"], (limits or {}).get("fit_noise_multiple"),
-                    auto.noise, Skipped, settings.min_sn, alone=bool(rec.get("alone")))
+                    auto.noise, Skipped, settings.min_sn, alone=bool(rec.get("alone")),
+                    height_pct=(limits or {}).get("fit_height_pct"))
         # a detected fitted peak drops the automatic call's note (such as no
         # peak above the floor); one under the floor says so itself
         return dataclasses.replace(
@@ -1298,15 +1606,12 @@ def _quant_choices(t, y, a, searched, own, smooth, exclude, rules=None):
     return _choices(t, y, centre, a["window"], _smoothed(own, smooth)[0], exclude, _candidate_floor(a, rules))
 
 
-def _expected_rt(peaks, inj, analytes, name, settings, surrogate_map, composites=None):
-    """(expected time or None for the configured one, note or None). Under
-    relative retention a native is expected at its configured time times its
-    quantitation standard's found apex over that standard's configured time;
-    a labelled standard, or a native with no quantitation standard, at its
-    configured time; a standard not detected in the injection leaves the
-    configured time and the note "anchor not found". A composite anchors on
-    its first member found, in its members' order (`composites`: {id:
-    [members]})."""
+def _anchor(peaks, inj, analytes, name, settings, surrogate_map, composites=None):
+    """(standard, its peak in the injection) a native under relative
+    retention is anchored on: its quantitation standard, a composite's
+    first member found in its members' order; (None, None) for a native not
+    anchored (fixed retention, a labelled standard, no standard) and
+    (standard, None) for a standard not detected here."""
     a = analytes[name]
     own = settings_for(a, settings, name)
     if not isinstance(own, ri.AdaptiveSettings) or own.rt_anchor != "labelled" or a.get("labelled"):
@@ -1317,8 +1622,25 @@ def _expected_rt(peaks, inj, analytes, name, settings, surrogate_map, composites
     for std in (composites or {}).get(anchor) or [anchor]:
         found = peaks.get((inj, std))
         if std in analytes and found is not None and found.detected and found.rt is not None:
-            return a["rt"] * found.rt / analytes[std]["rt"], None
-    return None, ANCHOR_NOT_FOUND
+            return std, found
+    return anchor, None
+
+
+def _expected_rt(peaks, inj, analytes, name, settings, surrogate_map, composites=None):
+    """(expected time or None for the configured one, note or None). Under
+    relative retention a native is expected at its configured time times its
+    quantitation standard's found apex over that standard's configured time;
+    a labelled standard, or a native with no quantitation standard, at its
+    configured time; a standard not detected in the injection leaves the
+    configured time and the note "anchor not found". A composite anchors on
+    its first member found, in its members' order (`composites`: {id:
+    [members]}; _anchor)."""
+    std, found = _anchor(peaks, inj, analytes, name, settings, surrogate_map, composites)
+    if std is None:
+        return None, None
+    if found is None:
+        return None, ANCHOR_NOT_FOUND
+    return analytes[name]["rt"] * found.rt / analytes[std]["rt"], None
 
 
 def _qual_floor(a, settings, confirm_min):
@@ -1492,6 +1814,17 @@ def _peak_record(a, peak, revision):
     # a fitted peak: the fit it was separated by, so its value can be reproduced
     if peak.fit is not None:
         rec["fit"] = peak.fit
+    # a flat, clipped top: saturated, for review and the calibration range
+    if getattr(peak, "saturated_s", None) is not None or getattr(peak, "overflow", False):
+        rec["saturated"] = dict({"seconds": _finite(peak.saturated_s)} if peak.saturated_s is not None else {},
+                                **({"overflow": True} if peak.overflow else {}))
+    # a peak not detected because the peak found is no peak of the
+    # compound: that peak, for review (_identified)
+    if peak.refused is not None:
+        r = peak.refused
+        rec["refused"] = _clean({"apex": r.rt, "start": r.start, "end": r.end, "base_start": r.base_start,
+                                 "base_end": r.base_end, "sn": r.sn, "fwhm_s": r.fwhm_s, "height": r.height,
+                                 "why": peak.refused_why})
     return rec
 
 
@@ -1775,7 +2108,7 @@ def _reach(settings, found, y):
         m = found.smoothing if found is not None and found.smoothing is not None else _adaptive_m(settings)
         if m is None:
             return None
-        ys = raw_adaptive._smooth(y, max(int(m), 1))
+        ys = raw_adaptive._smooth(y, int(m))
     else:
         ys = ri._smooth(y, settings)
     n, walk = len(ys), load("raw_preview").walk_reach
@@ -1814,20 +2147,23 @@ def _kept(xy, settings, found, spans):
 
 def _with_review_measures(xy, a, peak, auto, settings, limits, neighbours, choices):
     """The quantifier peak with its drop line's shared edge and the
-    automatic peak scored under each fitting method, for the review. A
-    summed peak has no single apex to score, and a peak not detected has no
-    edges. `neighbours` are the (start, end) of peaks beside it; the
-    candidates of its window count too."""
+    automatic peak scored under each fitting method, for the review: a
+    summed peak over its whole span, timed at its tallest member; a peak
+    not detected because the peak found was refused (refused), that peak.
+    A peak not detected with nothing found has no edges to score.
+    `neighbours` are the (start, end) of peaks beside it; the candidates of
+    its window count too."""
     t = xy[0]
     others = list(neighbours) + [(c.start, c.end) for c in (choices or []) if c.detected]
     peak = dataclasses.replace(peak, drop_rt=_drop_rt(peak, t, others, isinstance(settings, ri.AdaptiveSettings)))
     found = auto if auto is not None else peak
-    if (settings is None or a.get("mode") == "summed" or not found.detected or found.rt is None
-            or found.start is None):
+    if not found.detected and found.refused is not None:
+        found = found.refused
+    if settings is None or not found.detected or found.rt is None or found.start is None:
         return peak
     amp = _review_rules(a)["search_amp_sn"]
-    return dataclasses.replace(peak, fit_scores=_fit_scores(t, xy[1], found, settings, limits,
-                                                            bool(a.get("labelled")), amp))
+    group = _fit_group(found, choices, t)
+    return dataclasses.replace(peak, fit_scores=_fit_scores(t, xy[1], found, settings, limits, amp, group))
 
 
 def _keep_trace(out, inj, name, q, role, xy, a, peak, revision, linked, file_transition=None,
@@ -1983,7 +2319,8 @@ def load_raw_run(manifest_path, integration, cal_rule, surrogate_map, traces=Non
     confirm_min = integration.get("sn_confirm_min")
     # the candidates offered as another apex
     rules = integration.get("review_rules")
-    chroms, renamed = _traces(base, injections, analytes, integration.get("mz_tolerance", DEFAULT_MZ_TOLERANCE))
+    chroms, renamed, overflow = _traces(base, injections, analytes,
+                                        integration.get("mz_tolerance", DEFAULT_MZ_TOLERANCE))
     mzml = load("raw_mzml")
 
     calibrators = [inj for inj in injections if inj.get("type") == "Standard" and inj.get("level")]
@@ -2001,17 +2338,63 @@ def load_raw_run(manifest_path, integration, cal_rule, surrogate_map, traces=Non
     # relative retention is expected where its quantitation standard was
     # found; a summed analyte after the rest, beside its partner's chosen peak
     peaks, searched, notes = {}, {}, {}
+    # the calibrators are searched first: a native's peak in any other
+    # injection must lie in the QC RT rule's band about their mean apex and
+    # be at least the compound's smallest share of their median width
+    # (_refusal); the calibrators themselves set that reference
+    cal_names = [inj["name"] for inj in calibrators]
+    refusals = {}
+
+    widths, refs = {}, {}
+    inj_of = dict((i["name"], i) for i in injections)
+
+    def saturation(inj, n, p):
+        """`p` judged for saturation on its own edges (samples and extracted
+        QC only): a flat top or an overflow between them. Every peak the
+        run stores is judged so: the engine's, a processing change's and an
+        analyst's edit alike."""
+        a = analytes[n]
+        xy = chroms[inj][n][mzml.transition_key(*a["quant"])]
+        judged = p.detected and _judges_saturation(inj_of.get(inj))
+        sat = (_saturated_s(xy, p, integration.get("saturation_min_s"), integration.get("saturation_min_sn"))
+               if judged else None)
+        over = bool(judged and (_overflowed(overflow.get(inj, {}).get(n, {}).get(mzml.transition_key(*a["quant"])), p)
+                                or _wrapped_top(xy, p, integration.get("saturation_min_sn"))))
+        return dataclasses.replace(p, saturated_s=sat, overflow=over)
 
     def found(inj, n, rt, note):
-        p = _peak(chroms[inj][n], analytes, n, settings, smooth_of(inj, n), rt,
-                  peaks.get((inj, analytes[n].get("partner"))))
+        a = analytes[n]
+        refuse = refusals.get(n) if inj not in cal_names else None
+        partner = peaks.get((inj, a.get("partner")))
+        # a refused partner still bounds a summed peak: its area is no part of the sum
+        if partner is not None and not partner.detected and partner.refused is not None:
+            partner = partner.refused
+        p = _peak(chroms[inj][n], analytes, n, settings, smooth_of(inj, n), rt, partner)
+        own = settings_for(a, settings, n)
+        if isinstance(own, ri.AdaptiveSettings):
+            own = _smoothed(own, smooth_of(inj, n))[0]
+        xy = chroms[inj][n][mzml.transition_key(*a["quant"])]
+        widths[(inj, n)] = _width_s(xy, p, own)
+        # a flat, clipped top: the peak is saturated, kept and flagged, never
+        # judged by its width (its shape is no longer its own)
+        p = saturation(inj, n, p)
+        if p.saturated_s is not None or p.overflow:
+            widths[(inj, n)] = None
+        if refuse is not None:
+            shift = _band_shift(peaks, inj, analytes, n, settings, surrogate_map, composites, refs)
+            p = _identified(p, refuse, widths[(inj, n)], shift)
         if note:
             p.note = p.note + "; " + note if p.note else note
         return p
 
     order = sorted(analytes, key=lambda n: (not analytes[n].get("labelled"),
                                             analytes[n].get("mode") == "summed", n))
-    for inj in injections:
+    ordered = ([inj for inj in injections if inj["name"] in cal_names]
+               + [inj for inj in injections if inj["name"] not in cal_names])
+    for i, inj in enumerate(ordered):
+        if i == len(cal_names):
+            refs.update(_calibrator_refs(peaks, cal_names, analytes, widths))
+            refusals = dict((n, _refusal(analytes[n], refs.get(n), integration)) for n in analytes)
         for n in order:
             rt, note = _expected_rt(peaks, inj["name"], analytes, n, settings, surrogate_map, composites)
             if rt is not None:
@@ -2043,6 +2426,8 @@ def load_raw_run(manifest_path, integration, cal_rule, surrogate_map, traces=Non
                                                          "%s / %s" % (inj_name, n), exclude, region,
                                                          _fit_limits(a, integration), _search_time(a, rt))
         if p.processing:
+            # a processed peak's saturation is judged on its own edges
+            p = peaks[(inj_name, n)] = saturation(inj_name, n, p)
             processed.add((inj_name, n))
     # a summed peak beside a processed partner is summed again, as beside a
     # re-integrated one (below), so no area is counted in both rows
@@ -2071,6 +2456,9 @@ def load_raw_run(manifest_path, integration, cal_rule, surrogate_map, traces=Non
         try:
             peaks[(inj_name, n)] = _replay(edit, auto, t, y, own, a, "%s / %s" % (inj_name, n), exclude, choices,
                                            _fit_limits(a, integration))
+            if edit["kind"] != "delete":
+                # an analyst's peak is judged for saturation on its own edges
+                peaks[(inj_name, n)] = saturation(inj_name, n, peaks[(inj_name, n)])
         except Unapplied as exc:
             unapplied[(inj_name, n)] = str(exc)
             continue

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html metal:use-macro="context/@@pfas-macros/macros/page"
+      xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:tal="http://xml.zope.org/namespaces/tal"
+      xmlns:metal="http://xml.zope.org/namespaces/metal">
+<head>
+  <title metal:fill-slot="title">Client project</title>
+  <tal:s metal:fill-slot="head-extra">
+  <script defer="defer" tal:attributes="src string:${view/portal_url}/++resource++senaite.pfas/pfas-field-plan.js?v=${view/asset_version}"></script>
+  </tal:s>
+</head>
+<body>
+  <tal:t metal:fill-slot="header-title" tal:content="view/title">Client project</tal:t>
+  <tal:r metal:fill-slot="header-context"><span class="header-meta" tal:content="view/crumb">Client portal</span></tal:r>
+
+  <div metal:fill-slot="content">
+  <div class="page-body-narrow">
+    <!-- the three tabs and their panes are drawn by pfas-field-plan.js from the field JSON views -->
+    <div id="pfas-field-plan" class="pfas-fp"
+         tal:attributes="data-base view/portal_url; data-project view/project; data-tab view/tab; data-mode view/mode">
+      <noscript><div class="alert alert-warn">This page needs JavaScript to show the Overview, QAPP and Field plan tabs.</div></noscript>
+    </div>
+  </div>
+  </div>
+</body>
+</html>

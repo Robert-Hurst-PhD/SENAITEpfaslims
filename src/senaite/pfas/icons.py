@@ -11,7 +11,8 @@ or a heavy line (pfas-icon-w), so they keep their weight at 16 px.
 No drawing's outline is a circle: circles are the limit box's state glyphs
 (limit_placard.py). The certificate draws none of these.
 
-Families: outcome (pass, warn, fail, unjudged, note, waiting, sent-back),
+Families: outcome (pass, warn, fail, unjudged, note, waiting, sent-back, and
+the field items on the phone: saved, sending, sent, needs attention, returned),
 stage (received, extraction, analysis, verify, issued), sign-off,
 document, lot, action. A sample type is `type:<code>` and is drawn by
 sample_type_icons, unchanged.
@@ -47,6 +48,8 @@ _PAGE = '<path d="M6 3.75h8.25L18 7.5v12.75H6Z"/><path d="M14.25 3.75V7.5H18"/>'
 _NIB = ('<path d="M12 3 17.25 9.25 14 18h-4L6.75 9.25Z"/><path d="M12 12.5V18"/>'
         '<rect x="11" y="9.6" width="2" height="2" rx=".5"/>')
 _BOTTLE = '<path d="M10.5 4.5v4L7 13.5v6.75h10V13.5l-3.5-5v-4"/>'
+# the phone: an item saved in the field, by what has become of it
+_PHONE = '<rect x="6.5" y="2.75" width="11" height="18.5" rx="2.5"/><path d="M10.5 18.25h3"/>'
 
 DRAWINGS = {
     # outcomes: the mark is the outcome
@@ -87,6 +90,14 @@ DRAWINGS = {
     "lot": '<path d="M9.75 4.5h4.5"/>' + _BOTTLE + '<path class="pfas-icon-a" d="M7 15h10v5.25H7Z"/>',
     "lot-opened": '<path d="M14.25 2.75l3 1.5"/>' + _BOTTLE + '<path class="pfas-icon-a" d="M7 15h10v5.25H7Z"/>',
     "lot-archived": '<g stroke-dasharray="2.2 2"><path d="M9.75 4.5h4.5"/>' + _BOTTLE + '</g>',
+    # field items on the phone: the phone is the kind, what is on it the state
+    "field-saved": _PHONE + '<rect class="pfas-icon-a" x="9" y="5.75" width="6" height="9" rx="1"/>',
+    "field-sending": ('<g stroke-dasharray="2.2 2">' + _PHONE + '</g>'
+                      '<path class="pfas-icon-w" d="M12 14.5V7M9.25 9.75 12 7l2.75 2.75"/>'),
+    "field-sent": _PHONE + '<path class="pfas-icon-w" d="M9 11.25l2.25 2.25L15.25 9"/>',
+    "field-attention": (_PHONE + '<path class="pfas-icon-f" fill-rule="evenodd" d="M12 6.25 16 13.75H8Z'
+                        'M11.3 8.75h1.4v2.6h-1.4ZM11.3 12h1.4v1.1h-1.4Z"/>'),
+    "field-returned": _PHONE + '<path class="pfas-icon-w" d="M15 14.5v-2a2 2 0 0 0-2-2H9M11 8.25 9 10.5l2 2.25"/>',
     # actions: line pictograms
     "search": '<rect x="4" y="4" width="13" height="13" rx="6.5"/><path d="M15.25 15.25 20.25 20.25"/>',
     "bell": '<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14Z"/><path d="M10 21h4"/>',
@@ -134,7 +145,8 @@ DRAWINGS = {
 }
 
 FAMILY = {}
-for _n in ("pass", "warn", "fail", "unjudged", "not-detected", "note", "waiting", "sent-back"):
+for _n in ("pass", "warn", "fail", "unjudged", "not-detected", "note", "waiting", "sent-back",
+           "field-saved", "field-sending", "field-sent", "field-attention", "field-returned"):
     FAMILY[_n] = "outcome"
 for _n in ("received", "extraction", "analysis", "verify", "issued"):
     FAMILY[_n] = "stage"
@@ -151,6 +163,7 @@ for _n in DRAWINGS:
 # a drawing not named here takes the text colour.
 COLOUR = {"pass": "ok", "warn": "warn", "fail": "fail", "unjudged": "neutral", "not-detected": "neutral", "note": "info",
           "waiting": "info", "sent-back": "warn",
+          "field-saved": "info", "field-sending": "info", "field-sent": "ok", "field-attention": "warn", "field-returned": "warn",
           "received": "brand", "extraction": "brand", "analysis": "brand", "verify": "brand", "issued": "brand",
           "sig-wait": "neutral", "sig-signed": "ok", "sig-withdrawn": "neutral",
           "doc-draft": "neutral", "doc-issued": "brand", "doc-superseded": "neutral", "doc-revoked": "neutral",
@@ -160,6 +173,8 @@ TOKENS = ("brand", "ok", "info", "warn", "fail", "neutral", "pale")
 # The words of a drawing when nothing more is said: its accessible name.
 WORDS = {"pass": "Pass", "warn": "Warning", "fail": "Failure", "unjudged": "Not judged", "not-detected": "Not detected", "note": "Note",
          "waiting": "Waiting", "sent-back": "Sent back",
+         "field-saved": "Saved on phone", "field-sending": "Sending", "field-sent": "Sent",
+         "field-attention": "Needs attention", "field-returned": "Returned by the lab",
          "received": "Received", "extraction": "Extraction", "analysis": "Analysis", "verify": "Verify",
          "issued": "Certificate issued",
          "sig-wait": "Waiting for a signature", "sig-signed": "Signed", "sig-withdrawn": "Signature withdrawn",

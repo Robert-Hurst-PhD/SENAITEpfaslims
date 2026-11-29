@@ -281,6 +281,12 @@ svg.pfas-type.is-na { color: #000000; opacity: 0.35; }
 # is one regeneration away from every printed document
 PALETTE = {
     "accent-on-glass": "#9ae4cd",
+    "area-1": "#4a3fb3",
+    "area-2": "#963a82",
+    "area-3": "#1d5fa6",
+    "area-4": "#4f6512",
+    "area-5": "#4e5d78",
+    "area-6": "#8a5cc7",
     "on-accent": "#ffffff",
     "on-frame": "#ffffff",
     "on-success": "#0f1a18",

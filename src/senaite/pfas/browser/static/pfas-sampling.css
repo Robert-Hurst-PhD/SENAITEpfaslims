@@ -1,0 +1,129 @@
+/* pfas-sampling.css -- the phone page @@pfas-sampling (templates/sampling.pt,
+   pfas-sampling.js). Standalone like the Client Tracker: no rail, no frame.
+   Made for one hand, gloves and rain: every target is at least 56px high,
+   the main action 72px, choices are one tap and prefilled. Colours and type
+   come from the tokens only; the keypad's rules are the shared component's
+   (pfas-components.css, "keypad"). */
+
+body.pfas-sampling { margin: 0; background: var(--s-bg-alt); color: var(--text); font-family: var(--font-sans); }
+.smp { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+
+/* the dark bar: the page's title and its one or two chips */
+.smp-bar { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--sp-4) var(--sp-3);
+           padding-top: calc(var(--sp-4) + env(safe-area-inset-top, 0px));
+           background: var(--frame); color: var(--on-frame); }
+.smp-bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.smp-bar-title { font-family: var(--font-heading); font-weight: var(--fw-heading); font-size: var(--fs-xl); }
+.smp-bar-sub { font-size: var(--fs-sm); color: var(--on-frame-muted); }
+.smp-pill { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 36px; padding: 0 var(--sp-3);
+            border-radius: var(--radius-pill); border: 0; background: var(--accent-soft); color: var(--on-frame);
+            font-size: var(--fs-sm); font-weight: var(--fw-strong); }
+.smp-pill .pfas-icon { color: currentColor; }
+
+.smp-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--sp-3);
+            padding: var(--sp-4); padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px));
+            overflow-y: auto; }
+.smp-fill { flex: 1; }
+
+.smp-card { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4);
+            background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.smp-card.is-info { background: var(--s-info-lt); border-color: var(--s-info-bd); }
+.smp-card.is-warn { background: var(--s-warn-lt); border-color: var(--s-warn-bd); color: var(--s-warn-text); }
+.smp-lbl { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-xs); font-weight: var(--fw-heading);
+           letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text); }
+.smp-card.is-warn .smp-lbl { color: var(--s-warn-text); }
+.smp-line { display: flex; align-items: center; gap: var(--sp-3); }
+.smp-title { flex: 1; font-family: var(--font-heading); font-size: var(--fs-lg); }
+.smp-big { font-family: var(--font-heading); font-size: var(--fs-2xl); font-variant-numeric: tabular-nums; }
+.smp-mut { font-size: var(--fs-sm); color: var(--text-muted); line-height: 1.4; }
+.smp-card.is-warn .smp-mut { color: var(--s-warn-text); }
+
+.smp-notice { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4);
+              border-radius: var(--radius-card); font-size: var(--fs-base); font-weight: var(--fw-strong);
+              background: var(--s-info-lt); color: var(--s-info-text); border: 1px solid var(--s-info-bd); }
+.smp-notice.is-warn { background: var(--s-warn-lt); color: var(--s-warn-text); border-color: var(--s-warn-bd); }
+.smp-notice.is-ok { background: var(--s-success-lt); color: var(--s-success-text); border-color: var(--s-success-bd); }
+
+/* every button on the phone is a big target */
+.smp .btn, .smp .btn-primary, .smp .btn-secondary { min-height: 56px; padding: 0 var(--sp-4); font-size: var(--fs-md);
+  border-radius: var(--radius-lg); justify-content: center; gap: var(--sp-2); }
+.smp .btn[disabled] { opacity: .55; }
+.smp-wide { width: 100%; }
+.smp .smp-big-btn { width: 100%; min-height: 72px; font-size: var(--fs-lg); }
+
+/* lists of points, projects, bottles: one row is one tap */
+.smp-list { display: flex; flex-direction: column; gap: var(--sp-2); }
+.smp-row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 64px; padding: var(--sp-2) var(--sp-4);
+           text-align: left; font: inherit; color: var(--text); background: var(--surface-raised);
+           border: 1.5px solid var(--line-strong); border-radius: var(--radius-lg); cursor: pointer; }
+.smp [hidden] { display: none; }   /* a filtered row, a closed box: the attribute wins over display */
+.smp-row[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.smp-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.smp-row-text b { font-family: var(--font-heading); font-size: var(--fs-lg); }
+.smp-row-end { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); font-weight: var(--fw-strong); }
+.smp-search { width: 100%; box-sizing: border-box; min-height: 56px; padding: 0 var(--sp-4); font: inherit; font-size: var(--fs-md);
+              border: 1.5px solid var(--s-input-border); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); }
+.smp-note { width: 100%; box-sizing: border-box; min-height: 96px; padding: var(--sp-3); font: inherit; font-size: var(--fs-md);
+            border: 1.5px solid var(--s-input-border); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); resize: none; }
+
+/* one-tap groups: the shared segmented control, made big and wrapping */
+.smp-group { display: flex; flex-direction: column; gap: var(--sp-2); }
+.smp .pfas-seg.smp-seg { display: flex; flex-wrap: wrap; width: 100%; box-sizing: border-box; border-radius: var(--radius-lg); }
+.smp .pfas-seg.smp-seg > .pfas-seg-item { flex: 1 1 auto; height: auto; min-height: 52px; padding: 0 var(--sp-3);
+  justify-content: center; font-size: var(--fs-md); border-radius: var(--radius); }
+.smp-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+.smp-grid2 > .pfas-seg-item { min-height: 56px; justify-content: center; font-size: var(--fs-md);
+  border: 1.5px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface-raised); }
+
+/* the lab ID to write on the bottle */
+.smp-labid { font-family: var(--font-mono); font-weight: var(--fw-heading); font-size: var(--fs-2xl); letter-spacing: .03em; }
+.smp-write { font-size: var(--fs-md); font-weight: var(--fw-strong); }
+.smp-refusal { padding: var(--sp-3); border-radius: var(--radius-lg); background: var(--s-warn-lt); color: var(--s-warn-text);
+               border: 1.5px solid var(--s-warn-bd); font-weight: var(--fw-strong); }
+
+/* what the EDD needs: a short list, each line an icon and its words */
+.smp-checks { display: flex; flex-direction: column; gap: var(--sp-1); }
+.smp-check { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-base); }
+
+/* the action bar under a card: pinned, so Save is always in reach */
+.smp-foot { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: var(--sp-2);
+            padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom, 0px));
+            background: var(--surface-raised); border-top: 1px solid var(--line); }
+.smp-foot .smp-missing { text-align: center; font-weight: var(--fw-strong); color: var(--s-warn-text); }
+
+/* the readings of a measurement round */
+.smp-params { display: flex; flex-direction: column; gap: var(--sp-1); }
+.smp-param { display: flex; justify-content: space-between; align-items: center; min-height: 52px; padding: 0 var(--sp-4);
+             font: inherit; font-size: var(--fs-md); background: var(--surface-raised); color: var(--text);
+             border: 1.5px solid var(--line); border-radius: var(--radius-lg); }
+.smp-param[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.smp-param-v { font-variant-numeric: tabular-nums; font-weight: var(--fw-strong); }
+
+/* the camera, while a label is being read */
+.smp-camera { width: 100%; max-height: 50vh; border-radius: var(--radius-lg); background: var(--frame); }
+.smp-camera[hidden] { display: none; }
+
+@media (prefers-reduced-motion: reduce) { .smp * { transition: none !important; animation: none !important; } }
+
+/* the map (pfas-sampling-map.js): areas and points on a plain ground, no tiles */
+.smp-map { height: 52vh; min-height: 280px; border-radius: var(--radius-card); border: 1px solid var(--line);
+           background: var(--surface-2); }
+.smp-pair { display: flex; gap: var(--sp-2); }
+.smp-area-c1 { --smp-area: var(--area-1); }
+.smp-area-c2 { --smp-area: var(--area-2); }
+.smp-area-c3 { --smp-area: var(--area-3); }
+.smp-area-c4 { --smp-area: var(--area-4); }
+.smp-area-c5 { --smp-area: var(--area-5); }
+.smp-area-c6 { --smp-area: var(--area-6); }
+path.smp-area { stroke: var(--smp-area); fill: var(--smp-area); }
+.leaflet-tooltip.smp-area-label { background: var(--surface); color: var(--text); border: 1px solid var(--line); box-shadow: none;
+                                  font-weight: var(--fw-strong); }
+.smp-marker, .smp-pin { background: none; border: 0; }
+.smp-marker-in { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; transform: translate(-14px, -26px);
+                 font-size: var(--fs-sm); font-weight: var(--fw-strong); }
+.smp-marker-in svg { width: 28px; height: 28px; color: var(--s-dark); background: var(--surface); border: 1px solid var(--line);
+                     border-radius: 8px; }
+.smp-marker-in span { background: var(--surface); color: var(--text); border-radius: 4px; padding: 0 4px; }
+/* the pin: a map pin's drop, told from a point's marker by its shape */
+.smp-pin-in { display: block; width: 26px; height: 26px; border-radius: 50% 50% 50% 0; transform: translate(-13px, -32px) rotate(-45deg);
+              background: var(--s-primary-dk); border: 3px solid var(--surface); box-shadow: 0 0 0 2px var(--s-primary-dk); }

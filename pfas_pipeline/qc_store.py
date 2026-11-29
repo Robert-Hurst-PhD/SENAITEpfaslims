@@ -119,6 +119,9 @@ def _qc_rows(batch) -> list:
               "method": method, "analyst": analyst, "instrument_id": ""}
 
     rows = []
+    # each spiked QC result records the spike it was judged against
+    # (spike_presets.label; '' where none was recorded)
+    spike_of = (getattr(batch, "spike_labels", None) or {}).get
 
     # LFSM / LFSMD — percent recovery and RPD, the numbers the gate checks
     # each row names the injection whose sample it qualifies (applies_to):
@@ -132,6 +135,7 @@ def _qc_rows(batch) -> list:
                          applies_to=res.parent_injection or "",
                          prov_key=_pk("LFSM", res.lfsm_injection, res.analyte),
                          qc_level=res.lfsm_injection or "", value=res.recovery_pct, units="%",
+                         spike=spike_of(res.lfsm_injection, "") or "",
                          **_window(getattr(res, "window", None)),
                          flag=(res.flag.issue if res.flag else ""),
                          advisory=_advisory(res.flag),
@@ -143,6 +147,7 @@ def _qc_rows(batch) -> list:
             rows.append(dict(common, analyte=res.analyte, qc_type="LFSMD",
                              applies_to=parent, prov_key=_pk("LFSMD", res.lfsmd_injection, res.analyte),
                              qc_level="RPD " + (res.lfsmd_injection or ""), value=res.rpd_pct, units="%",
+                             spike=spike_of(res.lfsmd_injection, "") or spike_of(res.lfsm_injection, "") or "",
                              **_window(getattr(res, "window", None)),
                              flag=(res.flag.issue if res.flag else ""),
                              advisory=_advisory(res.flag),
@@ -153,6 +158,7 @@ def _qc_rows(batch) -> list:
                              applies_to=parent, qc_level="Recovery " + (res.lfsmd_injection or ""),
                              prov_key=_pk("LFSMD_REC", res.lfsmd_injection, res.analyte),
                              value=res.recovery_lfsmd, units="%",
+                             spike=spike_of(res.lfsmd_injection, "") or spike_of(res.lfsm_injection, "") or "",
                              **_window(getattr(res, "recovery_window", None)),
                              flag=(rec_flag.issue if rec_flag else ""),
                              advisory=_advisory(rec_flag),
@@ -166,6 +172,7 @@ def _qc_rows(batch) -> list:
         for inj, parent in zip(res.get("injections") or [], res.get("parents") or []):
             rows.append(dict(common, analyte=res["analyte"], qc_type="LFSMD", applies_to=parent,
                              prov_key="", qc_level="RSD %s %s" % (res.get("level") or "", inj),
+                             spike=spike_of(inj, "") or "",
                              value=res["rsd_pct"], units="%", **_window(res.get("window")),
                              flag=(flag.issue if flag else ""), advisory=_advisory(flag),
                              passed=0 if flag else 1))
@@ -363,6 +370,7 @@ def _qc_rows(batch) -> list:
     for v in (getattr(batch, "lcs_results", None) or []):
         rows.append(dict(common, analyte=v.get("analyte") or "", qc_type=v.get("qc_type") or "LFB",
                          qc_level=v.get("injection_name") or "", value=v.get("recovery"),
+                         spike=spike_of(v.get("injection_name") or "", "") or "",
                          prov_key=_pk(v.get("qc_type") or "LFB", v.get("injection_name"), v.get("analyte")),
                          units="%", flag=v.get("issue") or "",
                          **_window(v),

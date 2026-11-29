@@ -328,7 +328,7 @@ class QCResultStore(object):
     def get_chart_data(self, analyte, qc_type, qc_level=None, method=None,
                        analyst=None, instrument_id=None, limit=20,
                        include_superseded=False, include_test=False,
-                       date_from=None, date_to=None, exclude_batches=()):
+                       date_from=None, date_to=None, exclude_batches=(), spike=None):
         """
         Return ordered list of dicts for Levey-Jennings charting.
 
@@ -345,10 +345,10 @@ class QCResultStore(object):
         """
         where, params = self._chart_where(
             analyte, qc_type, qc_level, method, analyst, instrument_id,
-            include_superseded, include_test, date_from, date_to, exclude_batches)
+            include_superseded, include_test, date_from, date_to, exclude_batches, spike)
         sql = ("SELECT r.id, r.run_date, r.value, r.expected_value, r.flag, r.passed, r.batch_id, "
                "       r.analyst, r.instrument_id, r.result_status, r.prov_key, r.qc_level, r.method, "
-               "       r.limit_low, r.limit_high, "
+               "       r.limit_low, r.limit_high, r.spike, "
                "       b.analyst AS batch_analyst " + where)
 
         # Wrap in subquery to get the N most-recent then return in chart order
@@ -363,7 +363,7 @@ class QCResultStore(object):
     def count_chart_data(self, analyte, qc_type, qc_level=None, method=None,
                          analyst=None, instrument_id=None,
                          include_superseded=False, include_test=False,
-                         date_from=None, date_to=None, exclude_batches=(), drawn=None):
+                         date_from=None, date_to=None, exclude_batches=(), drawn=None, spike=None):
         """How many results get_chart_data's filters hold with no limit, the
         points removed from the chart left out: what "of N recorded" says.
         `drawn` counts only the rows the chart can draw: "value" (a value
@@ -371,7 +371,7 @@ class QCResultStore(object):
         None every row."""
         where, params = self._chart_where(
             analyte, qc_type, qc_level, method, analyst, instrument_id,
-            include_superseded, include_test, date_from, date_to, exclude_batches)
+            include_superseded, include_test, date_from, date_to, exclude_batches, spike)
         if drawn in ("value", "recovery"):
             where += " AND r.value IS NOT NULL"
         if drawn == "recovery":
@@ -383,9 +383,11 @@ class QCResultStore(object):
 
     @staticmethod
     def _chart_where(analyte, qc_type, qc_level, method, analyst, instrument_id,
-                     include_superseded, include_test, date_from, date_to, exclude_batches):
+                     include_superseded, include_test, date_from, date_to, exclude_batches,
+                     spike=None):
         """The chart's FROM / WHERE and its parameters, one for the fetch and
-        the count."""
+        the count. `spike`, a list of spike values ('' for a result with none
+        recorded), keeps the results spiked so; None every result."""
         if include_superseded:
             status_clause = ("result_status IN "
                              "('active','superseded','flagged_reanalysis')")
@@ -439,7 +441,28 @@ class QCResultStore(object):
         if date_to:
             sql += " AND r.run_date <= ?"
             params.append(date_to)
+        if spike is not None:
+            values = list(spike)
+            sql += " AND r.spike IN (%s)" % (",".join("?" * len(values)) or "NULL")
+            params.extend(values)
         return sql, params
+
+    def get_spike_options(self, analyte, qc_types, method=None):
+        """The distinct spike values the active results of `qc_types` for
+        `analyte` hold, sorted; '' (none recorded) last when present."""
+        names = _names(analyte)
+        kinds = list(qc_types or [])
+        if not kinds or not names:
+            return []
+        sql = ("SELECT DISTINCT spike FROM qc_results WHERE result_status='active' "
+               "AND analyte IN (%s) AND qc_type IN (%s)" % (",".join("?" * len(names)), ",".join("?" * len(kinds))))
+        params = names + kinds
+        if method:
+            sql += " AND method=?"
+            params.append(method)
+        with self._connect() as conn:
+            got = [r[0] or "" for r in conn.execute(sql, params).fetchall()]
+        return sorted(v for v in set(got) if v) + ([""] if "" in got else [])
 
     def get_methods(self):
         """Return distinct method identifiers stored in qc_results."""

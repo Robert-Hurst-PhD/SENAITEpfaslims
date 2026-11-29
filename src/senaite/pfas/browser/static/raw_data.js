@@ -62,6 +62,17 @@
     return out;
   }
 
+  /* the peak the engine found and refused as no peak of the compound (outside the RT band, too narrow),
+     on a trace with no peak of its own: drawn as a dashed outline with its reason, the peak's note */
+  function refusedOf(t) {
+    var r = (t && (t.refused || (t.peak || {}).refused)) || null;
+    return r && r.start != null && r.end != null && !(t.peak && t.peak.start != null) ? r : null;
+  }
+  function refusedWhy(t) {
+    var n = String(((t && t.peak) || {}).note || "").trim();
+    return n ? n.charAt(0).toUpperCase() + n.slice(1) + (/[.]$/.test(n) ? "" : ".") : "";
+  }
+
   /* the states a card or thumbnail is drawn in; any other draws none */
   var STATES = ["nd", "fail", "warn", "missing"];
   function knownState(state) { return STATES.indexOf(state) >= 0 ? state : ""; }
@@ -180,7 +191,8 @@
     var n = Math.min(toInt(smoothPoints), y.length - (1 - y.length % 2));
     return n >= 5 ? n : null;
   }
-  function adaptiveSmoothing(y, m) { return y.length > 2 * m + 3 ? 2 * m + 1 : null; }
+  /* m 0 is smoothing off: the raw trace, as the worker reads it */
+  function adaptiveSmoothing(y, m) { return m >= 1 && y.length > 2 * m + 3 ? 2 * m + 1 : null; }
   function smoothed(y, i, n) { return n == null ? y[i] : savgolAt(y, i, n); }
 
   /* the index of t nearest x, the first of two equally near */
@@ -292,7 +304,7 @@
     return Math.max(toInt(edgePoints), Math.floor(toInt(smoothPoints) / 2));
   }
   function engineSmoothing(engine, y, smoothPoints, m) {
-    return engine === "adaptive" ? adaptiveSmoothing(y, Math.max(toInt(m), 1)) : classicSmoothing(y, smoothPoints);
+    return engine === "adaptive" ? adaptiveSmoothing(y, Math.max(toInt(m), 0)) : classicSmoothing(y, smoothPoints);
   }
   /* [i0, i1]: the stored samples a drop's or a skim's measure from the
      edges at s and e reads at most: the neighbour walk either way, the
@@ -437,7 +449,7 @@
   function adaptivePeak(t, y, start, end, baseline, m, levels, bounds, rise) {
     var s = nearest(t, Math.min(start, end)), e = nearest(t, Math.max(start, end));
     if (e < s + 3) { throw new Error("the re-integration spans too few points"); }
-    m = Math.max(toInt(m), 1);
+    m = Math.max(toInt(m), 0);
     var n = adaptiveSmoothing(y, m), sm = memo(y, n);
     var ends = function (i, j) { return adaptiveBase(y, i, j, m); };
     var build = function (skip) { return manualLine(t, sm, s, e, baseline, ends, levels, bounds, rise, skip); };
@@ -1224,7 +1236,6 @@
 
   /* ── the fit tool: overlapping peaks fitted between two edges ─────────── */
   var FIT_APEXES = "Click two or three apexes between the edges.";
-  var FIT_ISOTOPE = "An isotope standard's peak is not fitted.";
   var FIT_UNSET = "Set the fit limit on the method's Integration tab.";
   var FIT_MAJOR = "This changes how the compound is processed: it is countersigned at release.";
   /* the preview's interval is the covariance's; the worker judges the resampled one */
@@ -1350,12 +1361,13 @@
     if (res.own) {
       res.problem = FIT_WIDE;
     } else if (why) {
-      var args = why.key === "residual" ? [above(why.args[0], why.args[1]), why.args[1]] : why.args;
+      var args = why.key === "residual" ? [above(why.args[0], why.args[1]), why.args[1]]
+               : why.key === "residual_share" ? [above(why.args[0], why.args[1]), why.args[1].toFixed(1), why.args[2]] : why.args;
       res.problem = fitText(texts[why.key] || why.key, args);
     }
     res.fit = res.components.length ? {
       shape: res.shape, pick: opts.pick || 0, baseline: res.baseline, span: res.span, ci_approx: res.ci_approx,
-      noise_multiple: res.noise_multiple, noise_multiple_limit: opts.limit,
+      noise_multiple: res.noise_multiple, noise_multiple_limit: res.noise_multiple_limit != null ? res.noise_multiple_limit : opts.limit,
       components: res.components.map(function (c) { return { area: c.area, se: c.se, mu: c.mu, sigma: c.sigma, tau: c.tau }; })
     } : null;
     return res;
@@ -1451,7 +1463,7 @@
     var q = a.quant || {}, auto = q.auto || {}, under = "";
     var change = q.auto && !q.deleted ? signedChange(auto.area, a.area) : null;
     if (change != null) { under = "automatic " + num(auto.area, 0) + " · change " + signedPct(change); }
-    var conc = a.state === "nd" ? "N.D." : (a.conc == null ? "—" : num(a.conc) + (a.unit ? " " + a.unit : ""));
+    var conc = concText(a);
     var ion = (a.ions || []).length ? a.ions.map(ionLine).join("\n")
             : a.ion_ratio == null ? "—" : num(a.ion_ratio) + (a.ion_expected == null ? "" : ", expected " + num(a.ion_expected));
     return [["Area", num(a.area, 0), under], ["Retention time", a.rt == null ? "—" : num(a.rt) + " min", ""],
@@ -1546,7 +1558,10 @@
   function measure(a, k) { return a[k] != null ? a[k] : (a.quant || {})[k]; }
   /* the six ways a peak is integrated or fitted, [key, name], one wording for the pane and the chart's menu */
   var FIT_METHODS = [["valley", "Valley to valley"], ["drop", "Perpendicular drop"], ["flat", "Flat at the lower edge"], ["skim", "Tangent skim"],
-                     ["gaussian", "Gaussian fit"], ["emg", "EMG fit"]];
+                     ["gaussian", "Symmetric peak fit"], ["emg", "Tailing peak fit"]];
+  /* what each fitted shape is, its stepper's tooltip (raw_review.SHAPE_TITLES) */
+  var FIT_TITLES = { gaussian: "Gaussian model, 3 parameters: height, centre, width",
+                     emg: "Exponentially modified Gaussian: a Gaussian with an exponential tail, 4 parameters" };
   function fitMethodName(key) {
     for (var i = 0; i < FIT_METHODS.length; i++) { if (FIT_METHODS[i][0] === key) { return FIT_METHODS[i][1]; } }
     return "—";
@@ -1568,8 +1583,7 @@
         return { method: c.method, name: fitMethodName(c.method), score: c.score == null ? null : c.score, cand: c };
       });
     }
-    /* an isotope standard's peak is not fitted: no fit among the steps, as the menu's fit tool is shut */
-    return a && a.is_standard ? steps.filter(function (x) { return x.method !== "gaussian" && x.method !== "emg"; }) : steps;
+    return steps;
   }
   /* the step the stepper opens on: the peak's stored fitting method, else the first */
   function fitStart(a, steps) {
@@ -1584,7 +1598,8 @@
   /* a stepper built once into `bar`: a Previous button, the output, a Next button. Later calls change only what
      differs, in place, so the button pressed keeps the keyboard focus and the output's new words are announced;
      a button that goes disabled under the focus hands it to its partner. o: attr (the data- name of the
-     buttons), labels [previous, next], off [previous, next], text, title (on both buttons), hidden */
+     buttons), labels [previous, next], off [previous, next], text, title (on both buttons), tip (on the output:
+     what the step is), hidden */
   function paintStepper(bar, o) {
     var btns = bar.querySelectorAll("button"), out = bar.querySelector("output"), i;
     if (btns.length !== 2 || !out) {
@@ -1601,6 +1616,7 @@
       if (o.title) { btns[i].setAttribute("title", o.title); } else if (btns[i].getAttribute("title")) { btns[i].removeAttribute("title"); }
     }
     if (out.textContent !== o.text) { out.textContent = o.text; }
+    if (o.tip) { out.setAttribute("title", o.tip); } else if (out.getAttribute("title")) { out.removeAttribute("title"); }
     bar.hidden = !!o.hidden;
     var act = doc && doc.activeElement;
     for (i = 0; i < 2; i++) {
@@ -1614,7 +1630,8 @@
     var out = [];
     if (o.blocked) { out.push(o.blocked); }
     if (o.preview) {
-      out.push("Previewing " + o.name + " smoothing on this peak. The stored setting is " + o.stored + ".");
+      out.push((o.name === "Off" ? "Previewing this peak with no smoothing." : "Previewing " + o.name + " smoothing on this peak.") +
+               " The stored setting is " + o.stored + ".");
       if (o.drawn) { out.push(o.drawn); }
     }
     if (o.aside) { out.push(SMOOTH_ASIDE); }
@@ -1622,11 +1639,36 @@
   }
   /* the score badge: the shown candidate's total, passing at the method's threshold, and an arrow
      opening each check's points and the total against the threshold. No score (an unscored
-     candidate, a peak integrated by hand) is a dash and no arrow. A check's outcome is an icon
-     and, for a screen reader, the words met or not met. `labels` maps a check's key to its
-     words (the card's check_labels); `open` is the breakdown's state. */
-  function scoreBadge(step, threshold, labels, open) {
-    if (!step || step.score == null) { return '<span class="raw-score-badge"><span class="raw-score-num">\u2014</span></span>'; }
+     candidate, a drawing that is nobody's candidate) is a dash and no arrow, or o.none's words where
+     they say why. A check's outcome is an icon and, for a screen reader, the words met or not met.
+     `labels` maps a check's key to its words (the card's check_labels); `open` is the breakdown's
+     state; o.label names whose score it is (the automatic peak's, on a trace edited by hand). */
+  /* the badge while a fitting method's score is asked of the server, and once none is to be had */
+  var SCORING = "Scoring this fit";
+  function scoreLoading() {
+    return '<span class="raw-score-badge is-loading" role="status"><span class="pfas-progress-ring" role="img" aria-label="' +
+           SCORING + '"></span></span>';
+  }
+  function scoreMissing(words) {
+    return '<span class="raw-score-badge is-missing" role="status"><span class="raw-score-num">\u2014</span>' +
+           '<span class="raw-score-none">' + esc(words || "Score not available") + "</span></span>";
+  }
+  /* the badge of the step the stepper is on: its stored score, else what the server said of it (asked:
+     {state: "loading" | "none" | "ok", cand}) */
+  function askedBadge(asked, threshold, labels, open, missing) {
+    if (asked.state === "loading") { return scoreLoading(); }
+    if (asked.state === "ok") { return scoreBadge({ score: asked.cand.score, cand: asked.cand }, threshold, labels, open); }
+    return scoreMissing(missing);
+  }
+  /* the worker's note on a fit left unscored with no fit limit (raw_run.NOT_TRIED_NO_LIMIT): no score is
+     asked of the server for it, and the badge says why; the automatic peak's score on a trace edited by hand */
+  var FIT_NOT_TRIED = "not tried: no fit limit", SCORE_NO_LIMIT = "Not scored: no fit limit", SCORE_AUTOMATIC = "Automatic",
+      SCORE_REFUSED = "Refused peak";
+  function scoreBadge(step, threshold, labels, open, o) {
+    o = o || {};
+    if (!step || step.score == null) {
+      return '<span class="raw-score-badge"><span class="raw-score-num">' + esc(o.none || "\u2014") + "</span></span>";
+    }
     labels = labels || {};
     var checks = (step.cand && step.cand.checks) || [], pass = step.score >= threshold;
     var rows = checks.map(function (c) {
@@ -1636,16 +1678,28 @@
              '<span class="raw-check-pts">' + esc(c.points) + " of " + esc(c.max) + "</span>" +
              '<span class="sr-only">' + (c.ok ? "met" : "not met") + "</span></li>";
     }).join("");
-    return '<span class="raw-score-badge ' + (pass ? "is-pass" : "is-warn") + '"><span class="raw-score-num">' + esc(step.score) + "</span>" +
+    return '<span class="raw-score-badge ' + (pass ? "is-pass" : "is-warn") + '">' +
+           (o.label ? '<span class="raw-score-label">' + esc(o.label) + "</span>" : "") +
+           '<span class="raw-score-num">' + esc(step.score) + "</span>" +
            '<span class="sr-only">' + (pass ? "meets" : "is under") + " the threshold of " + esc(threshold) + "</span>" +
            '<button type="button" class="raw-score-more" aria-expanded="' + (open ? "true" : "false") +
            '" aria-controls="raw-score-checks" aria-label="Score breakdown">' + checkIcon("expand", "More") + "</button></span>" +
            '<ul class="raw-score-checks" id="raw-score-checks"' + (open ? "" : " hidden") + ">" + rows +
-           '<li class="raw-check-total">Total ' + esc(step.score) + " of 100 against " + esc(threshold) + "</li></ul>";
+           '<li class="raw-check-total">Total ' + esc(step.score) + " of 100 against " + esc(threshold) + "</li>" +
+           (heldUnder(checks, step.score) ? '<li class="raw-check-held">' + esc(SCORE_HELD) + "</li>" : "") + "</ul>";
   }
-  /* the smoothing stepper: Low, Mid and High from the card's smoothing_steps (half-widths; the server
-     decides which are allowed, a null is skipped). A window is 2m + 1 points. */
-  var SMOOTH_NAMES = ["Low", "Mid", "High"], SMOOTH_KEYS = ["low", "mid", "high"];
+  /* a total under its checks' points: a failed check holds a fit under the score to accept a fit
+     (peak_limits.capped), said under the total so the breakdown adds up */
+  var SCORE_HELD = "Held under the score to accept a fit: a check failed.";
+  function heldUnder(checks, score) {
+    var got = 0, most = 0, failed = false;
+    checks.forEach(function (c) { got += Number(c.points) || 0; most += Number(c.max) || 0; failed = failed || !c.ok; });
+    return failed && most > 0 && score < Math.floor(100 * got / most);
+  }
+  /* the smoothing stepper: Off, Low, Mid and High from the card's smoothing_steps (half-widths; the server
+     decides which are allowed, a null is skipped). A window is 2m + 1 points; Off is the half-width 0, the
+     signal itself. */
+  var SMOOTH_NAMES = ["Off", "Low", "Mid", "High"], SMOOTH_KEYS = ["off", "low", "mid", "high"], SMOOTH_MID = 2;
   function smoothingList(a) {
     var s = (a && a.smoothing_steps) || {};
     return SMOOTH_KEYS.map(function (k, i) { return { name: SMOOTH_NAMES[i], m: s[k] == null ? null : s[k] }; });
@@ -1655,7 +1709,7 @@
     for (var i = 0; i < list.length; i++) {
       if (list[i].m != null && 2 * list[i].m + 1 === (a || {}).smoothing_in_force_points) { return i; }
     }
-    return 1;
+    return SMOOTH_MID;
   }
   /* the next step allowed from `at` in the direction dir (-1 or 1), or -1 */
   function smoothingNext(list, at, dir) {
@@ -1682,9 +1736,35 @@
   /* the trace drawn smoothed over 2m + 1 points as its engine reads it, [{x, y}] */
   function smoothedLine(tr, m) {
     var y = tr.y || [], n = null;
+    if (m === 0) { return points(tr); }          /* Off: the signal itself, under either engine */
     try { n = engineSmoothing(tr.engine || "classic", y, 2 * m + 1, m); } catch (err) { n = null; }
     return (tr.t || []).map(function (x, i) { return { x: x, y: smoothed(y, i, n) }; });
   }
+  /* the line the peak's area is read on, the one the chart draws solid: "fit" while a fitted shape is the
+     integration shown (its area is the fitted curve's), else "raw": both engines sum the raw signal between
+     the edges, whatever they smooth to find them. "preview" while a smoothing step is previewed (the raw
+     signal still solid, the previewed smoothing beside it) */
+  function lineInUse(tr, fit, previewM) {
+    if (fit) { return "fit"; }
+    if (previewM != null) { return "preview"; }
+    return "raw";
+  }
+  /* whether the stored trace has a smoothing to draw as the guide: its engine's window (none under five
+     points, none at Off) */
+  function hasGuide(tr) {
+    var n = null;
+    try { n = engineSmoothing(tr.engine || "classic", tr.y || [], tr.smooth_points, tr.smoothing); } catch (err) { n = null; }
+    return n != null;
+  }
+  /* the stored trace as its engine smooths it, [{x, y}] */
+  function storedSmoothed(tr) {
+    var sm = traceSignal(tr);
+    return (tr.t || []).map(function (x, i) { return { x: x, y: sm(i) }; });
+  }
+  /* the smoothed trace, thin and dashed: where the engine found the apex and the edges */
+  var SHOW_GUIDE = "Show smoothed guide";
+  /* how long a fit's score is waited for before the badge says none is to be had */
+  var SCORE_WAIT_MS = 8000;
   function unitText(v, d, unit) { return v == null || v === "" ? "—" : num(v, d) + unit; }
   /* the pane's rows by group, [[group, [[label, value, key, extra]]]]. The
      key names the rows judged against the method (rt, asymmetry, sn,
@@ -1694,7 +1774,7 @@
     var q = a.quant || {}, auto = q.auto || {}, under = null;
     var change = q.auto && !q.deleted ? signedChange(auto.area, a.area) : null;
     if (change != null) { under = "automatic " + num(auto.area, 0) + " · change " + signedPct(change); }
-    var conc = a.state === "nd" ? "N.D." : (a.conc == null ? "—" : num(a.conc) + (a.unit ? " " + a.unit : ""));
+    var conc = concText(a);
     var peak = q.peak || {}, levels = measure(a, "baseline_levels") || [];
     var baseStart = levels[0] != null ? levels[0] : peak.base_start, baseEnd = levels[1] != null ? levels[1] : peak.base_end;
     var expectedRt = expectedRtOf(a);
@@ -1770,8 +1850,20 @@
   function longNotes(a) {
     var out = [];
     if (a.fit_text && a.fit_text !== fitName(a.fit_text)) { out.push(a.fit_text); }
-    if (a.note) { out.push(a.note); }
+    /* a refused peak's reason is the card's warning note (warnNotes), never said twice */
+    if (a.note && !a.refused_text) { out.push(a.note); }
     return out;
+  }
+  /* the result a card reads: N.D. for a compound not detected, a refused peak's too (its state the warning) */
+  function concText(a) {
+    if (a.state === "nd" || a.qualifier === "N.D.") { return "N.D."; }
+    return a.conc == null ? "\u2014" : num(a.conc) + (a.unit ? " " + a.unit : "");
+  }
+  /* the card's warning notes: a peak refused as no peak of the compound, a saturated peak; each with the warning icon */
+  function warnNotes(a) {
+    return [a.refused_text, a.saturated_text].filter(Boolean).map(function (w) {
+      return '<p class="raw-note raw-note-warn" role="note">' + checkIcon("warn", "") + "<span>" + esc(w) + "</span></p>";
+    }).join("");
   }
 
   /* the readout strip and the flags (the notes on a manual peak drawn
@@ -1818,12 +1910,14 @@
   }
   /* the pane: the groups, then the notes behind the chips and the curve the concentration was read on */
   function cardHead(a, editable) {
-    var h = '<div class="raw-pane-col" data-role="pane"><div class="raw-score" data-role="score"></div>';
+    var h = '<div class="raw-pane-col" data-role="pane">' + warnNotes(a) + '<div class="raw-score" data-role="score"></div>';
     paneRows(a, !!editable).forEach(function (g) {
       h += '<section class="raw-grp"><h3 class="raw-gh">' + esc(g[0]) + "</h3>" + groupHead(g[0], editable) +
            (g[1].length ? '<dl class="raw-kv">' + g[1].map(function (r) { return rowHtml(r, a.verdicts); }).join("") + "</dl>" : "") + "</section>";
     });
     longNotes(a).forEach(function (n) { h += '<p class="raw-note">' + esc(n) + "</p>"; });
+    h += '<label class="pfas-switch raw-show-raw"><input type="checkbox" data-role="show-guide" checked><span class="pfas-switch-track"></span> ' +
+         SHOW_GUIDE + "</label>";
     if (a.conc != null) {
       h += '<p class="raw-curve">Quantified against the run\'s curve ' +
            '<a class="btn-sm btn-secondary" href="?tab=calibration">Calibration</a></p>';
@@ -1880,7 +1974,9 @@
     h += '<div class="raw-peak-grid"><div class="raw-chart-col"><div class="raw-charts">' + ZOOM_BAR + (editable ? dragHint(a, traces[0]) : "") +
          '<div class="raw-chart raw-chart-edit" data-role="wrap">' +
          '<canvas data-role="traces" tabindex="0" role="application" aria-label="The trace, its peak and baseline. ' +
-         'Menu key for its actions."></canvas><span class="raw-peak-label" data-role="peak-label" hidden="hidden"></span></div>' +
+         'Menu key for its actions."></canvas><span class="raw-peak-label" data-role="peak-label" hidden="hidden"></span>' +
+         '<span class="raw-chart-busy" data-role="chart-busy" hidden="hidden"><span class="pfas-progress-ring" role="img" aria-label="' +
+         SCORING + '"></span></span></div>' +
          '<div class="raw-residual" data-role="residual" hidden="hidden"><canvas data-role="residual-canvas" ' +
          'aria-label="What the fit leaves of the signal"></canvas></div>';
     h += "</div>";
@@ -1898,8 +1994,7 @@
              '<p class="raw-refusal" data-role="problem" role="alert"></p>' +
            "</div>" +
            '<div class="raw-pane" data-pane="fit" hidden="hidden">' +
-             '<div class="raw-fit-options">' + seg("Shape", [["gaussian", "Gaussian"], ["emg", "EMG"]], "gaussian") +
-               '<span data-role="fit-report"></span></div>' +
+             '<div class="raw-fit-options"><span data-role="fit-report"></span></div>' +
              '<p class="raw-note" data-role="fit-hint">Click each apex on the chart, up to three. Click one again to take it away.</p>' +
              '<p class="raw-refusal" data-role="fit-problem" role="alert"></p>' +
              '<p class="raw-note" data-role="fit-picked"></p>' +
@@ -2025,7 +2120,7 @@
   function traceSignal(tr) {
     var y = tr.y || [], engine = tr.engine || "classic", n = null;
     try {
-      n = engine === "adaptive" ? adaptiveSmoothing(y, Math.max(toInt(tr.smoothing), 1))
+      n = engine === "adaptive" ? adaptiveSmoothing(y, Math.max(toInt(tr.smoothing), 0))
                                 : classicSmoothing(y, tr.smooth_points);
     } catch (err) { n = null; }
     return memo(y, n);
@@ -2322,7 +2417,7 @@
           pyG(s.slope == null ? DEFAULT_SEARCH_SLOPE : s.slope) + ", S/N " +
           pyG(s.amp == null ? DEFAULT_SEARCH_AMP_SN : s.amp) + "."));
     entry("split", "Split at cursor", "S", timeReason(s.split ? null : "No neighbouring peak across the cursor."));
-    entry("fit", "Fit overlapping peaks", "", s.standard ? FIT_ISOTOPE : s.fitLimit == null ? FIT_UNSET : null);
+    entry("fit", "Fit overlapping peaks", "", s.fitLimit == null ? FIT_UNSET : null);
     out.push({ sep: true });
     entry("delete", "Delete peak", "Del", s.deleted ? "The peak is deleted." : null, { confirm: !!s.confirm });
     entry("undo", "Undo edit", "U", s.edited ? null : "The trace is not edited.");
@@ -2861,7 +2956,7 @@
                apex: st.kind === "apex" ? st.apex : null, minSn: lim.min_manual_sn, amp: rules().search_amp_sn, slope: rules().search_slope,
                add: addAt(a, t, ui.at), split: splitAt(a, t, ui.at), deleted: !!t.deleted && t.edit !== "pending",
                edited: !!t.edit && t.edit !== "auto", changed: !!st.touched || st.mode !== "integrate",
-               fitLimit: a.fit_limit, standard: !!a.is_standard,
+               fitLimit: a.fit_limit,
                confirm: confirmsDelete(a, ui.index, false), peak: !!(t.peak && t.peak.start != null),
                setRt: a.set_rt_url ? { quant: ui.index === 0, rt: a.quant && a.quant.deleted ? null : a.rt,
                                        expected: expectedRtOf(a), pending: tr().edit === "pending" } : null };
@@ -3092,27 +3187,23 @@
       if (ui.chart) { ui.chart.destroy(); ui.chart = null; }
       if (!window.Chart) { return; }
       var others = traces.filter(function (x, i) { return i !== ui.index; });
+      var stored = ui.fitDrawn = fitShown();
       var sets = [
         { label: "baseline", data: [], borderColor: token("--s-secondary"), borderWidth: 0, pointRadius: 0, showLine: true },
         { label: "integrated", data: [], borderWidth: 0, pointRadius: 0, showLine: true,
           backgroundColor: token(fillToken(t)), fill: "-1" },
-        { label: "automatic", data: t.auto ? peakOutline(t.t, t.y, t.auto) : [], borderColor: token("--s-secondary"),
-          borderWidth: 1, borderDash: [2, 3], pointRadius: 0, showLine: true },
-        { label: t.transition, data: points(t), borderColor: token(traceToken(ui.index, doc.documentElement.getAttribute("data-theme") === "dark")),
-          borderWidth: 1.5,
+        { label: "automatic", data: t.auto ? peakOutline(t.t, t.y, t.auto) : refusedOf(t) ? peakOutline(t.t, t.y, refusedOf(t)) : [],
+          /* a refused peak's outline is the card's warning, drawn as it: dashed in the warning colour */
+          borderColor: token(!t.auto && refusedOf(t) ? "--s-warning" : "--s-secondary"),
+          borderWidth: !t.auto && refusedOf(t) ? 2 : 1, borderDash: !t.auto && refusedOf(t) ? [6, 4] : [2, 3],
+          pointRadius: 0, showLine: true },
+        { label: t.transition, data: [], borderColor: traceColour(), borderWidth: 1.5,
           pointRadius: 0, showLine: true }];
       others.forEach(function (o) {
         sets.push({ label: o.transition, data: points(o), borderColor: token("--s-border"), borderWidth: 1,
                     pointRadius: 0, showLine: true });
       });
-      /* a smoothing previewed: the trace as that smoothing draws it, dashed */
-      if (ui.smoothPreview && ui.smoothM != null) {
-        sets.push({ label: "smoothed", data: smoothedLine(t, ui.smoothM), borderColor: token("--smooth-preview"), borderWidth: 1.5,
-                    borderDash: [4, 3], pointRadius: 0, showLine: true });
-      }
-      /* the fit shown: each component dashed on its baseline */
-      var stored = ui.fitDrawn = fitShown();
-      fitSets(stored).forEach(function (d) { sets.push(d); });
+      lineSets(sets, stored);
       var view = chartView(t, traces), x = ui.view || view.x, y = ui.view ? countsFor(x) : view.y;
       drawResidual(stored, x);        /* before the chart, so the chart is the last one made */
       ui.chart = new window.Chart(canvas, {
@@ -3153,23 +3244,49 @@
     }
     var LABEL_PLUGIN = { id: "peakLabel", afterLayout: function (c) { placeLabel(c); } };
 
+    function traceColour() { return token(traceToken(ui.index, doc.documentElement.getAttribute("data-theme") === "dark")); }
+    /* the lines of the trace shown: the raw signal solid on the trace's own dataset (the area is summed from it),
+       or, while a fitted shape is the integration, the fit's components solid and the raw signal thin beside them;
+       a smoothing previewed beside the raw signal; the stored smoothing as a thin dashed guide while "Show
+       smoothed guide" is on (where the apex and the edges were found) */
+    function lineSets(sets, fit) {
+      var t = tr(), use = lineInUse(t, fit, ui.smoothPreview ? ui.smoothM : null);
+      sets.forEach(function (d) { if (d.label === t.transition) { d.data = use === "fit" ? [] : points(t); } });
+      if (use === "preview") {
+        sets.push({ label: "smoothed", data: smoothedLine(t, ui.smoothM), borderColor: token("--smooth-preview"), borderWidth: 1.5,
+                    pointRadius: 0, showLine: true });
+      } else if (ui.showGuide && hasGuide(t)) {
+        sets.push({ label: "smoothed guide", data: storedSmoothed(t), borderColor: token("--raw-compare"), borderWidth: 1,
+                    borderDash: [4, 3], pointRadius: 0, showLine: true });
+      }
+      fitSets(fit).forEach(function (d) { sets.push(d); });
+      if (use === "fit") {
+        sets.push({ label: "raw data", data: points(t), borderColor: token("--raw-compare"), borderWidth: 0.75,
+                    pointRadius: 0, showLine: true });
+      }
+      return use;
+    }
     /* the fit drawn: the preview while the fit tool is open (none until it is made), else the stored fit */
     function fitShown() {
       var t = tr();
       if (st && st.mode === "fit") { return ui.previewFit || null; }
       return t.fit && !t.deleted && t.fit.components && t.fit.span ? t.fit : null;
     }
+    /* each fitted component on its baseline, solid in the trace's colour: the fit is the line the area is read on */
     function fitSets(fit) {
       return (fit ? fit.components : []).map(function (c, k) {
-        return { label: "fitted peak " + (k + 1), data: fitCurve(fit, k), borderColor: token("--s-secondary"),
-                 borderWidth: 1, borderDash: [4, 3], pointRadius: 0, showLine: true };
+        return { label: "fitted peak " + (k + 1), data: fitCurve(fit, k), borderColor: traceColour(),
+                 borderWidth: 1.5, pointRadius: 0, showLine: true };
       });
     }
     /* the fit shown drawn again on the chart as it stands: its components and the residual strip */
     function drawFit() {
       if (!ui.chart) { return; }
-      var shownFit = ui.fitDrawn = fitShown(), sets = ui.chart.data.datasets.filter(function (d) { return !/^fitted peak /.test(d.label); });
-      ui.chart.data.datasets = sets.concat(fitSets(shownFit));
+      var shownFit = ui.fitDrawn = fitShown(), sets = ui.chart.data.datasets.filter(function (d) {
+        return !/^fitted peak /.test(d.label) && d.label !== "raw data" && d.label !== "smoothed" && d.label !== "smoothed guide";
+      });
+      lineSets(sets, shownFit);
+      ui.chart.data.datasets = sets;
       drawResidual(shownFit, ui.view || chartView(tr(), traces).x);
       paint(lastRes);
     }
@@ -3205,7 +3322,7 @@
         var t = tr();
         try {
           ui.preview = fitPreview(t.t, t.y, { apexes: fitApexSorted(st.apexes), shape: st.shape || "gaussian", start: st.start,
-                                              end: st.end, pick: fitPick(st, a, t), limit: a.fit_limit, noise: t.sigma,
+                                              end: st.end, pick: fitPick(st, a, t), limit: a.fit_limit, heightPct: a.fit_height_pct, noise: t.sigma,
                                               minSn: t.min_sn }, a.fit_preview);
         } catch (err) {
           /* a preview that fails says so and leaves Apply off */
@@ -3304,6 +3421,13 @@
         });
       }
       if (st.mode === "fit") { fitMarks(marks, t); }
+      var refused = !ln ? refusedOf(t) : null;
+      if (refused) {
+        marks.refused = { type: "line", xMin: refused.apex, xMax: refused.apex, borderWidth: 1, borderDash: [2, 3],
+                          borderColor: token("--s-secondary"),
+                          label: { display: true, content: refusedWhy(t), position: "end",
+                                   backgroundColor: token("--s-info-lt"), color: token("--s-info-text") } };
+      }
       if (rtOn()) {
         var rv = rtShown();
         marks.expected = { type: "line", xMin: rv, xMax: rv, borderWidth: 2, borderDash: [6, 4],
@@ -3327,8 +3451,10 @@
       ap.forEach(function (v, k) {
         marks["fit_apex" + k] = { type: "line", xMin: v, xMax: v, borderColor: token(k === here ? "--s-primary-dk" : "--s-info"),
                                   borderWidth: k === here ? 3 : 1, borderDash: [5, 3],
+                                  /* mid-height, one line apart a peak: clear of the expected time's label at the
+                                     foot and of each other */
                                   label: { display: true, content: "Peak " + (k + 1) + (k === here ? ", reported here" : "") +
-                                           (k === all ? ", reported in all" : ""), position: "start",
+                                           (k === all ? ", reported in all" : ""), position: "center", yAdjust: k * 24,
                                            backgroundColor: token("--s-info-lt"), color: token("--s-info-text") } };
       });
     }
@@ -3653,6 +3779,30 @@
        the edit's own drawing (its edges and line, or a fit of its shape on one apex); nothing is
        applied until Apply. The score shows only while the drawing is still the candidate's. */
     var fitList = fitSteps(a), fitAt = fitStart(a, fitList), fitStartAt = fitAt, scoreOpen = false;
+    /* a step with no stored score asks the server for it (raw_fit_score); the chart and the badge say it is
+       being scored until the answer, a refusal or SCORE_WAIT_MS, and each method is asked once a card */
+    ui.fitScores = {};
+    ui.askedMethod = null;
+    function askScore(method) {
+      if (ui.fitScores[method]) { return; }
+      if (!a.score_url || typeof fetch !== "function") { ui.fitScores[method] = { state: "none" }; return; }
+      var mine = ui, settled = false;
+      ui.fitScores[method] = { state: "loading" };
+      function settle(v) {
+        if (settled) { return; }
+        settled = true;
+        mine.fitScores[method] = v;
+        if (current === mine) { stepper(); }           /* a card closed or opened since: the answer is kept, nothing drawn */
+      }
+      var timer = setTimeout(function () { settle({ state: "none" }); }, SCORE_WAIT_MS);
+      fetch(a.score_url + "&method=" + encodeURIComponent(method), { credentials: "same-origin", headers: { "Accept": "application/json" } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) {
+          clearTimeout(timer);
+          settle(j && j.score && j.score.score != null ? { state: "ok", cand: j.score } : { state: "none" });
+        })
+        .catch(function () { clearTimeout(timer); settle({ state: "none" }); });
+    }
     /* the smoothing stepper: a step only previews (the dashed line, no score); it is applied by "Apply to this
        injection" (asked first) or "Apply to all", and is the compound's, never one injection's */
     var smoothList = smoothingList(a), smoothStart = smoothingStart(a, smoothList), smoothAt = smoothStart;
@@ -3661,8 +3811,14 @@
     ui.smoothM = null;
     ui.smoothAllPrev = null;
     ui.asideNote = false;
+    /* the smoothed guide beside the raw signal, on as each card opens */
+    ui.showGuide = true;
+    var guideBox = body.querySelector('input[data-role="show-guide"]');
+    if (guideBox) { guideBox.addEventListener("change", function () { ui.showGuide = !!guideBox.checked; draw(); update(); }); }
     function smoothBlocked() { return !!a.peak_mode && a.peak_mode !== "single"; }
     function smoothChanged() { return smoothAt !== smoothStart && smoothList[smoothAt].m != null; }
+    /* Off chosen while the engine cannot yet integrate with it: previewed, never applied */
+    function offShut() { return smoothChanged() && smoothList[smoothAt].m === 0 && !a.smoothing_off_applies; }
     function smoothReset() {
       var was = smoothChanged();
       smoothAt = smoothStart;
@@ -3693,7 +3849,7 @@
       var bar = body.querySelector('[data-role="smoothing"]'), note = body.querySelector('[data-role="smooth-note"]');
       var blocked = smoothBlocked();
       if (note) {
-        var words = smoothNote({ blocked: blocked ? SMOOTH_PAIRED + "." : "", preview: ui.smoothPreview, name: smoothList[smoothAt].name,
+        var words = smoothNote({ blocked: blocked ? SMOOTH_PAIRED + "." : offShut() ? a.smoothing_off_text || "" : "", preview: ui.smoothPreview, name: smoothList[smoothAt].name,
                                  stored: smoothList[smoothStart].name,
                                  drawn: editDrawn() ? smoothingDropsEdges(a.label || a.analyte) : "", aside: !!ui.asideNote });
         if (note.textContent !== words) { note.textContent = words; }
@@ -3710,14 +3866,29 @@
       var from = edgesSet() ? [st.start, st.end] : [p.start, p.end];
       var lo = c && c.start != null ? c.start : from[0], hi = c && c.end != null ? c.end : from[1];
       fitAt = i;
-      if (step.method === "gaussian" || step.method === "emg") {
+      ui.askedMethod = null;
+      ui.askedSnap = null;
+      /* a fit the worker left unscored for want of a fit limit is not asked for: the badge says why */
+      if (ui.index === 0 && step.score == null && !(FIT_SHAPES.indexOf(step.method) >= 0 && c && c.note === FIT_NOT_TRIED)) {
+        ui.askedMethod = step.method;
+        askScore(step.method);
+      }
+      if (FIT_SHAPES.indexOf(step.method) >= 0 && st.mode === "fit" && !st.alone) {
+        /* the fit tool of two or three apexes: the step is its shape, the apexes clicked are kept */
+        var had = snapshot();
+        st.shape = step.method;
+        recorded(had);
+        update();
+      } else if (step.method === "gaussian" || step.method === "emg") {
         var was = snapshot();
+        /* the fit as it was scored: at each overlapping peak's apex where the worker fitted several */
+        var many = !!(c && c.apexes && c.apexes.length > 1);
         st.mode = "fit";
         st.kind = "fit";
         st.shape = step.method;
-        st.alone = true;
-        st.apexes = [p.apex != null ? p.apex : (lo + hi) / 2];
-        st.pick = null;
+        st.alone = !many;
+        st.apexes = many ? c.apexes.slice() : [p.apex != null ? p.apex : (lo + hi) / 2];
+        st.pick = many && c.pick != null ? c.pick : null;
         seedLevels(null);
         st.start = lo;
         st.end = hi;
@@ -3753,32 +3924,75 @@
     function shownStep() {
       var step = fitList[fitAt];
       if (!step || !step.cand || step.cand.start == null || tr().edit !== "auto" || !edgesSet()) { return null; }
-      /* levels set by hand, or a fit of two or three apexes, are nobody's candidate */
+      /* levels set by hand, or a fit at other apexes than the candidate's, are nobody's candidate */
       if (st.levels || (st.manual && (st.manual[0] || st.manual[1]))) { return null; }
-      if (st.mode === "fit" && fitApexSorted(st.apexes).length !== 1) { return null; }
+      if (st.mode === "fit") {
+        var have = fitApexSorted(st.apexes), want = step.cand.apexes || null;
+        if (want ? have.length !== want.length || have.some(function (v, k) { return Math.abs(v - want[k]) >= 5e-4; })
+                 : have.length !== 1) { return null; }
+      }
       return Math.abs(st.start - step.cand.start) < 5e-4 && Math.abs(st.end - step.cand.end) < 5e-4 ? step : null;
     }
+    /* on a qualifier's fit tool the stepper moves between the fit shapes alone */
+    function shapeIndex(dir) {
+      for (var k = fitAt + dir; k >= 0 && k < fitList.length; k += dir) { if (FIT_SHAPES.indexOf(fitList[k].method) >= 0) { return k; } }
+      return -1;
+    }
+    function shapeEnds() { return [shapeIndex(-1) < 0, shapeIndex(1) < 0]; }
     function stepper() {
       smoothingStepper();
       var on = ui.index === 0, bar = body.querySelector('[data-role="fits"]'), score = body.querySelector('[data-role="score"]');
+      /* the fit tool's shape is chosen on the stepper, on a qualifier too */
+      var shapeOnly = !on && st.mode === "fit";
       var note = body.querySelector('[data-role="fit-note"]');
-      if (on) { syncStep(); }
+      if (on || shapeOnly) { syncStep(); }
       var name = fitAt >= 0 ? fitList[fitAt].name : fitMethodName(drawnMethod());
       if (bar) {
-        paintStepper(bar, { attr: "fit", labels: ["Previous fit", "Next fit"], off: [fitAt <= 0, fitAt >= fitList.length - 1], text: name, hidden: !on });
+        paintStepper(bar, { attr: "fit", labels: ["Previous fit", "Next fit"], off: shapeOnly ? shapeEnds() : [fitAt <= 0, fitAt >= fitList.length - 1],
+                            text: name, hidden: !on && !shapeOnly,
+                            tip: FIT_TITLES[fitAt >= 0 ? fitList[fitAt].method : drawnMethod()] || "" });
       }
-      var shown = on ? shownStep() : null;
+      var shown = on ? shownStep() : null, badge = {};
+      if (on && !shown && !ui.smoothPreview) {
+        var cur = fitList[fitAt], t0 = tr();
+        if (t0.edit && t0.edit !== "auto" && fitList[fitStartAt] && fitList[fitStartAt].score != null) {
+          /* a trace edited by hand: the automatic peak's own score, named as such */
+          shown = fitList[fitStartAt];
+          badge.label = SCORE_AUTOMATIC;
+        } else if (refusedOf(t0) && !edgesSet() && fitList[fitStartAt] && fitList[fitStartAt].score != null) {
+          /* no peak of the compound: the refused peak's own score, named as such */
+          shown = fitList[fitStartAt];
+          badge.label = SCORE_REFUSED;
+        } else if (cur && (cur.method === "gaussian" || cur.method === "emg") && cur.score == null && cur.cand &&
+                   cur.cand.note === FIT_NOT_TRIED) {
+          badge.none = SCORE_NO_LIMIT;
+        }
+      }
       if (note) {
         var why = on && fitAt >= 0 && fitList[fitAt].cand ? fitList[fitAt].cand.note || "" : "";
         note.textContent = why;
         note.hidden = !why;
       }
+      /* the step moved to by the stepper, with no stored score: what the server said of it */
+      /* it holds while the drawing is the one the step made: a drag or a typed edge after it lets it go */
+      if (ui.askedMethod && ui.askedSnap === null) { ui.askedSnap = snap(); }
+      if (ui.askedMethod && (!(on && fitAt >= 0 && fitList[fitAt].method === ui.askedMethod) || ui.askedSnap !== snap())) {
+        ui.askedMethod = null;
+      }
+      var asked = on && !ui.smoothPreview && ui.askedMethod ? ui.fitScores[ui.askedMethod] || null : null;
+      var busy = body.querySelector('[data-role="chart-busy"]');
+      if (busy) { busy.hidden = !(asked && asked.state === "loading"); }
       if (score) {
-        var skey = JSON.stringify([shown ? shown.method : null, on, !!ui.smoothPreview]);
+        var skey = JSON.stringify([shown ? shown.method : null, on, !!ui.smoothPreview, asked ? [ui.askedMethod, asked.state] : null,
+                                   badge.label || "", badge.none || ""]);
         if (score.getAttribute("data-key") !== skey) {
           score.setAttribute("data-key", skey);
-          /* a smoothing previewed has no score until it is applied and the run processed again */
-          score.innerHTML = on ? scoreBadge(ui.smoothPreview ? null : shown, a.fit_accept_score, a.check_labels, scoreOpen) : "";
+          /* one badge: the automatic peak's on a trace edited by hand, a fit not scored for want of a fit
+             limit, a score being asked of the server (loading, its score, or none to be had), else the
+             shown candidate's; a smoothing previewed has no score until it is applied and processed */
+          score.innerHTML = !on ? "" : badge.label || badge.none ? scoreBadge(shown, a.fit_accept_score, a.check_labels, scoreOpen, badge)
+            : asked ? askedBadge(asked, a.fit_accept_score, a.check_labels, scoreOpen, a.score_missing)
+            : scoreBadge(ui.smoothPreview ? null : shown, a.fit_accept_score, a.check_labels, scoreOpen, badge);
         }
         /* the breakdown opens and shuts in place: the arrow pressed keeps the focus */
         var more = score.querySelector(".raw-score-more"), list = score.querySelector(".raw-score-checks");
@@ -3790,7 +4004,9 @@
     if (stepBar) {
       stepBar.addEventListener("click", function (e) {
         var b = e.target && e.target.closest ? e.target.closest("[data-fit]") : null;
-        if (b && !b.disabled) { stepTo(fitAt + parseInt(b.getAttribute("data-fit"), 10)); }       /* from no step, Next is the first */
+        if (!b || b.disabled) { return; }
+        var dir = parseInt(b.getAttribute("data-fit"), 10);
+        stepTo(ui.index !== 0 && st.mode === "fit" ? shapeIndex(dir) : fitAt + dir);       /* from no step, Next is the first */
       });
     }
     var smoothBar = body.querySelector('[data-role="smoothing"]');
@@ -3857,7 +4073,7 @@
           submit.textContent = "Undo edit";
           submit.disabled = false;
         }
-        if (smoothChanged()) { submit.disabled = false; }
+        if (smoothChanged()) { submit.disabled = offShut(); }
         if (ui.busy[ui.index]) { submit.disabled = true; }       /* posted, or waiting for the run */
         /* the comment box stays only for a change that can be applied, never for an undo */
         if (submit.disabled || st.mode === "revert") { ui.commentOpen = false; }
@@ -3920,7 +4136,7 @@
         /* an isotope standard asks to confirm, as an edit of it applied to all does */
         allBtn.hidden = false;
         allBtn.textContent = ui.smoothAllPrev ? "Confirm" : "Apply to all " + a.injection_count + " injections";
-        allBtn.disabled = !!ui.busy[ui.index];
+        allBtn.disabled = !!ui.busy[ui.index] || offShut();
         allLine.textContent = ui.smoothAllPrev ? ui.smoothAllPrev.text : "";
         allLine.hidden = !allLine.textContent;
         return;
@@ -3943,11 +4159,9 @@
       allLine.textContent = line;
       allLine.hidden = !line;
     }
-    /* the fit tool's pane: the shape, which peak is reported here, what is still lacking */
+    /* the fit tool's pane: which peak is reported here, what is still lacking (the shape is the fits stepper's) */
     function fitPane() {
       var ap = fitApexSorted(st.apexes), here = fitPick(st, a, tr());
-      var shape = body.querySelector('.pfas-seg[aria-label="Shape"]');
-      if (shape) { pressSeg(shape, st.shape || "gaussian"); }
       var rep = body.querySelector('[data-role="fit-report"]');
       if (rep) {
         var key = ap.length + ":" + here;
@@ -3989,7 +4203,7 @@
     }
     function applyAll() {
       var t = tr(), idx = ui.index, mine = ui;
-      if (ui.busy[idx] || allBtn.disabled) { return; }
+      if (ui.busy[idx] || allBtn.disabled || offShut()) { return; }
       if (smoothChanged()) {
         if (!a.standard_all_text) { sendSmoothing(false); return; }
         if (ui.smoothAllPrev) { sendSmoothing(true); return; }
@@ -4187,6 +4401,7 @@
     }
     function applyOne() {
       if (ui.busy[ui.index]) { return; }
+      if (offShut()) { return; }
       if (smoothChanged()) {
         if (needsSmoothingWarning(smoothList[smoothStart].m, smoothList[smoothAt].m, "one")) { askSmoothing(); }
         return;
@@ -4288,10 +4503,6 @@
     }
 
     if (editable) {
-      var shapeSeg = body.querySelector('.pfas-seg[aria-label="Shape"]');
-      if (shapeSeg) {
-        onSeg(shapeSeg, function (v) { var was = snapshot(); st.shape = v; recorded(was); update(); });
-      }
       submit.addEventListener("click", applyOne);
       allBtn.addEventListener("click", applyAll);
       backBtn.addEventListener("click", backToAutomatic);
@@ -4835,11 +5046,10 @@
   function setCompactList(on) {
     try { window.localStorage.setItem(COMPACT_KEY, on ? "1" : "0"); } catch (e) { /* not remembered */ }
   }
-  /* the left list: the order warning above the entries, the selected injection's status
-     from its thumbnails; one place for the first draw and every redraw */
+  /* the left list: the entries, the selected injection's status from its thumbnails; one place
+     for the first draw and every redraw */
   function listHtml(data, mode) {
     var h = "";
-    if (mode === "injection" && data.order_warning) { h += '<p class="raw-order-warning" role="status">' + esc(data.order_warning) + "</p>"; }
     if (mode === "compound") {
       /* the picker in the grid's sections, each under its name */
       return h + sectionsOf(data.list, data.sections).map(function (sec) {
@@ -4889,6 +5099,11 @@
              mark: ((I && I.svg("fail", { hidden: true })) || esc("Failed ")) + '<span class="raw-li-count">' + esc(count) + "</span>",
              desc: '<span class="pfas-sr-hide" id="' + id + '">' + esc(words) + "</span>" };
   }
+  /* the words an injection acquired out of sequence order is marked with (raw_review.OUT_OF_ORDER) */
+  var OUT_OF_ORDER = "Acquired out of sequence order";
+  function lateMark() {
+    return '<span class="raw-li-late">' + statusIcon({ icon: "warn", label: OUT_OF_ORDER, colour: "warn" }) + "</span>";
+  }
   /* in "By injection": position, time, name, type icon with its word and the status icon; in
      "By compound": the name and its failed count. `status` overrides the entry's own */
   function listItem(mode, i, selected, status) {
@@ -4905,13 +5120,15 @@
     /* the injection's full name heads the row's tooltip, its failed checks after it, else the
        compounds it warns of for having no peak (warned_checks) */
     var full = String(i.name == null ? "" : i.name), why = f && f.tip ? f.tip : (i.warned_checks || []).join(" \u00b7 ");
+    /* an injection acquired out of sequence order carries the warning beside its time, its words in the tooltip */
+    if (i.late) { why = why ? OUT_OF_ORDER + " \u00b7 " + why : OUT_OF_ORDER; }
     tip = (f ? ' aria-describedby="' + f.id + '"' : "") + ' data-pfas-tip="' + esc(why ? full + " \u00b7 " + why : full) + '"';
     var st = status || (f ? { icon: "fail", label: "Failed", colour: "fail" } : { icon: "pass", label: "Passed", colour: "ok" });
     var mark = st.icon === "fail" && f ? f.mark : statusIcon(st), T = typeof window !== "undefined" && window.PFAS && window.PFAS.components;
     var type = T && T.type && i.type ? T.type.cell(i.type, i.type) : "";
     return '<a class="btn-sm btn-secondary raw-li" href="' + listHref(mode, i.name) + '"' + cur + tip + ">" +
            '<span class="raw-li-pos">' + esc(i.position || "") + '</span><span class="raw-li-time">' + esc(hhmm(i.acquired)) +
-           '</span><span class="raw-li-name">' + esc(i.label || i.name) + '</span>' +
+           "</span>" + (i.late ? lateMark() : "") + '<span class="raw-li-name">' + esc(i.label || i.name) + '</span>' +
            '<span class="raw-type">' + (type || esc(i.type || "")) + '</span><span class="raw-li-status">' + mark + "</span></a>" +
            (f ? f.desc : "");
   }
@@ -5330,7 +5547,7 @@
   }
   var api = { replyOf: replyOf, replyFrom: replyFrom, statusFrom: statusFrom, pollStep: pollStep, NO_ANSWER: NO_ANSWER, STATUS_LOST: STATUS_LOST, POLL_MS: POLL_MS, STALL_MS: STALL_MS, MIN_POLL_MS: MIN_POLL_MS, pollEvery: pollEvery, watchIdle: watchIdle, SESSION_ENDED: SESSION_ENDED,
               baselineAt: baselineAt, peakFill: peakFill, peakOutline: peakOutline, stateClass: stateClass,
-              readout: readout, detectedOf: detectedOf, wholePct: wholePct, storedArea: storedArea, ionLine: ionLine, ionStatus: ionStatus, ionPreview: ionPreview, ionPreviewText: ionPreviewText, fitMixed: fitMixed, calibratorWarning: calibratorWarning, paneRows: paneRows, verdictCell: verdictCell, fitMethods: FIT_METHODS, fitSteps: fitSteps, fitStart: fitStart, smoothingList: smoothingList, smoothingStart: smoothingStart, smoothingNext: smoothingNext, needsSmoothingWarning: needsSmoothingWarning, smoothingWarning: smoothingWarning, smoothingDropsEdges: smoothingDropsEdges, smoothNote: smoothNote, labelKey: labelKey, paintStepper: paintStepper, smoothedLine: smoothedLine, scoreBadge: scoreBadge, fitMethodName: fitMethodName, fitMethodOf: fitMethodOf, peakLabel: peakLabel, detailsChoice: detailsChoice, cardBody: cardBody, followThumb: followThumb, flagChips: flagChips, longNotes: longNotes,
+              readout: readout, detectedOf: detectedOf, wholePct: wholePct, storedArea: storedArea, ionLine: ionLine, ionStatus: ionStatus, ionPreview: ionPreview, ionPreviewText: ionPreviewText, fitMixed: fitMixed, calibratorWarning: calibratorWarning, paneRows: paneRows, verdictCell: verdictCell, fitMethods: FIT_METHODS, fitSteps: fitSteps, fitStart: fitStart, smoothingList: smoothingList, smoothingStart: smoothingStart, smoothingNext: smoothingNext, needsSmoothingWarning: needsSmoothingWarning, smoothingWarning: smoothingWarning, smoothingDropsEdges: smoothingDropsEdges, smoothNote: smoothNote, labelKey: labelKey, paintStepper: paintStepper, smoothedLine: smoothedLine, lineInUse: lineInUse, hasGuide: hasGuide, concText: concText, warnNotes: warnNotes, SHOW_GUIDE: SHOW_GUIDE, heldUnder: heldUnder, SCORE_HELD: SCORE_HELD, askedBadge: askedBadge, scoreBadge: scoreBadge, refusedOf: refusedOf, refusedWhy: refusedWhy, fitMethodName: fitMethodName, fitTitles: FIT_TITLES, fitMethodOf: fitMethodOf, peakLabel: peakLabel, detailsChoice: detailsChoice, cardBody: cardBody, followThumb: followThumb, flagChips: flagChips, longNotes: longNotes,
               integrationText: integrationText, signedChange: signedChange, pendingEdges: pendingEdges,
               refusedEdit: refusedEdit, neighbour: neighbour, pageStep: pageStep, edgeLevel: edgeLevel, classicBase: classicBase, adaptiveBase: adaptiveBase,
               previewPeak: previewPeak, apexPreview: apexPreview, snOf: snOf, snapIndex: snapIndex, dragTarget: dragTarget,

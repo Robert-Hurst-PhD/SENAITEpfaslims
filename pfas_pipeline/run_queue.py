@@ -30,21 +30,11 @@ from .models import Batch, QCFlag, LFSMResult, LFSMDResult, reported_conc
 logger = logging.getLogger(__name__)
 
 
-# Units that mean the same thing for a concentration in an extract.
-_UNIT_FAMILIES = (
-    {"ng/ml", "ug/l", "ppb", "ng/g", "ug/kg"},
-    {"pg/ml", "ng/l", "ppt", "pg/g", "ng/kg"},
-    {"ug/ml", "mg/l", "ppm", "ug/g", "mg/kg"},
-)
-
-
 def _units_compatible(a, b):
-    """True when two unit strings denote the same concentration scale."""
-    a = (a or "").strip().lower().replace("µ", "u")
-    b = (b or "").strip().lower().replace("µ", "u")
-    if not a or not b or a == b:
-        return True
-    return any(a in fam and b in fam for fam in _UNIT_FAMILIES)
+    """True when two unit strings denote the same concentration scale (the
+    one table: calibration_levels.same_scale)."""
+    return _load_addon("calibration_levels").same_scale(a, b)
+from .spike_amount import lot_lacks, missing_term, spike_for, unmatched_text, worked, working_of
 from .qc_engine import (
     KIND_CALIBRATION, KIND_CCV, KIND_ION_RATIO, KIND_IS_RESPONSE,
     KIND_LFSM, KIND_LFSMD, KIND_RT, KIND_SN, KIND_SURROGATE,
@@ -115,6 +105,44 @@ def _dup_parent_name(dup_inj):
     fallback when the extraction record does not name the parent)."""
     parent = _DUP_SUFFIX.sub("", dup_inj or "").rstrip(" ;,")
     return parent if parent and parent != dup_inj else ""
+
+
+def _row_unit(row):
+    """A result row's concentration unit, "" when it has none."""
+    unit = (getattr(row, "conc_units", "") or "").strip() if row is not None else ""
+    return "" if unit.lower() == "nan" else unit
+
+
+# an LFSM whose spike holds no analyte of the method's panel
+NOTHING_SPIKED = "nothing spiked: the spike it was given holds no analyte of the method's panel"
+# an LFSM none of whose spiked analytes has a result row
+NO_SPIKED_RESULTS = "no results for the spiked analytes"
+
+
+def replicate_sets(spikes, lfsms, taken=()):
+    """{level: [LFSM injections]}: the replicate sets of a run's matrix
+    spikes. Two or more LFSMs (`lfsms`, in run order) recorded at one spike
+    level that no level-wide RSD judges (`taken`), made from one parent with
+    the same amount recorded (both blank: the method's level), at least one
+    of them with an LFSMD that records it as its LFSM. A level holds at most
+    one set: a second would need four LFSMs at the level, which the
+    level-wide RSD judges."""
+    groups = {}
+    # a spike level, else the amount entered (spike_presets.group_key)
+    group_key = _load_addon("spike_presets").group_key
+    for inj in lfsms or []:
+        e = (spikes or {}).get(inj) or {}
+        level = group_key(e)
+        if not level or level in (taken or ()) or not e.get("parent"):
+            continue
+        groups.setdefault((level, e.get("parent"), _spike_amount(e)[0]), []).append(inj)
+    recorded = set((v or {}).get("lfsm") for v in (spikes or {}).values()
+                   if (v or {}).get("qc_type") == "LFSMD" and (v or {}).get("lfsm"))
+    out = {}
+    for (level, _parent, _amount), injs in groups.items():
+        if len(injs) >= 2 and recorded & set(injs) and level not in out:
+            out[level] = injs
+    return out
 
 
 def _spike_amount(entry):
@@ -501,6 +529,8 @@ class RunQueue:
                     _components.add(name)
                 if name and name not in _analytes:
                     _analytes = list(_analytes) + [name]
+        # a summed analyte's spike is its parts' (spike_amount)
+        self.batch.spike_sums = dict(_sums)
 
         # A criterion the method never configured must not be silently skipped
         # and must not stop the run: the batch still imports, the gap is
@@ -574,6 +604,17 @@ class RunQueue:
         if not hasattr(self.batch, "advisory_gaps"):
             self.batch.advisory_gaps = []
         _pdata = getattr(profile, "_profile_data", lambda: {})()
+        # the spike each spiked QC sample was given (spike_presets): an
+        # analyte outside it was not spiked, is not judged and holds nothing
+        _spike_presets = _load_addon("spike_presets")
+        _pdata_spk = _pdata
+        from .analyte_alias import keyword_for
+        _not_spiked = self.batch.not_spiked = set()
+        # each spiked QC injection's spike, as its stored results record it
+        _spike_labels = self.batch.spike_labels = {}
+
+        def _matrix_unit(m):
+            return (_pdata.get("unit_map") or {}).get(m or "", "") or ""
         _limits = _load_addon("limit_states")
         # the ICV's own deviation is owed only by a run that holds an ICV
         _has_icv = any(classify_injection(r.injection_name, dilutions) == "ICV" for r in all_rows)
@@ -940,6 +981,7 @@ class RunQueue:
 
             # Per-LFSM-injection evaluation
             lfsm_results_by_inj = {}   # lfsm_inj → {analyte: LFSMResult}
+            lfsm_recorded = {}         # lfsm_inj → (its recorded spike, unit): an LFSMD's fallback
 
             if lfsm_enabled and profile is not None:
                 for lfsm_inj in lfsm_inj_names:
@@ -952,16 +994,24 @@ class RunQueue:
                         spike_val, spike_units = profile.resolve_spike(
                             "LFSM", level_label, matrix=matrix)
                     spike_val, scale_problem = self._scaled_spike(lfsm_inj, spike_val)
+                    # the spike worked out from the extraction log stands
+                    # where it can be formed (spike_amount): the recorded one
+                    # is then only its fallback
+                    from_log = bool(pedigree.get("lot_conc"))
+                    no_record = ""
                     if scale_problem:
-                        unevaluated_lfsm[lfsm_inj] = scale_problem
-                        continue
-                    if spike_val is None or spike_val == 0:
+                        no_record = scale_problem
+                    elif spike_val is None or spike_val == 0:
                         logger.info("No spike level for %s — LFSM recovery "
                                     "stays pending", lfsm_inj)
-                        unevaluated_lfsm[lfsm_inj] = (
+                        no_record = (
                             "no spike level for {0} / {1} (Recovery Tiers: spike "
                             "levels)".format(level_label or "this level", matrix or "this matrix"))
-                        continue
+                    if no_record:
+                        if not from_log:
+                            unevaluated_lfsm[lfsm_inj] = no_record
+                            continue
+                        spike_val = None
 
                     # The spike level and the results must be in the same
                     # units before a recovery means anything. Converting needs
@@ -979,8 +1029,12 @@ class RunQueue:
                         if unit and unit.lower() != "nan":
                             result_units = unit
                             break
-                    if result_units and not _units_compatible(spike_units,
-                                                              result_units):
+                    if result_units and spike_val is not None and not _units_compatible(spike_units,
+                                                                                       result_units):
+                        if from_log:
+                            spike_val = None        # the log's spike may still be in the results' unit
+                    if result_units and spike_val is not None and not _units_compatible(spike_units,
+                                                                                       result_units):
                         logger.warning(
                             "LFSM %s not evaluated: spike recorded in %s but "
                             "results are in %s. Record the spike in the result "
@@ -993,23 +1047,55 @@ class RunQueue:
 
                     parent_inj = pedigree.get("parent") or ""
                     lfsm_results_by_inj[lfsm_inj] = {}
+                    lfsm_recorded[lfsm_inj] = (spike_val, spike_units)
+                    _spike_labels[lfsm_inj] = _spike_presets.recorded_label(pedigree, _pdata_spk, "LFSM", matrix,
+                                                                            _matrix_unit(matrix))
                     lfsm_judged = lfsm_low_off = False
+                    lfsm_spiked = False
+                    in_spike = False           # an analyte of the spike it was given
+                    has_result = False         # ... with a result row in the LFSM
+                    # the spike it was given: only its analytes are judged
+                    spiked_set, _how = _spike_presets.definition(pedigree, _pdata_spk, "LFSM", matrix)
 
                     for analyte in _analytes:
                         if analyte in _components:
                             continue          # spiked / limited as its summed analyte
+                        if (not _spike_presets.holds(spiked_set, analyte, keyword_for)
+                                or lot_lacks(self.batch, lfsm_inj, analyte, _analytes)):
+                            _not_spiked.add((lfsm_inj, analyte))
+                            continue          # not spiked: not judged, no gap
+                        in_spike = True
                         fortified = _get_conc(lfsm_inj, analyte, conc_lookup, _sums)
                         # a raw spike with no reading is judged at 0 % recovery
                         missing = (raw_no_reading(_summed_row(conc_lookup.get(lfsm_inj, []), analyte, _sums))
                                    if fortified is None else None)
                         if fortified is None and missing is None:
                             continue
+                        has_result = True
                         unfort = _get_conc(parent_inj, analyte, conc_lookup, _sums) or 0.0
+                        # the true spike: worked out from the extraction log,
+                        # else the recorded one (spike_amount.spike_for)
+                        why_lot = unmatched_text(self.batch, lfsm_inj, analyte, _analytes)
+                        if why_lot:
+                            _record_gap("LFSM", analyte, UnconfiguredCriterion(
+                                "{0}: LFSM recovery of {1} not judged: {2}".format(lfsm_inj, analyte, why_lot)))
+                            continue
+                        spike_a, _unit_a, _w = spike_for(self.batch, lfsm_inj, analyte, spike_val, spike_units,
+                                                         result_units)
+                        if not spike_a:
+                            # a reading with no spike to judge it by is a gap,
+                            # never a silent skip: the release holds on it
+                            _record_gap("LFSM", analyte, UnconfiguredCriterion(
+                                "{0}: LFSM recovery of {1} not judged: its spike was not worked out ({2}) and "
+                                "none is recorded".format(lfsm_inj, analyte, missing_term(
+                                    worked(self.batch, lfsm_inj, analyte)))))
+                            continue
+                        lfsm_spiked = True
                         if missing:
                             fortified, recovery_pct = 0.0, 0.0
                             lfsm_no_reading.add((lfsm_inj, analyte))
                         else:
-                            recovery_pct = (fortified - unfort) / spike_val * 100.0
+                            recovery_pct = (fortified - unfort) / spike_a * 100.0
                         lfsm_win = {}
 
                         if profile.judged_recovery(recovery_pct, matrix) < 0:
@@ -1032,7 +1118,7 @@ class RunQueue:
                             try:
                                 raw_flag = recovery_check_profiled(
                                     profile, analyte, matrix, "LFSM",
-                                    recovery_pct, lfsm_inj, conc=spike_val,
+                                    recovery_pct, lfsm_inj, conc=spike_a,
                                     rl=profile.reporting_limits(analyte, matrix, getattr(self.batch, "acid_basis", None))[0],
                                     window=lfsm_win)
                             except UnconfiguredCriterion as exc:
@@ -1066,7 +1152,7 @@ class RunQueue:
                             analyte=analyte,
                             lfsm_injection=lfsm_inj,
                             parent_injection=parent_inj,
-                            spike_value_ppt=spike_val,
+                            spike_value_ppt=spike_a,
                             fortified_conc=fortified,
                             unfortified_conc=unfort,
                             recovery_pct=recovery_pct,
@@ -1077,6 +1163,16 @@ class RunQueue:
                         # still the LFSMD's pair: its RPD is no low-level recovery
                         lfsm_results_by_inj[lfsm_inj][analyte] = lfsm_result
 
+                    if not lfsm_spiked and no_record:
+                        unevaluated_lfsm[lfsm_inj] = no_record
+                        lfsm_results_by_inj.pop(lfsm_inj, None)
+                        continue
+                    if not in_spike or not has_result:
+                        # nothing of the method's panel was spiked, or no
+                        # spiked analyte has a result: not evaluated, never a pass
+                        unevaluated_lfsm[lfsm_inj] = NOTHING_SPIKED if not in_spike else NO_SPIKED_RESULTS
+                        lfsm_results_by_inj.pop(lfsm_inj, None)
+                        continue
                     if lfsm_low_off and not lfsm_judged:
                         low_level_off_lfsm.add(lfsm_inj)
                     else:
@@ -1088,14 +1184,24 @@ class RunQueue:
             # after the duplicates are read (below); their duplicates' RPD
             # is not judged
             rsd_levels = {}
+            replicates = {}                      # level -> a replicate set's LFSMs
             rsd_dups = {}                        # (level, analyte) -> [(LFSMD, its result)]
             if lfsmd_enabled and profile is not None:
                 by_level = {}
                 for inj in lfsm_inj_names:
-                    level = (spikes.get(inj) or {}).get("level") or ""
+                    # its spike level, else the amount entered
+                    level = _spike_presets.group_key(spikes.get(inj) or {})
                     if level and lfsm_results_by_inj.get(inj):
                         by_level.setdefault(level, []).append(inj)
                 rsd_levels = dict((lv, injs) for lv, injs in by_level.items() if len(injs) >= RSD_MIN_SPIKES)
+                # Replicate spikes: two or more LFSMs at a level no RSD
+                # judges, made from one parent with the same amount recorded,
+                # at least one with its LFSMD recorded, are one replicate
+                # set; their precision is the RSD of all their recoveries,
+                # never a pair's RPD (spike_sets)
+                replicates = replicate_sets(spikes, [i for i in lfsm_inj_names if lfsm_results_by_inj.get(i)],
+                                            set(rsd_levels))
+                rsd_levels.update(replicates)
 
             # LFSMD RPD evaluation (requires matching LFSM result)
             if lfsmd_enabled and profile is not None:
@@ -1115,18 +1221,14 @@ class RunQueue:
                     # the LFSM it duplicates, as recorded; older records
                     # pair by the shared parent, only where one LFSM has it:
                     # with several, the pair is never guessed
-                    if entry.get("lfsm") in lfsm_inj_names:
-                        lfsm_inj = entry["lfsm"]
-                    else:
-                        same = [c for c in lfsm_inj_names
-                                if (spikes.get(c) or {}).get("parent") == entry.get("parent")]
-                        if len(same) > 1:
-                            _record_gap("LFSMD", "", UnconfiguredCriterion(
-                                "{0}: the LFSM it duplicates is not recorded, and {1} LFSMs share its "
-                                "parent {2} ({3}): record its LFSM on the extraction batch".format(
-                                    name, len(same), entry.get("parent") or "?", ", ".join(same))))
-                            continue
-                        lfsm_inj = same[0] if same else None
+                    # the one pairing rule, the Spike QC tab's too (spike_presets.lfsm_of)
+                    lfsm_inj, same = _spike_presets.lfsm_of(spikes, lfsm_inj_names, name)
+                    if lfsm_inj is None and len(same) > 1:
+                        _record_gap("LFSMD", "", UnconfiguredCriterion(
+                            "{0}: the LFSM it duplicates is not recorded, and {1} LFSMs share its "
+                            "parent {2} ({3}): record its LFSM on the extraction batch".format(
+                                name, len(same), entry.get("parent") or "?", ", ".join(same))))
+                        continue
                     if lfsm_inj is None:
                         logger.info("No recorded LFSM pairs with %s — "
                                     "RPD stays pending", name)
@@ -1150,6 +1252,9 @@ class RunQueue:
                     for analyte in _analytes:
                         if analyte in _components:
                             continue          # spiked / limited as its summed analyte
+                        if (lfsm_inj, analyte) in _not_spiked or lot_lacks(self.batch, name, analyte, _analytes):
+                            _not_spiked.add((name, analyte))   # not in the spike added
+                            continue
                         lfsm_res = inj_lfsm_results.get(analyte)
                         if lfsm_res is None:
                             continue
@@ -1159,11 +1264,32 @@ class RunQueue:
                                        if fortified_dup is None else None)
                         if fortified_dup is None and missing_dup is None:
                             continue
+                        # its own true spike (its own portion), else the spike
+                        # its LFSM was judged against; where its own could
+                        # have been worked out from the log, said so
+                        why_lot = unmatched_text(self.batch, name, analyte, _analytes)
+                        if why_lot:
+                            _record_gap("LFSMD", analyte, UnconfiguredCriterion(
+                                "{0}: LFSMD recovery of {1} not judged: {2}".format(name, analyte, why_lot)))
+                            continue
+                        rec_val, rec_unit = lfsm_recorded.get(lfsm_inj) or (None, "")
+                        lfsm_used = working_of(self.batch, lfsm_inj, analyte) or {}
+                        dup_spike, _u, _w = spike_for(self.batch, name, analyte, lfsm_res.spike_value_ppt,
+                                                      lfsm_used.get("unit") or rec_unit,
+                                                      _row_unit(_summed_row(conc_lookup.get(name, []), analyte, _sums)))
+                        if _w.get("from") == "record" and (spikes.get(name) or {}).get("lot_conc"):
+                            # no spike of its own: its LFSM's, said so on its record
+                            _w.update({"from": "lfsm", "lfsm": lfsm_inj})
+                        if not dup_spike:
+                            _record_gap("LFSMD", analyte, UnconfiguredCriterion(
+                                "{0}: LFSMD recovery of {1} not judged: its spike was not worked out ({2}) and "
+                                "none is recorded".format(name, analyte, missing_term(worked(self.batch, name, analyte)))))
+                            continue
                         if missing_dup:
                             fortified_dup, rec_dup = 0.0, 0.0
                         else:
                             rec_dup = ((fortified_dup - lfsm_res.unfortified_conc)
-                                       / lfsm_res.spike_value_ppt * 100.0)
+                                       / dup_spike * 100.0)
 
                         # The duplicate's own recovery, against the LFSM
                         # window at the LFSM's spike level: the duplicate is
@@ -1204,9 +1330,9 @@ class RunQueue:
                         # its level judged by the spikes' RSD: no RPD of its own;
                         # its recovery joins the RSD set (a reading on both
                         # sides), and the RSD's failure is its precision check's
-                        by_rsd = (lfsm_entry.get("level") or "") in rsd_levels
+                        by_rsd = lfsm_inj in rsd_levels.get(_spike_presets.group_key(lfsm_entry), ())
                         if by_rsd and not missing_dup and (lfsm_inj, analyte) not in lfsm_no_reading:
-                            rsd_dups.setdefault((lfsm_entry.get("level") or "", analyte), []).append(
+                            rsd_dups.setdefault((_spike_presets.group_key(lfsm_entry), analyte), []).append(
                                 (name, LFSMResult(analyte=analyte, lfsm_injection=name,
                                                   parent_injection=lfsm_res.parent_injection,
                                                   spike_value_ppt=lfsm_res.spike_value_ppt,
@@ -1268,13 +1394,22 @@ class RunQueue:
                 for analyte in _analytes:
                     if analyte in _components:
                         continue
-                    got = [(inj, lfsm_results_by_inj[inj].get(analyte)) for inj in injs]
+                    got = [(inj, lfsm_results_by_inj.get(inj, {}).get(analyte)) for inj in injs]
+                    measured = any(res is not None for _inj, res in got)
                     got = [(inj, res) for inj, res in got
                            if res is not None and (inj, analyte) not in lfsm_no_reading]
-                    if len(got) < RSD_MIN_SPIKES:
-                        continue
                     # the duplicates at the level count with their spikes
-                    got += rsd_dups.get((level, analyte), [])
+                    pooled = got + rsd_dups.get((level, analyte), [])
+                    if len(got) < (2 if level in replicates else RSD_MIN_SPIKES) or len(pooled) < RSD_MIN_SPIKES:
+                        if measured:
+                            # its pairs' RPDs are not judged in a pooled set: with
+                            # too few readings for the RSD its precision is a gap
+                            _record_gap("LFSMD", analyte, UnconfiguredCriterion(
+                                "{0} spikes at {1}: the precision of {2} not judged: {3} reading(s) with a "
+                                "spike, the RSD needs {4}".format(len(injs), level or "one level", analyte,
+                                                                  len(pooled), RSD_MIN_SPIKES)))
+                        continue
+                    got = pooled
                     rsd = rsd_pct([res.recovery_pct for _inj, res in got])
                     if rsd is None:
                         continue
@@ -1330,9 +1465,7 @@ class RunQueue:
             names = [r.compound_name for r in by_inj.get(inj, []) if r.compound_name in comps]
             return names or [row.compound_name]
 
-        def _unit(row):
-            u = (getattr(row, "conc_units", "") or "").strip()
-            return "" if u.lower() == "nan" else u
+        _unit = _row_unit                    # a row's concentration unit, the one rule
 
         # 7. METHOD BLANK: each MB / LRB / MxB analyte against its QC Types
         # tier (max x RL). Switched by the QC type's own flag (qc_rules returns
@@ -1499,20 +1632,35 @@ class RunQueue:
                 if spike is None and level:
                     spike, spike_unit = profile.resolve_spike(qc, level, matrix=_bmatrix)
                 spike, scale_problem = self._scaled_spike(inj, spike)
+                # the spike worked out from the extraction log stands where it
+                # can be formed (spike_amount); the recorded one is its fallback
+                from_log = bool(pedigree.get("lot_conc"))
+                no_record = None
                 if scale_problem:
-                    _record_gap(qc, "", UnconfiguredCriterion(scale_problem))
-                    continue
-                if spike in (None, 0):
-                    _record_gap(qc, "", UnconfiguredCriterion(
+                    no_record = UnconfiguredCriterion(scale_problem)
+                elif spike in (None, 0):
+                    no_record = UnconfiguredCriterion(
                         "{0}: {1} recovery not judged: {2}".format(
                             inj, qc, ("no spike level for {0} / {1} (the method's QC "
                                       "criteria tab, Spike levels)".format(level, _bmatrix)) if level else
-                            "not recorded under Spikes in the guided extraction")))
-                    continue
-                judged = False
+                            "not recorded under Spikes in the guided extraction"))
+                if no_record is not None:
+                    if not from_log:
+                        _record_gap(qc, "", no_record)
+                        continue
+                    spike = None
+                recorded, recorded_unit = spike, spike_unit
+                _spike_labels[inj] = _spike_presets.recorded_label(pedigree, _pdata_spk, qc, _bmatrix,
+                                                                   _matrix_unit(_bmatrix))
+                judged = spiked = False
+                spiked_set, _how = _spike_presets.definition(pedigree, _pdata_spk, qc, _bmatrix)
                 for analyte in _analytes:
                     if analyte in _components:
                         continue          # spiked / limited as its summed analyte
+                    if (not _spike_presets.holds(spiked_set, analyte, keyword_for)
+                            or lot_lacks(self.batch, inj, analyte, _analytes)):
+                        _not_spiked.add((inj, analyte))
+                        continue          # not spiked: not judged, no gap
                     row = _row(inj, analyte)
                     conc = reported_conc(row) if row is not None else None
                     # a raw spike with no reading is judged at 0 % recovery
@@ -1521,6 +1669,18 @@ class RunQueue:
                         continue
                     if missing:
                         conc = 0.0
+                    why_lot = unmatched_text(self.batch, inj, analyte, _analytes)
+                    if why_lot:
+                        _record_gap(qc, analyte, UnconfiguredCriterion(
+                            "{0}: {1} recovery of {2} not judged: {3}".format(inj, qc, analyte, why_lot)))
+                        continue
+                    spike, spike_unit, _w = spike_for(self.batch, inj, analyte, recorded, recorded_unit, _unit(row))
+                    if not spike:
+                        _record_gap(qc, analyte, UnconfiguredCriterion(
+                            "{0}: {1} recovery of {2} not judged: its spike was not worked out ({3}) and none is "
+                            "recorded".format(inj, qc, analyte, missing_term(worked(self.batch, inj, analyte)))))
+                        continue
+                    spiked = True
                     if not _units_compatible(spike_unit, _unit(row)):
                         _record_gap(qc, analyte, UnconfiguredCriterion(
                             "{0}: spike in {1}, result in {2}: not compared.".format(
@@ -1557,6 +1717,8 @@ class RunQueue:
                             source=qc, check_kind=KIND_LCS, analyte=flag.analyte,
                             injection_name=inj, value=flag.value, issue=flag.issue,
                             advisory=advisory))
+                if no_record is not None and not spiked:
+                    _record_gap(qc, "", no_record)
                 if judged:
                     lcs_evaluated.add(inj)
 
@@ -1712,6 +1874,15 @@ class RunQueue:
             _record_gap("Provenance", "", UnconfiguredCriterion(
                 "the run's value provenance could not be recorded (%s): the drawer will show "
                 "no terms for this run until it is reprocessed" % exc))
+        # the spiked amounts (Spike QC's Spiked column) stand on their own: a
+        # record the run could not write elsewhere never drops them
+        try:
+            _prov.record_spiked(self.batch, _matrix)
+        except Exception as exc:                                # noqa: BLE001
+            logger.exception("the spiked amounts could not be recorded for %s", self.batch.batch_id)
+            _record_gap("Provenance", "", UnconfiguredCriterion(
+                "the run's spiked amounts could not be recorded (%s): Spike QC shows no spiked amount "
+                "until it is reprocessed" % exc))
 
         # Consolidate the QC Log (Sheet 6 equivalent)
         self.batch.qc_flags = [

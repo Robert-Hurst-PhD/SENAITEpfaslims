@@ -9,8 +9,8 @@
         tailing, plates, asymmetry, smoothing, the file's transition, its note,
         a refused fit), and the calibration lots it was quantified against
     run_files(manifest)                            the raw files, their checksums
-        and the conversion, for the Instrument Report, and the injections
-        acquired out of sequence order
+        and the conversion, for the Instrument Report, each injection marked
+        when it was acquired out of sequence order (out_of_order)
     edit_of / set_edit / clear_edit   the analyst's edits of one trace (re-integrate,
         another apex, delete) and their undo, keyed injection|analyte|transition;
         a record of this version (EDIT_VERSION) names one of the four
@@ -132,12 +132,69 @@ def _failed(row, roles=None):
 
 
 NO_PEAK = u"No peak integrated"
+# a peak the engine found and refused as no peak of the compound
+# (raw_run._identified): the row reads N.D. and the review warns, naming why
+REFUSED_RT = u"Peak refused: outside RT band"
+REFUSED_WIDTH = u"Peak refused: too narrow"
+
+
+def refused_of(row):
+    """The refused peak a row's raw record keeps ({"apex", ..., "why":
+    {"kind": "rt" | "width", ...}}), or None: the row's derived_from as the
+    worker writes it ("raw:" and its peak record)."""
+    ref = _raw_record(row).get("refused")
+    return ref if isinstance(ref, dict) else None
+
+
+SATURATED = u"Saturated: flat top over %.1f s"
+SATURATED_OVERFLOW = u"Saturated: detector overflow"
+# a record stored before the flat top was measured: saturated, its run not known
+SATURATED_LEGACY = u"Saturated"
+
+
+def _raw_record(row):
+    text = (row or {}).get("derived_from") or u""
+    if not text.startswith(u"raw:"):
+        return {}
+    try:
+        rec = json.loads(text[4:])
+    except ValueError:
+        return {}
+    return rec if isinstance(rec, dict) else {}
+
+
+def saturated_text(row):
+    """"Saturated: flat top over 3.0 s" for a row whose peak's raw signal
+    held its highest value over a flat, clipped top (the worker's
+    "saturated"); u"" for any other."""
+    from senaite.pfas import peak_limits
+    sat = peak_limits.saturation_of(_raw_record(row))   # either shape it is stored in
+    if not sat:
+        return u""
+    if sat["overflow"]:
+        return SATURATED_OVERFLOW
+    return SATURATED % sat["seconds"] if sat["seconds"] is not None else SATURATED_LEGACY
+
+
+def refused_text(row):
+    """Why the row's peak was refused, in the lists' words, with the RT and
+    its band or the width and its floor; u"" for a row with none."""
+    ref = refused_of(row)
+    if ref is None:
+        return u""
+    why = ref.get("why") or {}
+    if why.get("kind") == u"rt" and why.get("band"):
+        lo, hi = why["band"]
+        return u"%s (%.3f min, band %.3f to %.3f min)" % (REFUSED_RT, ref.get("apex") or why.get("rt"), lo, hi)
+    if why.get("kind") == u"width" and why.get("width_s") is not None:
+        return u"%s (%.2f s wide, under %.2f s)" % (REFUSED_WIDTH, why["width_s"], why["min_width_s"])
+    return REFUSED_RT if why.get("kind") == u"rt" else REFUSED_WIDTH if why.get("kind") == u"width" else u""
 
 
 def failed_checks(result_rows, injection, roles=None):
     """The checks an injection failed, each read as words: "Ion ratio: PFHxS".
     The check is the one the flag's tag names (qc_qualification.INJECTION_FLAG_TAGS,
-    and (REC) as Recovery); a flag with no known tag is given as its own text.
+    (REC) as Recovery and (IS) as IS response); a flag with no known tag is given as its own text.
     A row shown as a warning (warns_not_integrated) is not one of them."""
     out = []
     for r in result_rows or []:
@@ -149,10 +206,22 @@ def failed_checks(result_rows, injection, roles=None):
 
 def warned_checks(result_rows, injection, roles=None):
     """Why an injection carries the warning for a compound with no peak:
-    "No peak integrated: PFOA", one a row (warns_not_integrated)."""
-    return [u"%s: %s" % (NO_PEAK, r.get("label") or r.get("analyte") or u"")
-            for r in result_rows or []
-            if r.get("injection_name") == injection and warns_not_integrated(r, roles)]
+    "No peak integrated: PFOA" (warns_not_integrated), or why the peak
+    found was refused, "Peak refused: outside RT band (...): GenX"
+    (refused_text); one a row."""
+    out = []
+    for r in result_rows or []:
+        if r.get("injection_name") != injection:
+            continue
+        label = r.get("label") or r.get("analyte") or u""
+        refused, saturated = refused_text(r), saturated_text(r)
+        if saturated:
+            out.append(u"%s: %s" % (saturated, label))
+        if refused:
+            out.append(u"%s: %s" % (refused, label))
+        elif warns_not_integrated(r, roles):
+            out.append(u"%s: %s" % (NO_PEAK, label))
+    return out
 
 
 def _checks(row):
@@ -160,7 +229,7 @@ def _checks(row):
     from senaite.pfas import qc_qualification as qq
     flag = row.get("flag") or u""
     found = []
-    for tag, check in list(qq.INJECTION_FLAG_TAGS) + [(u"(REC)", u"Recovery")]:
+    for tag, check in list(qq.INJECTION_FLAG_TAGS) + [(u"(REC)", u"Recovery"), (u"(IS)", u"IS response")]:
         if tag in flag and check not in found:
             found.append(check)
     return found or [flag.strip() or u"Failed"]
@@ -169,7 +238,8 @@ def _checks(row):
 def injections(result_rows, record_injections=None, roles=None):
     """The run's injections in the order they were acquired (ties and a
     missing time by position in the run's record). Each carries its 1-based
-    "position" in the record, its "acquired" time, the checks it "failed"
+    "position" in the record, its "acquired" time, "late" when it was
+    acquired out of sequence order (out_of_order), the checks it "failed"
     and the compounds it warns of for having no peak ("warned_checks"),
     `roles` (the method's labelled standards) saying which are analytes."""
     out, seen = [], {}
@@ -181,21 +251,17 @@ def injections(result_rows, record_injections=None, roles=None):
             out.append(seen[name])
         if _failed(r, roles):
             seen[name]["flagged"] += 1
-        elif r.get("flag") or r.get("passed") == 0:
+        elif r.get("flag") or r.get("passed") == 0 or refused_of(r) is not None or saturated_text(r):
             seen[name]["warned"] += 1
     for n, rec in enumerate(record_injections or [], 1):
         if rec.get("name") in seen:
             seen[rec["name"]].update(position=n, acquired=rec.get("acquired") or u"")
+    late = set(out_of_order(sorted(out, key=lambda i: i["position"])))
     for i in out:
         i["failed"] = failed_checks(result_rows, i["name"], roles)
         i["warned_checks"] = warned_checks(result_rows, i["name"], roles)
+        i["late"] = i["name"] in late
     return sorted(out, key=lambda i: (0 if i["acquired"] else 1, (i["acquired"] or u"")[:19], i["position"]))
-
-
-def clock_order_warning(injections):
-    """out_of_order over the injections in position order: "Acquired out of
-    sequence order: <names>", or "" when the times rise."""
-    return out_of_order(sorted(injections or [], key=lambda i: i.get("position") or 0))
 
 
 SECTIONS = (("analyte", u"Analytes"), ("surrogate", u"Surrogates"), ("internal_standard", u"Internal standards"))
@@ -267,6 +333,12 @@ def _trace(t):
 
 
 def _state(r):
+    # a peak refused as no peak of the compound reads N.D. and is for review;
+    # so is a saturated peak, its area a floor
+    if refused_of(r) is not None:
+        return u"warn"
+    if saturated_text(r) and r.get("passed") != 0:
+        return u"warn"
     if r.get("conc_qualifier") == u"N.D." or r.get("response") is None:
         return u"nd"
     if r.get("passed") == 0:
@@ -330,7 +402,7 @@ MANUAL_DROP_REASONS = (PEAK_DELETED, IS_PEAK_DELETED)
 # preview of a manual peak reads the engine and its smoothing as stored, and
 # full_res_reach says where the stored trace is at full resolution
 TRACE_FIELDS = ("candidates", "full_res", "full_res_reach", "sigma", "edge_points", "smoothing", "smooth_points",
-                "engine", "baseline", "deleted", "fit", "expected_rt", "min_sn")
+                "engine", "baseline", "deleted", "fit", "expected_rt", "min_sn", "refused")
 EDGE_TOLERANCE = 0.01
 
 
@@ -409,8 +481,8 @@ def change_text(edit):
     """An edit in the panel's words: "re-integrated, perpendicular drop,
     11.16 to 11.34 min", "re-integrated, flat baseline at 4,000, 11.16 to
     11.34 min", "apex chosen at 4.34 min", "apex chosen at 4.34 min, flat
-    baseline", "peak deleted", "peaks fitted, EMG, 2 peaks, 4.10 to 4.50
-    min". `edit` holds its "kind" and the kind's fields: "start" and "end"
+    baseline", "peak deleted", "peaks fitted, Tailing peak fit, 2 peaks,
+    4.10 to 4.50 min". `edit` holds its "kind" and the kind's fields: "start" and "end"
     (integrate, fit), "apex" (apex), "shape" and "apexes" (fit), "baseline"
     and "levels" where it has them."""
     kind = edit.get("kind")
@@ -882,6 +954,21 @@ def pending_text(edit, method_baseline):
     return change_text(edit)
 
 
+def capped_scores(scores, accept):
+    """The stored fit scores, each held under `accept` (the score to accept
+    a fit in force) when any of its checks failed (peak_limits.capped); an
+    unscored candidate as it is. None stays None."""
+    if not scores:
+        return scores
+    from senaite.pfas import peak_limits
+    out = []
+    for c in scores:
+        if isinstance(c, dict) and c.get("score") is not None:
+            c = dict(c, score=peak_limits.capped(c["score"], c.get("checks") or [], accept))
+        out.append(c)
+    return out
+
+
 def name_pending(found, method_baseline):
     """The card's traces with each waiting edit named (pending_text), the
     method's line read for one that names none."""
@@ -965,7 +1052,9 @@ def card(injection, analyte, traces, rows, lots, overrides=None):
     out.update(_measures(q.get("peak") or {}, r))
     if out["fit_flag"] and not out["state"]:
         out["state"] = u"warn"             # a refused or failed fit is for review
-    out["state_text"] = state_text(out["state"], bool((q.get("peak") or {}).get("deleted")))
+    # a refused peak or a saturated one, in the lists' words: the card's warning note
+    out["refused_text"], out["saturated_text"] = refused_text(r), saturated_text(r)
+    out["state_text"] = refused_text(r) or saturated_text(r) or state_text(out["state"], bool((q.get("peak") or {}).get("deleted")))
     natives = natives_of(rows, analyte, injection)
     if natives:
         out["natives"] = natives
@@ -1125,7 +1214,7 @@ def _thumb(injection, analyte, qc_type, r, q, overrides, label=None, section=u"a
     th.update(state=state, qualifier=r.get("conc_qualifier") or u"", conc=r.get("calc_conc"), rt=r.get("rt"),
               failed=_checks(r) if r.get("passed") == 0 else [],
               edit=_edit_of_trace(overrides, q, q["transition"]), deleted=deleted,
-              state_text=state_text(state, deleted),
+              state_text=refused_text(r) or saturated_text(r) or state_text(state, deleted),
               peak=dict((k, peak.get(k)) for k in PEAK_EDGES))
     if warns_not_integrated(dict(r, qc_type=r.get("qc_type") or qc_type), section=section):
         # no peak integrated in a field sample's or blank's analyte: the card
@@ -1189,24 +1278,30 @@ def read_line(conv, modes):
 def run_files(manifest):
     manifest = manifest or {}
     conv = manifest.get("converter") or {}
+    late = set(out_of_order(manifest.get("injections") or []))
     injections = [{"name": i.get("name"), "folder": i.get("source_folder") or u"",
                    "read": os.path.basename(i.get("file") or u""),
                    "mode": i.get("mode") or conv.get("mode") or u"",
-                   "sha256": i.get("sha256") or u"", "files": list(i.get("source") or [])}
+                   "sha256": i.get("sha256") or u"", "files": list(i.get("source") or []),
+                   "late": i.get("name") in late}
                   for i in manifest.get("injections") or []]
     return {"converter": {"mode": conv.get("mode") or u"", "args": u" ".join(conv.get("args") or []),
                           "image": conv.get("image") or u"", "at": conv.get("at") or u""},
             "read": read_line(conv, [i["mode"] for i in injections]),
-            "out_of_order": out_of_order(manifest.get("injections") or []),
             "injections": injections}
 
 
+# the words of the warning an injection acquired out of sequence order
+# carries, on its row of each list of the run's injections
+OUT_OF_ORDER = u"Acquired out of sequence order"
+
+
 def out_of_order(injections):
-    """"Acquired out of sequence order: <names>" for the injections acquired
-    before one earlier in the sequence; "" when the times rise. An injection
-    with no acquisition time is passed over."""
+    """The names of the injections, given in sequence order, acquired before
+    one earlier in the sequence; [] when the times rise. An injection with no
+    acquisition time is passed over."""
     late, latest = [], None
-    for i in injections:
+    for i in injections or []:
         when = (i.get("acquired") or u"")[:19]
         if not when:
             continue
@@ -1214,7 +1309,29 @@ def out_of_order(injections):
             late.append(i.get("name") or u"")
         else:
             latest = when
-    return u"Acquired out of sequence order: " + u", ".join(late) if late else u""
+    return late
+
+
+# what the score badge says of a fitting method no score is held for
+SCORE_NOT_AVAILABLE = u"Score not available"
+
+
+def stored_fit_score(traces, injection, analyte, method):
+    """The score the worker stored for one fitting method (peak_limits.METHODS)
+    on the quantifier's peak of `analyte` in `injection`, as its candidate
+    ({"method", "score", "checks", "start", "end", ...}), or None when that
+    peak holds none for it, or no score. `traces` are raw_traces rows with
+    the peak parsed. ValueError for a method that is none of the six."""
+    from senaite.pfas import peak_limits
+    if method not in peak_limits.METHODS:
+        raise ValueError(u"%s: the fitting method is one of %s" % (method, u", ".join(peak_limits.METHODS)))
+    for t in traces or []:
+        if t.get("injection") != injection or t.get("analyte") != analyte or t.get("role") != u"quant":
+            continue
+        for c in (t.get("peak") or {}).get("fit_scores") or []:
+            if isinstance(c, dict) and c.get("method") == method and c.get("score") is not None:
+                return dict(c)
+    return None
 
 
 def page_json(data):
@@ -1462,6 +1579,8 @@ PROCESSING_KINDS = ("integrate", "fit", "smoothing")
 # the file under "smoothing" by analyte
 SMOOTHING_KIND = "smoothing"
 SMOOTHING_FEWEST = 5
+# the window of no smoothing: 1 point, half-width 0
+SMOOTHING_NONE = 1
 # a smoothing change's key where the list, the gate and an undo name it
 # beside the traces' keys (which never hold this prefix: an analyte keyword
 # holds no colon)
@@ -1475,6 +1594,9 @@ SKIP_REACH = u"reads past the full-resolution region"
 SKIP_OUTSIDE = u"the change runs past the trace"
 # a fit applied to all is placed from each injection's expected time
 SKIP_NO_TIME = u"has no expected time"
+# a processing fit never brings back a peak the engine refused (outside the
+# RT band, or too narrow)
+SKIP_REFUSED = u"its peak was refused"
 # the fewest samples between the edges each engine measures a peak over
 # (raw_integrate.manual_measure: the end after the start; raw_adaptive.between):
 # the worker and the card judge a processing change by these alone
@@ -1490,6 +1612,10 @@ FIT_NOT_CONVERGED = u"the fit did not converge"
 # with the fewest decimals that read above the limit (raw_preview._above),
 # then the method's largest multiple
 FIT_RESIDUAL = u"the fit leaves %s times the noise, over the method's %g"
+# over the fit allowance, where its share of the peak's height is the larger
+# limit (peak_limits.fit_limit_for): the multiple, the allowance (one
+# decimal) and the share
+FIT_RESIDUAL_SHARE = u"the fit leaves %s times the noise, over its allowance of %s times the noise (%g %% of the peak height)"
 # a fitted peak gone to nothing or to a bound of its shape: its area at
 # none, or its centre, width or tail held at a bound
 FIT_COLLAPSED = u"a fitted peak collapsed"
@@ -1501,7 +1627,6 @@ FIT_NO_NOISE = u"the trace's baseline noise cannot be read"
 # the resampled interval's ends written as counts() writes them: "1,101 to 1,367"
 FIT_INTERVAL = u"the fitted area's 95 %% interval, %s to %s, is wider than the area"
 FIT_NO_LIMIT_TEXT = u"Set the fit limit on the method's Integration tab."
-FIT_LABELLED_TEXT = u"%s is an isotope standard: its peak is not fitted."
 FIT_APEXES_TEXT = u"Click two or three apexes between the edges."
 # why the engine cannot make a fit it is given (raw_integrate.fit_peaks)
 FIT_COUNT = u"two or three apexes"
@@ -1510,7 +1635,12 @@ FIT_FEW = u"too few samples between the edges for the fit"
 # the reported peak of a fit under the engine's detection floor reads not
 # detected, with this note (raw_integrate.fitted_peak)
 FIT_FLOOR = u"no peak above the signal-to-noise of %g"
-SHAPE_WORDS = {u"gaussian": u"Gaussian", u"emg": u"EMG"}
+# a fitted shape's name where a person reads it, and what it is, for its
+# tooltip; the keys are the stored ones (raw_data.js FIT_METHODS and
+# FIT_TITLES carry the same words)
+SHAPE_WORDS = {u"gaussian": u"Symmetric peak fit", u"emg": u"Tailing peak fit"}
+SHAPE_TITLES = {u"gaussian": u"Gaussian model, 3 parameters: height, centre, width",
+                u"emg": u"Exponentially modified Gaussian: a Gaussian with an exponential tail, 4 parameters"}
 # a fit's free parameters: area, centre and width per Gaussian, and the
 # tail of an EMG, then the line's level and slope
 FIT_PARAMETERS = {"gaussian": 3, "emg": 4}
@@ -1529,14 +1659,14 @@ def fit_preview_words():
     multiple written as raw_preview._above writes it and the %g the
     method's limit; in "floor" the %g is the trace's detection floor."""
     texts = {"not_converged": FIT_NOT_CONVERGED, "collapsed": FIT_COLLAPSED, "not_computed": FIT_NOT_COMPUTED,
-             "residual": FIT_RESIDUAL, "no_noise": FIT_NO_NOISE, "few": FIT_FEW, "apart": FIT_APART,
+             "residual": FIT_RESIDUAL, "residual_share": FIT_RESIDUAL_SHARE, "no_noise": FIT_NO_NOISE, "few": FIT_FEW, "apart": FIT_APART,
              "floor": FIT_FLOOR}
     fewest = dict((shape, dict((str(n), fit_fewest(shape, n)) for n in (1, 2, 3))) for shape in FIT_SHAPES)
     return {"texts": texts, "fewest": fewest}
 
 
 def fit_words(shape, peaks):
-    """"EMG, 2 peaks"."""
+    """"Tailing peak fit, 2 peaks"."""
     return u"%s, %d peak%s" % (SHAPE_WORDS.get(shape, shape), peaks, u"" if peaks == 1 else u"s")
 
 
@@ -1616,16 +1746,19 @@ def processing_of(record):
 
 def _smoothing_of(record):
     """A smoothing record normalised: {"kind": "smoothing", "points": n},
-    n an odd whole number of 5 or more, with no edges, line or apexes."""
+    n an odd whole number of 5 or more, or SMOOTHING_NONE (no smoothing),
+    with no edges, line or apexes."""
     for name in ("baseline", "shape", "apex_offsets", "pick", "levels", "start", "end", "apex", "alone",
                  "start_offset", "end_offset"):
         if record.get(name) is not None:
             raise ValueError(u"smoothing: %s does not belong to a smoothing change" % name)
     points = record.get("points")
-    # a whole number only: True, 7.0 or "7" are not a window of points
+    # a whole number only: True, 7.0 or "7" are not a window of points; a
+    # window of 1 point (half-width 0) is no smoothing
     if (isinstance(points, bool) or not isinstance(points, numbers.Integral)
-            or points < SMOOTHING_FEWEST or points % 2 == 0):
-        raise ValueError(u"smoothing: the window is an odd number of points, %d or more" % SMOOTHING_FEWEST)
+            or (points != SMOOTHING_NONE and (points < SMOOTHING_FEWEST or points % 2 == 0))):
+        raise ValueError(u"smoothing: the window is none (%d point) or an odd number of points, %d or more"
+                         % (SMOOTHING_NONE, SMOOTHING_FEWEST))
     out = {"kind": SMOOTHING_KIND, "points": int(points)}
     for name in ("by", "at"):
         if record.get(name):
@@ -1869,10 +2002,10 @@ def expected_pick(offsets):
 
 def fit_processing_text(change):
     """A fit applied to all in words, the one wording of the list and the
-    value's provenance: "fitted for all injections: EMG, 2 peaks, -0.15 to
+    value's provenance: "fitted for all injections: Tailing peak fit, 2 peaks, -0.15 to
     +0.25 min from the expected time"; where the change names the
     injection's expected time, the span there: "fitted for all
-    injections: EMG, 2 peaks, from 4.05 to 4.45 min, placed from the
+    injections: Tailing peak fit, 2 peaks, from 4.05 to 4.45 min, placed from the
     expected time 4.20 min"."""
     words = u"fitted for all injections: " + fit_words(change.get("shape"), len(change.get("apex_offsets") or ()))
     expected = change.get("expected")
@@ -1891,7 +2024,9 @@ def processing_text(record):
     if not record:
         return u"automatic"
     if record.get("kind") == SMOOTHING_KIND:
-        return u"smoothing over %d points" % record["points"]
+        if record["points"] == SMOOTHING_NONE:
+            return u"no smoothing"
+        return u"smoothing over %d points" % record["points"]   # no step known here: the window itself
     if record.get("kind") == u"fit":
         return fit_processing_text(record)
     return u"%s, %+.2f to %+.2f min from the apex" % (line_text(record.get("baseline")), record["start_offset"],

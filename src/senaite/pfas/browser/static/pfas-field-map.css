@@ -1,0 +1,56 @@
+/* pfas-field-map.css -- the field map editor (@@pfas-field-map,
+ * pfas-field-map.js): the map beside the chosen area's or point's editor,
+ * the lists under it, and how areas and points are drawn on the map. Tokens
+ * only; the map's own controls keep vendor/leaflet-1.9.4.css. */
+
+.pfas-fm-tools { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.pfas-fm-tools .btn-sm svg, .pfas-fm-finder .btn-sm svg { width: 16px; height: 16px; margin-right: var(--sp-1); vertical-align: -3px; }
+.pfas-fm-hint { min-height: 1.4em; margin: 0 0 var(--sp-2); }
+.pfas-fm-main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: var(--sp-4); align-items: start; }
+.pfas-fm-map { height: 60vh; min-height: 360px; border: 1px solid var(--line); border-radius: var(--radius-card);
+  background: var(--surface-2); }
+.pfas-fm-map.is-placing { cursor: crosshair; }
+.pfas-fm-side { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); padding: var(--sp-4); }
+.pfas-fm-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.pfas-fm-head svg { width: 18px; height: 18px; }
+.pfas-fm-title { margin: var(--sp-5) 0 var(--sp-2); font-family: var(--font-heading); font-size: var(--fs-md); font-weight: var(--fw-heading); }
+.pfas-fm-sub { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-base); font-weight: var(--fw-strong); }
+.pfas-fm-loc { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--sp-2);
+  margin-bottom: var(--sp-2); align-items: center; }
+.pfas-fm-loc .btn-sm svg { width: 14px; height: 14px; }
+.pfas-fm-row { cursor: pointer; }
+.pfas-fm-row.is-current > td { background: var(--s-primary-lt); }
+.pfas-fm-row:focus-visible { outline: 2px solid var(--s-focus-ring); outline-offset: -2px; }
+.pfas-fm-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: var(--sp-2); vertical-align: -1px; }
+.pfas-fm-hits { list-style: none; margin: var(--sp-3) 0; padding: 0; }
+.pfas-fm-hits li { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-2) 0; border-top: 1px solid var(--line); }
+
+/* one colour per area, in drawing order: the swatch and the shape share it */
+.pfas-fm-c1 { --fm-area: var(--area-1); }
+.pfas-fm-c2 { --fm-area: var(--area-2); }
+.pfas-fm-c3 { --fm-area: var(--area-3); }
+.pfas-fm-c4 { --fm-area: var(--area-4); }
+.pfas-fm-c5 { --fm-area: var(--area-5); }
+.pfas-fm-c6 { --fm-area: var(--area-6); }
+.pfas-fm-swatch { background: var(--fm-area); }
+path.pfas-fm-area { stroke: var(--fm-area); fill: var(--fm-area); }
+path.pfas-fm-area.is-selected { stroke-width: 4px; fill-opacity: .3; }
+path.pfas-fm-area.is-off { stroke-dasharray: 6 5; fill-opacity: .06; }
+.leaflet-tooltip.pfas-fm-area-label { background: var(--surface); color: var(--text); border: 1px solid var(--line);
+  box-shadow: none; font-weight: var(--fw-strong); }
+
+/* a point: the pin and its name */
+.pfas-fm-pin { background: none; border: 0; }
+.pfas-fm-marker { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; transform: translate(-11px, -20px); }
+.pfas-fm-marker svg { width: 22px; height: 22px; color: var(--s-dark); background: var(--surface); border: 1px solid var(--line);
+  border-radius: 6px; }
+.pfas-fm-marker.is-selected svg { color: var(--s-primary-dk); border-color: var(--s-primary-dk); box-shadow: 0 0 0 2px var(--s-focus-ring); }
+.pfas-fm-marker-name { background: var(--surface); color: var(--text); border-radius: 4px; padding: 0 4px; font-size: var(--fs-sm);
+  font-weight: var(--fw-strong); }
+
+@media screen and (max-width: 900px) {
+  .pfas-fm-main { grid-template-columns: minmax(0, 1fr); }
+  .pfas-fm-map { height: 50vh; }
+  .pfas-fm-loc { grid-template-columns: minmax(0, 1fr) auto; }
+}

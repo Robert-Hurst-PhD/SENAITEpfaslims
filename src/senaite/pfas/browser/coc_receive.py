@@ -136,6 +136,8 @@ def not_judged_line(items, samples, title_of, url_of):
 
 class PFASCoCReceiveView(ViewHelpers, BrowserView):
     template = ViewPageTemplateFile("templates/coc_receive.pt")
+    # a field CoC's panel (field_receipt), shared with the CoC page
+    field_macros = ViewPageTemplateFile("templates/field_receipt_panel.pt")
 
     def __call__(self):
         flatten_form(self.request)
@@ -145,6 +147,9 @@ class PFASCoCReceiveView(ViewHelpers, BrowserView):
         if not may_write(api.get_portal()):
             return refuse(self.request, u"Receipt is recorded by laboratory staff who may change records.")
         self.errors, self.done = [], u""
+        if self.request.method == "GET" and self.request.form.get("download") == "field_edd" \
+                and self.record() is not None:
+            return self._download_field_edd()
         if self.request.method == "POST" and self.record() is not None:
             action = self.request.form.get("action")
             if action == "scan":
@@ -153,7 +158,178 @@ class PFASCoCReceiveView(ViewHelpers, BrowserView):
                 self._receive()
             elif action == "correct_date":
                 self._correct_date()
+            elif action == "return":
+                self._return()
+            elif action in ("mark_registered", "field_edd", "correct_field"):
+                if self._token_ok():
+                    getattr(self, "_" + action)()
         return self.template()
+
+    # ── a field CoC: its panel and its return to the client ──────────────
+
+    def field_panel(self):
+        """Board 8's facts of a field CoC (field_receipt.panel), or None."""
+        if not hasattr(self, "_field_panel"):
+            from senaite.pfas import field_receipt
+            rec = self.record()
+            self._field_panel = field_receipt.panel_for(api.get_portal(), rec) \
+                if rec and rec.get("origin") == cr.FIELD else None
+        return self._field_panel
+
+    def lab_actions(self):
+        """The receipt page, not the client's CoC page, takes the lab's
+        field actions (the panel is drawn on both)."""
+        return True
+
+    def can_correct(self):
+        rec = self.record() or {}
+        return rec.get("origin") == cr.FIELD and rec.get("status") == cr.RECEIVED
+
+    def may_mark_registered(self):
+        from senaite.pfas.browser.perms import require_manager
+        return require_manager(api.get_portal())
+
+    def correctable(self):
+        return [("collection_method", u"Collection method"), ("treatment", u"Treatment"),
+                ("filtered", u"Filtered"), ("location_id", u"Sample location"), ("bottles", u"Bottles"),
+                ("note", u"Note")]
+
+    def _token_ok(self):
+        from plone.protect import CheckAuthenticator
+        from zExceptions import Forbidden
+        try:
+            CheckAuthenticator(self.request)
+        except Forbidden:
+            self.errors.append(u"This page has expired. Reload it and try again.")
+            return False
+        return True
+
+    def _mark_registered(self):
+        """A lab manager's statement that the regulator knows a point: it
+        clears the hold on the EDD and is kept in the point's history."""
+        from senaite.pfas import field_plan
+        if not self.may_mark_registered():
+            self.errors.append(u"Only a lab manager marks a point registered.")
+            return
+        uid = (self.request.form.get("point") or u"").strip()
+        panel = self.field_panel() or {}
+        if uid not in [p["uid"] for p in panel.get("to_mark") or []]:
+            self.errors.append(u"That point is not waiting for registration on this trip.")
+            return
+        problems = field_plan.mark_registered(uid, self.user_name(), _now())
+        if problems:
+            self.errors.extend(problems)
+            return
+        self._field_panel = None
+        self.done = u"Marked registered."
+
+    def _field_edd(self):
+        """Make the trip's field data EDD and keep it on the CoC record."""
+        from senaite.pfas import field_receipt
+        rec = self.record()
+        if rec.get("origin") != cr.FIELD:
+            self.errors.append(field_receipt.NOT_FIELD)
+            return
+        why = field_receipt.edd_problem(rec)
+        if why:
+            self.errors.append(why)
+            return
+        portal = api.get_portal()
+        client = api.get_object_by_uid(rec.get("client_uid"), None) if rec.get("client_uid") else None
+        try:
+            from senaite.pfas.edd_builder import EDDBuilder
+            text, errors, filename = EDDBuilder(portal).generate_from_trip(rec["number"], client_obj=client)
+        except Exception as exc:                                 # noqa: BLE001
+            logger.error("field data EDD of %s failed: %s", rec.get("number"), exc)
+            self.errors.append(field_receipt.EDD_BLOCKED.format(u"the EDD could not be built."))
+            return
+        problems = field_receipt.store_field_edd(rec, text, filename, errors, _now())
+        if problems:
+            self.errors.extend(problems)
+            return
+        self._attach_field_edd(rec, filename)
+        cr.save(portal, rec)
+        self._field_panel = None
+        self.done = u"Field data EDD made: %s." % filename
+
+    def _attach_field_edd(self, rec, filename):
+        """Note on each of the trip's samples which field data EDD holds its
+        trip's rows, so the EDD engine and a reader of the sample find it."""
+        import json
+        from zope.annotation.interfaces import IAnnotations
+        from senaite.pfas import annotation_store, field_contract as fc
+        for uid in rec.get("samples") or []:
+            sample = api.get_object_by_uid(uid, None)
+            if sample is None:
+                continue
+            raw = annotation_store.read_json(sample, fc.RECORD_KEY, None)
+            if isinstance(raw, dict):
+                raw["field_edd"] = {"coc": rec["number"], "filename": filename}
+                IAnnotations(sample)[fc.RECORD_KEY] = json.dumps(raw)
+
+    def _download_field_edd(self):
+        stored = (self.record() or {}).get("field_edd") or {}
+        if not stored.get("csv"):
+            self.request.response.setStatus(404)
+            return u"No field data EDD has been made for this CoC."
+        resp = self.request.response
+        resp.setHeader("Content-Type", "text/csv; charset=utf-8")
+        resp.setHeader("Content-Disposition", 'attachment; filename="%s"' % stored["filename"].replace('"', ""))
+        resp.setHeader("Cache-Control", "no-store")
+        return stored["csv"].encode("utf-8") if not isinstance(stored["csv"], bytes) else stored["csv"]
+
+    def _correct_field(self):
+        """The lab corrects one field fact of one sample, with a reason; the
+        earlier value and who changed it are kept in the sample's field log."""
+        from senaite.pfas import field_receipt, field_plan, field_contract as fc
+        f, rec = self.request.form, self.record()
+        uid = (f.get("sample") or u"").strip()
+        key = (f.get("field") or u"").strip()
+        sample = api.get_object_by_uid(uid, None) if uid in (rec.get("samples") or []) else None
+        if sample is None:
+            self.errors.append(u"Choose one of this trip's samples.")
+            return
+        if key not in dict(self.correctable()):
+            self.errors.append(field_receipt.NOT_CORRECTABLE.format(key or u"That"))
+            return
+        raw = (f.get("value") or u"").strip()
+        value = raw
+        if key == "bottles":
+            value = int(raw) if raw.isdigit() else (None if not raw else raw)
+        elif key == "location_id":
+            value = raw or None
+        portal = api.get_portal()
+        client = api.get_object_by_uid(rec.get("client_uid"), None)
+        choices = field_plan.choices(portal, client)
+        codes = dict((k, [c.get("code") for c in choices.get(lst) or []])
+                     for k, lst in (("collection_method", "collection_methods"), ("treatment", "treatments"),
+                                    ("filtered", "filtered")))
+        point = sample.getSamplePoint()
+        locs = [l["id"] for l in (fc.read_point(point)["locations"] if point is not None else []) if l["active"]]
+        problems = field_receipt.correction_problems({key: value}, codes, locs)
+        if not problems:
+            problems = field_receipt.correct(sample, rec, {key: value}, f.get("reason"),
+                                             self.user_name(), _now())
+        if problems:
+            self.errors.extend(problems)
+            return
+        self._field_panel = None
+        self.done = u"Corrected."
+
+    def may_return(self):
+        rec = self.record() or {}
+        return rec.get("origin") == cr.FIELD and rec.get("status") == cr.SUBMITTED
+
+    def _return(self):
+        from senaite.pfas import field_receipt
+        rec = self.record()
+        problems = field_receipt.return_to_client(rec, self.request.form.get("return_reason"),
+                                                  self.user_name(), _now())
+        if problems:
+            self.errors.extend(problems)
+            return
+        cr.save(api.get_portal(), rec)
+        self.done = u"Returned to the client."
 
     def record(self):
         if not hasattr(self, "_rec"):
@@ -414,7 +590,16 @@ class PFASCoCReceiveView(ViewHelpers, BrowserView):
         if rec.get("status") == cr.RECEIVED:
             self.errors.append(u"This CoC was received already.")
             return
-        if not rec.get("samples"):
+        field = rec.get("origin") == cr.FIELD
+        from senaite.pfas import field_receipt
+        not_ended = field_receipt.receive_problem(rec)
+        if not_ended:
+            self.errors.append(not_ended)
+            return
+        entries = (rec.get("field_entries") or {}) if field else {}
+        # a field trip of readings and visits with no sample is received
+        # too: its field data EDD is made from the received CoC
+        if not rec.get("samples") and not (entries.get("measurements") or entries.get("attempts")):
             self.errors.append(u"The CoC has no samples yet: enter or transcribe them first.")
             return
         receipt = self._receipt_from_form()
@@ -435,8 +620,21 @@ class PFASCoCReceiveView(ViewHelpers, BrowserView):
         from bika.lims.workflow import doActionFor
         # typed on the laboratory's clock
         when = lab_time.typed(receipt["received_at"]) or DateTime(receipt["received_at"])
+        if field:
+            # a planned bottle the sampler could not take is cancelled with
+            # the attempt's reason, never received
+            from senaite.pfas import field_planned
+            cancelled = field_planned.cancel_not_taken(api.get_portal(), rec, self.user_name(), _now())
+            if cancelled:
+                rec.setdefault("log", []).append({"at": _now(), "by": self.user_name(),
+                                                  "what": u"planned samples not taken cancelled",
+                                                  "before": None, "after": u", ".join(cancelled),
+                                                  "reason": u""})
+            self._samples = None
         for s in self.samples():
             sample = api.get_object_by_uid(s["uid"])
+            if field and api.get_review_status(sample) == "cancelled":
+                continue
             if api.get_review_status(sample) in ("sample_due", "to_be_sampled", "scheduled_sampling"):
                 doActionFor(sample, "receive")
             if api.get_review_status(sample) == "sample_received":
@@ -450,7 +648,8 @@ class PFASCoCReceiveView(ViewHelpers, BrowserView):
         # samples get an EDD and project links like batched samples
         # (live tier finding F13)
         try:
-            batch = ensure_coc_batch(rec, [api.get_object_by_uid(s["uid"]) for s in self.samples()])
+            batch = ensure_coc_batch(rec, [api.get_object_by_uid(s["uid"]) for s in self.samples()
+                                           if api.get_review_status(api.get_object_by_uid(s["uid"])) != "cancelled"])
             rec["batch_uid"] = api.get_uid(batch)
         except Exception as exc:                            # noqa: BLE001
             logger.error("CoC %s: no batch: %s", rec.get("number"), exc)

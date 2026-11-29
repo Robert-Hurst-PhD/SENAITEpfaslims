@@ -190,6 +190,8 @@ CAPTIONS = {"lot": "Lot", "exp": "Expiry", "name": "Name", "conc": "Concentratio
             "client_sid": "Client sample ID", "parent": "Made from", "level": "Spike level",
             "matrix": "Matrix"}
 EXTRACTION_CAPTIONS = dict(CAPTIONS, date="Issued", analyst="Issued by")
+SAMPLE_CAPTIONS = dict(CAPTIONS, sample_id="Lab sample", client="Client", point="Point", method="Analysis",
+                       qc="Field QC", date="Planned")
 
 # the other fields, row by row, for a grid of 1, 2 or 3 columns: (key, columns
 # spanned, lines). Whole rows are left out from the bottom when they do not fit.
@@ -212,11 +214,23 @@ EXTRACTION_ROWS = {
         [("parent", 1, 1), ("level", 1, 1), ("batch", 1, 1)], [("matrix", 1, 1), ("method", 2, 1)],
         [("date", 1, 1), ("analyst", 1, 1)]],
 }
+SAMPLE_ROWS = {
+    1: [[("client_sid", 1, 2)], [("matrix", 1, 1)], [("method", 1, 1)], [("container", 1, 2)],
+        [("qc", 1, 1)], [("client", 1, 1)], [("date", 1, 1)]],
+    2: [[("client_sid", 2, 2)], [("matrix", 1, 1), ("qc", 1, 1)], [("method", 2, 1)],
+        [("container", 2, 2)], [("client", 1, 1), ("date", 1, 1)]],
+    3: [[("client_sid", 2, 2), ("matrix", 1, 1)], [("method", 2, 1), ("qc", 1, 1)],
+        [("container", 2, 2), ("date", 1, 1)], [("client", 3, 1)]],
+}
 # what each kind puts beside its identity: the key, the longest value drawn
 LABEL_SPEC = {"code": "lot", "second": ("exp", "2027-12-31"), "rows": LABEL_ROWS, "captions": CAPTIONS,
               "ident": "DEMO-LOT-0001-A"}
 EXTRACTION_SPEC = {"code": "injection", "second": ("worksheet", "WS-005"), "rows": EXTRACTION_ROWS,
                    "captions": EXTRACTION_CAPTIONS, "ident": "WS-005-LFSMD1"}
+
+
+SAMPLE_SPEC = {"code": "sample_id", "second": ("point", "WELL-01"), "rows": SAMPLE_ROWS,
+               "captions": SAMPLE_CAPTIONS, "ident": "DEMO-0151"}
 
 
 def _r(v):
@@ -471,6 +485,13 @@ def label_starter(width=50.8, height=25.4):
     """Lot and expiry, the lot's code, then the name, concentration, volume,
     method, preparation and storage, as far as the stock takes them."""
     return _draw(LABEL_SPEC, width, height)
+
+
+def sample_label_starter(width=50.8, height=25.4):
+    """The lab sample ID and its code, then the client sample ID, point,
+    matrix, analysis, container, field QC, client and date, as far as the
+    stock takes them."""
+    return _draw(SAMPLE_SPEC, width, height)
 
 
 def extraction_label_starter(width=50.8, height=25.4):

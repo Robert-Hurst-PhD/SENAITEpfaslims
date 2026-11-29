@@ -112,9 +112,10 @@ def keep_old_name(profile, old, new):
 
 def rename_edd_maps(profile, old, new):
     """(an EDD profile with its per-matrix maps renamed, count): the
-    sample-type code and weight basis follow the matrix."""
+    sample-type code, the code its point's water source gives it, and the
+    weight basis follow the matrix."""
     out, total = dict(profile or {}), 0
-    for key in ("matrix_map", "weight_basis_map"):
+    for key in ("matrix_map", "source_matrix_map", "weight_basis_map"):
         if key in out:
             out[key], n = rename_in(out[key] or {}, old, new)
             total += n

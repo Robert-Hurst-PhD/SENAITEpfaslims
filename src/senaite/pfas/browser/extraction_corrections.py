@@ -93,11 +93,9 @@ def levels_for(profile, matrix, role, unit):
     ("" where the method gives none). A profile keyed by QC type holds one
     list for every matrix."""
     from senaite.pfas.calibration_levels import level_value
-    levels = (profile or {}).get("spike_levels") or {}
-    keyed_by_type = bool([k for k in levels if k in ("LFSM", "LFB", "LCS", "LFSMD")])
-    by_type = levels if keyed_by_type else (levels.get(matrix) or {})
+    from senaite.pfas.spike_presets import entries
     out, seen = [], set()
-    for e in by_type.get(role) or []:
+    for e in entries(profile, role, matrix):
         lab = _text((e or {}).get("label"))
         if lab and lab not in seen:
             seen.add(lab)

@@ -19,6 +19,7 @@ Python 2.7 compatible.
 """
 from __future__ import absolute_import, print_function, unicode_literals
 
+from senaite.pfas.doc_fields import utext  # noqa: E402  (a stored value as text, Python 2 and 3)
 import csv
 import hashlib
 import io
@@ -546,7 +547,7 @@ class PFASRunBuilderView(ViewHelpers, BrowserView):
             return None
         if not rows:
             return None
-        last = max(str(r.get("run_date") or "")[:10] for r in rows)
+        last = max(utext(r.get("run_date") or "")[:10] for r in rows)
 
         def state(r):
             # the Calibrations page approves a run by recording who and when
@@ -555,7 +556,7 @@ class PFASRunBuilderView(ViewHelpers, BrowserView):
             if st == u"rejected":
                 return st
             return u"approved" if (st == u"approved" or r.get("approved_by")) else st
-        states = set(state(r) for r in rows if str(r.get("run_date") or "")[:10] == last)
+        states = set(state(r) for r in rows if utext(r.get("run_date") or "")[:10] == last)
         status = u"approved" if states == set([u"approved"]) else sorted(states - set([u"approved"]))[0]
         return {"run_date": last, "status": status}
 
@@ -726,14 +727,14 @@ class PFASRunBuilderView(ViewHelpers, BrowserView):
             if tpl.get("sequence"):
                 return {
                     "sequence":   [str(c) for c in tpl["sequence"]],
-                    "bracket_qc": str(tpl.get("bracket_qc") or "CCV"),
+                    "bracket_qc": utext(tpl.get("bracket_qc") or "CCV"),
                 }
             if tpl.get("opening") or tpl.get("closing"):
                 seq = [str(c) for c in (tpl.get("opening") or [])]
                 seq.append(self.SAMPLES_TOKEN)
                 seq += [str(c) for c in (tpl.get("closing") or [])]
                 return {"sequence": seq,
-                        "bracket_qc": str(tpl.get("bracket_qc") or "CCV")}
+                        "bracket_qc": utext(tpl.get("bracket_qc") or "CCV")}
         return self._default_run_template(prof)
 
     def current_template(self, method_id=None):

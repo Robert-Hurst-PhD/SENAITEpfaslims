@@ -49,6 +49,7 @@ def parts(rows, keyword, title=u""):
 
     def one(r, part):
         return {"part": part, "result": r.get("result"), "rt": r.get("rt"),
+                "qualifier": r.get("conc_qualifier") or u"",
                 "prov": (r.get("prov") or {}).get("result"),
                 "injection": r.get("injection_name") or u"", "analyte": r.get("analyte") or u""}
 
@@ -138,12 +139,14 @@ def result_key(parts_, keyword=None):
 
 def children(ps, fmt=u"%.4g"):
     """An isomer sum's parts as the rows under it, linear first: each its
-    own name, the instrument's value and RT, and its own RESULT record to
-    open ("prov"); [] for one peak."""
+    own name, the instrument's value (formatted, and raw for the reported
+    figure) and RT, its own row's qualifier ("own_qualifier", "" with none),
+    and its own RESULT record to open ("prov"); [] for one peak."""
     if not _is_sum(ps):
         return []
     return [{"analyte": p.get("analyte") or p["part"], "part": p["part"],
              "instrument": (fmt % p["result"]) if p.get("result") is not None else u"",
+             "raw": p.get("result"), "own_qualifier": p.get("qualifier") or u"",
              "rt": (u"%.2f" % p["rt"]) if p.get("rt") is not None else u"",
              "prov": p.get("prov"), "injection": p.get("injection") or u""} for p in ps]
 

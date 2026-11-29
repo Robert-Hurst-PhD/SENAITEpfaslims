@@ -137,6 +137,7 @@ TABLES = [
         limit_basis TEXT NOT NULL DEFAULT '',
         prov_key TEXT NOT NULL DEFAULT '',
         advisory INTEGER NOT NULL DEFAULT 0,
+        spike TEXT NOT NULL DEFAULT '',
         FOREIGN KEY (batch_id) REFERENCES batches(batch_id)
     )""",
 
@@ -335,12 +336,23 @@ STATUS_NOT_ASSESSED = "not assessed"
 # The schema's number in SQLite's user_version. A change to the schema is a
 # new number and the statement that brings a database at the previous one up
 # to it; TABLES is always the current shape.
-VERSION = 73
+VERSION = 74
+
+# a spiked QC result's spike: its preset's name and amount ("Low · 50 ng/L")
+# or the amount entered ("1000 ng/kg"); '' where none was recorded
+def _add_spike(conn):
+    # idempotent like every step: a table that holds the column is left alone
+    if "spike" not in _columns(conn, "qc_results"):
+        conn.execute("ALTER TABLE qc_results ADD COLUMN spike TEXT NOT NULL DEFAULT ''")
+
+
+SPIKE_COLUMN = [_add_spike]
 
 # number -> the statements that bring a database at that number to the next
 UPGRADES = {
     71: CONFIG_HISTORY,
     72: ARCHIVE_TABLES,
+    73: SPIKE_COLUMN,
 }
 
 
@@ -383,11 +395,103 @@ def ensure(conn):
     return VERSION
 
 
+def backup_path(path, version):
+    """Where the copy of a database file at `version` is kept before it is
+    upgraded: beside it, named by its schema number."""
+    return u"%s.schema%d.bak" % (path, version)
+
+
+def _file_of(conn):
+    for row in conn.execute("PRAGMA database_list"):
+        if row[1] == "main":
+            return row[2] or u""
+    return u""
+
+
+def _sound(path, version):
+    """Whether the file at `path` is a whole database at `version`: its
+    integrity check reads ok and its schema number is `version`."""
+    import sqlite3
+    try:
+        c = sqlite3.connect(path)
+        try:
+            ok = c.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+            return ok and c.execute("PRAGMA user_version").fetchone()[0] == version
+        finally:
+            c.close()
+    except sqlite3.Error:
+        return False
+
+
+def _copy_into(conn, path, part):
+    """The database's whole content written to `part`, on disk: SQLite's
+    own copy (VACUUM INTO, which refuses a file left from an earlier
+    attempt), else the file copied over it after a checkpoint and synced."""
+    import os
+    try:
+        conn.execute("VACUUM INTO ?", (part,))
+        return
+    except Exception:                                   # noqa: BLE001  (an SQLite before 3.27)
+        if os.path.exists(part):
+            os.remove(part)
+    import shutil
+    conn.execute("PRAGMA wal_checkpoint(FULL)")
+    shutil.copyfile(path, part)
+    fd = os.open(part, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def backup(conn, version):
+    """Copy the database file, at `version`, beside itself before it is
+    upgraded (backup_path): an older add-on refuses a database at a newer
+    schema, so rolling back is restoring this copy. The copy is written to
+    a ".part" file, checked whole (integrity_check ok, schema `version`) and
+    only then renamed into place. A copy already at that name is never
+    trusted nor overwritten: it is kept under a name with the time it was
+    set aside, and a fresh one made (an upgrade from the same number after
+    a rollback keeps what was recorded since). Any failure (a full disk, a
+    copy that does not check) stops the upgrade with the live database
+    untouched. A database with no file (in memory) has nothing to keep."""
+    import os
+    import time
+    path = _file_of(conn)
+    if not path:
+        return None
+    dest = backup_path(path, version)
+    part = dest + u".part"
+    try:
+        if os.path.exists(dest):
+            aside = u"%s.%s" % (dest, time.strftime("%Y%m%dT%H%M%S"))
+            n = 1
+            while os.path.exists(aside):
+                aside = u"%s.%s-%d" % (dest, time.strftime("%Y%m%dT%H%M%S"), n)
+                n += 1
+            os.rename(dest, aside)
+        _copy_into(conn, path, part)
+        if not _sound(part, version):
+            raise RuntimeError("the copy does not check whole")
+        os.rename(part, dest)
+    except Exception as exc:                            # noqa: BLE001
+        try:
+            if os.path.exists(part):
+                os.remove(part)
+        except OSError:
+            pass
+        raise RuntimeError("The QC database was not upgraded: its copy before the upgrade could not be "
+                           "made (%s). Free space beside %s and restart." % (exc, path))
+    return dest
+
+
 def _upgrade(conn):
     """An earlier number up to VERSION through UPGRADES, step by step, in one
     transaction: the statements are idempotent, and the number is read again
-    under the lock, so a process that waited finds the work done."""
+    under the lock, so a process that waited finds the work done. The file
+    is copied first (backup)."""
     conn.commit()
+    backup(conn, conn.execute("PRAGMA user_version").fetchone()[0])
     level = conn.isolation_level
     conn.isolation_level = None              # the transaction is this function's own
     try:
@@ -396,7 +500,8 @@ def _upgrade(conn):
             current = conn.execute("PRAGMA user_version").fetchone()[0]
             while current in UPGRADES:
                 for stmt in UPGRADES[current]:
-                    conn.execute(stmt)
+                    # a step is a statement, or a function of the connection
+                    stmt(conn) if callable(stmt) else conn.execute(stmt)
                 current += 1
                 conn.execute("PRAGMA user_version = %d" % current)
             conn.execute("COMMIT")

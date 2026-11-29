@@ -928,13 +928,19 @@ PROCESSING_FIELDS = ("analyte", "transition", "kind", "before", "after", "major"
 SMOOTHING = "smoothing"
 SMOOTHING_TEXT = "Smoothing for %s: %s to %s"
 SMOOTHING_STEPS = ("Low", "Mid", "High")
+# no smoothing, in the stepper's word
+SMOOTHING_OFF = "Off"
 
 
 def smoothing_step(points, mid):
     """The step a window of `points` is from the compound's Mid (`mid`
-    points, 2m + 1): "Mid"; "Low", m - 1; "High", 2m; else "N points"."""
+    points, 2m + 1): "Mid"; "Low", m - 1; "High", 2m; "Off", no smoothing
+    (0 or 1 point, peak_limits.OFF_POINTS); else "N points"."""
     if points is None:
         return SMOOTHING_STEPS[1]
+    from senaite.pfas import peak_limits
+    if int(points) in (0, peak_limits.OFF_POINTS):
+        return SMOOTHING_OFF
     if mid:
         m = (int(mid) - 1) // 2
         steps = {2 * (m - 1) + 1: SMOOTHING_STEPS[0], int(mid): SMOOTHING_STEPS[1], 4 * m + 1: SMOOTHING_STEPS[2]}
@@ -1311,7 +1317,7 @@ def peak_text(peak):
     deleted, then the line it is measured on and any levels set by hand in
     the panel's words (raw_review.line_text): "11.16 to 11.34 min, area
     181904, perpendicular drop, baseline 4,000 and 4,000"; a fit its shape,
-    its peaks and the one reported: "4.10 to 4.50 min, EMG, 2 peaks, peak 1
+    its peaks and the one reported: "4.10 to 4.50 min, Tailing peak fit, 2 peaks, peak 1
     reported" (its area is the worker's, once fitted). A record with no
     version reads its baseline through raw_review.LEGACY_BASELINES ("drop"
     is the flat baseline, never the perpendicular drop)."""

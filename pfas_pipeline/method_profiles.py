@@ -751,16 +751,10 @@ class MethodProfile:
         spike_levels is flat {LFB:[...], LFSM:[...]} (method-wide, stored in
         ppt) or per matrix {matrix: {LFB:[...]}}."""
         data = self._profile_data()
-        spike_levels = data.get("spike_levels", {})
         unit = (data.get("unit_map") or {}).get(matrix or "", "") or ""
-        if "LFB" in spike_levels or "LFSM" in spike_levels:
-            levels = spike_levels.get(qc_type, [])
-        elif matrix and matrix in spike_levels:
-            levels = spike_levels[matrix].get(qc_type, [])
-        else:
-            # never another matrix's level
-            levels = []
-        for entry in levels:
+        from .addon import load
+        # the one reader of spike levels (never another matrix's level)
+        for entry in load("spike_presets").entries(data, qc_type, matrix):
             if entry.get("label", "").strip().lower() == (level_label or "").strip().lower():
                 return _cal().level_value(entry, unit), unit
         return None, unit
@@ -1709,7 +1703,8 @@ _REVISION_KEYS_WHEN_SET = ("engine", "mz_tolerance", "sensitivity", "shoulder_pc
                            "fit_max_dev_pct", "rt_anchor", "min_manual_change_pct", "min_manual_sn",
                            "edge_points", "min_peak_points", "edge_sigma", "drop_valley_max_pct",
                            "skim_ratio_pct", "search_slope", "search_amp_sn", "search_smooth_pct",
-                           "candidate_min_points", "candidate_min_fwhm_pct", "fit_noise_multiple",
+                           "candidate_min_points", "candidate_min_fwhm_pct", "peak_min_fwhm_pct", "fit_noise_multiple", "edge_height_pct",
+                           "fit_height_pct", "saturation_min_s", "saturation_min_sn",
                            "fit_accept_score")
 # the limits on an analyst's manual change: not the engine's, a refusal of
 # the edit when it is made (raw_preview.edit_problem)
@@ -1754,7 +1749,8 @@ _COMPOUND_SETTINGS = (("smooth_points", _smoothing, "smoothing"), ("area", str, 
     ("edge_sigma", float, "edges past the tail"), ("drop_valley_max_pct", float, "a valley limit"),
     ("skim_ratio_pct", float, "a tangent skim ratio"), ("search_amp_sn", float, "a peak search amplitude"),
     ("candidate_min_points", _points, "a fewest points in a candidate"),
-    ("candidate_min_fwhm_pct", float, "a smallest candidate width"))
+    ("candidate_min_fwhm_pct", float, "a smallest candidate width"),
+    ("peak_min_fwhm_pct", float, "a smallest peak width"))
 
 
 def _compound_settings(keyword, row):
@@ -1793,15 +1789,16 @@ def _method_settings(method_id, engine, intg):
     try:
         if engine == "classic":
             if not isinstance(smooth, int):
-                raise ValueError("smoothing is an odd number of points, 5 or more; auto is Adaptive's")
+                raise ValueError("smoothing is none (0 or 1 point) or an odd number of points, 5 or more; auto is "
+                                 "Adaptive's")
             return Settings(smooth_points=smooth, baseline=method_baseline(intg["baseline"]), area=intg["area"],
                             min_sn=float(intg["min_sn"]), fit_max_dev_pct=None if _unset(fit) else float(fit),
                             edge_points=edge_points)
-        if smooth is None or (smooth != "auto" and (smooth < 3 or smooth % 2 == 0)):
-            raise ValueError("smoothing is auto or an odd number of points, 3 or more")
+        if smooth is None or (smooth != "auto" and smooth not in (0, 1) and (smooth < 3 or smooth % 2 == 0)):
+            raise ValueError("smoothing is auto, none (0 or 1 point) or an odd number of points, 3 or more")
         anchor = intg.get("rt_anchor")
         # unset relative retention is fixed
-        return AdaptiveSettings(smooth=smooth if smooth == "auto" else (smooth - 1) // 2, area=intg["area"],
+        return AdaptiveSettings(smooth=smooth if smooth == "auto" else max((smooth - 1) // 2, 0), area=intg["area"],
                                 min_sn=float(intg["min_sn"]), sensitivity=float(intg["sensitivity"]),
                                 shoulder_pct=float(intg["shoulder_pct"]),
                                 qual_apex_tol=float(intg["qual_apex_tol"]),
@@ -1831,15 +1828,23 @@ def get_integration(method_id: str) -> dict:
     (None when unset), "min_manual_change_pct", "min_manual_sn": the
     method's limits on a manual change (raw_preview.manual_limits: the
     change defaults to 5 %, an unset S/N is no limit), "review_rules": {the
-    ten settings for a dropped baseline and the candidates offered, as
-    raw_preview.review_limits reads them for the method: edge_points,
-    min_peak_points, edge_sigma, drop_valley_max_pct, skim_ratio_pct,
-    search_slope, search_amp_sn, search_smooth_pct, candidate_min_points and
-    candidate_min_fwhm_pct, each its default where unset; a compound's own,
+    eleven settings for a dropped baseline, the candidates offered and the
+    narrowest peak, as raw_preview.review_limits reads them for the method:
+    edge_points, min_peak_points, edge_sigma, drop_valley_max_pct,
+    skim_ratio_pct, search_slope, search_amp_sn, search_smooth_pct,
+    candidate_min_points, candidate_min_fwhm_pct and peak_min_fwhm_pct, each
+    its default where unset; a compound's own,
     entered, are in its "settings")}, "fit_noise_multiple": the largest
     residual of a fit of overlapping peaks, its RMS as a multiple of the
     trace's baseline noise (None when unset: no fit is made; it has no
-    default). Nothing is seeded
+    default), "edge_height_pct": the share of a peak's height its edge may
+    stand off the baseline in the fit score (None: peak_limits'
+    EDGE_HEIGHT_PCT), "fit_accept_score": the method's score to accept a fit (None:
+    the lab's, which the add-on holds), "rrt_tol_pct" and "rt_tol_abs_min":
+    the QC RT rule's tolerances (its ConfirmationRule; a native's peak
+    outside that band about the calibrators' mean is no peak of it),
+    "sn_quan_min": the quantitation S/N floor the fit score's S/N check
+    reads (each None when it judges nothing). Nothing is seeded
     but the m/z tolerance and relative retention, unset meaning fixed: an unset setting of the engine, a fitted area
     under either engine without its largest fit deviation, or an analyte or labelled standard of
     the method with no transition, time and window, is refused, naming
@@ -1954,6 +1959,28 @@ def get_integration(method_id: str) -> dict:
     # for the lab's. It only colours the review's badge and gates nothing, so
     # a value that is not one reads as unset and is logged, never stopping
     # the run
+    # the share of the peak's height an edge may stand off the baseline in
+    # the fit score's edges check: a number above 0, unset the default
+    def positive(key, what):
+        """The setting `key` as a number above 0, None while unset; a value
+        that is not one refuses the run, naming it."""
+        value = intg.get(key)
+        if _unset(value):
+            return None
+        try:
+            number = float(value)
+            if isinstance(value, bool) or not number > 0 or number == float("inf"):
+                raise ValueError(number)
+        except (TypeError, ValueError):
+            raise UnconfiguredCriterion(
+                "{0}: Integration has the {1} {2!r}, which is not a number above 0.".format(method_id, what, value))
+        return number
+    edge_pct = positive("edge_height_pct", "edge allowance")
+    # the share of a fitted peak's height its residual may reach, beside
+    # the fit limit; the shortest flat top that marks a peak saturated
+    fit_pct = positive("fit_height_pct", "fit allowance")
+    saturation_s = positive("saturation_min_s", "shortest saturated top")
+    saturation_sn = positive("saturation_min_sn", "lowest saturated top")
     accept = intg.get("fit_accept_score")
     if _unset(accept):
         accept = None
@@ -2006,11 +2033,37 @@ def get_integration(method_id: str) -> dict:
     # the qualifier floor changes the qualifier peaks: part of the fingerprint when set
     if confirm is not None:
         kept["sn_confirm_min"] = confirm
+    # the QC RT rule's band refuses a native's peak outside it only while
+    # the tolerance's box is Enforced (Evaluate keeps the peak, its value
+    # flagged (RT) by the QC; Off judges no RT); the quantitation floor the
+    # fit score's S/N check reads: each in the fingerprint when it judges,
+    # as the score's edge allowance and the narrowest peak are
+    # (_REVISION_KEYS_WHEN_SET), so a change to any reprocesses (a criterion
+    # the method has not set judges nothing here; the QC files the gap)
+    try:
+        prof = get_profile(method_id)
+        conf = prof.confirmation_rule()
+    except (UnconfiguredCriterion, KeyError, NotImplementedError):
+        prof, conf = None, None
+    identity = dict((k, getattr(conf, k, None)) for k in ("rrt_tol_pct", "rt_tol_abs_min", "sn_min_quant"))
+    rt_box = "rrt_deviation.relative" if identity["rrt_tol_pct"] is not None else "rrt_deviation.absolute"
+    try:
+        rt_state = prof.limit_state(rt_box) if prof is not None else "off"
+    except Exception:                      # a profile with no limit states: judged as before
+        rt_state = "enforced"
+    if rt_state != "enforced":
+        identity["rrt_tol_pct"] = identity["rt_tol_abs_min"] = None
+    for k in ("rrt_tol_pct", "rt_tol_abs_min", "sn_min_quant"):
+        if identity[k] is not None:
+            kept[k] = identity[k]
     revision = hashlib.sha1(_json.dumps(kept, sort_keys=True).encode("utf-8")).hexdigest()[:8]
     return {"engine": engine, "method": settings, "analytes": analytes, "mode": intg.get("mode") or "vendor",
             "revision": revision, "mz_tolerance": float(intg["mz_tolerance"]), "sn_confirm_min": confirm,
             "min_manual_change_pct": manual_change, "min_manual_sn": manual_sn, "review_rules": review_rules,
-            "fit_noise_multiple": fit_limit, "fit_accept_score": accept}
+            "fit_noise_multiple": fit_limit, "fit_accept_score": accept, "edge_height_pct": edge_pct,
+            "fit_height_pct": fit_pct, "saturation_min_s": saturation_s, "saturation_min_sn": saturation_sn,
+            "rrt_tol_pct": identity["rrt_tol_pct"], "rt_tol_abs_min": identity["rt_tol_abs_min"],
+            "sn_quan_min": identity["sn_min_quant"]}
 
 
 def integration_mode(method_id: str) -> str:

@@ -42,6 +42,8 @@ from Products.Five.browser.pagetemplatefile import ViewPageTemplateFile
 from senaite.pfas.browser.perms import GateMixin, TIER_CONFIG
 from senaite.pfas.esig import canonical, ledger, signing
 from senaite.pfas.method_revisions import revision_text
+# a withdrawal returns only to a page of the site
+from senaite.pfas.safe_url import safe_return  # noqa: F401
 
 logger = logging.getLogger("senaite.pfas.browser.signatures_page")
 
@@ -593,15 +595,6 @@ def standing_signature(row, path=None):
         return False
     st = signing.status(e.get("kind"), e.get("record_id"), e.get("record_hash"), path=path)
     return row["seq"] in [r["seq"] for r in st["live"]]
-
-
-def safe_return(url, portal_url):
-    """`url` when it is a page of this site, else the site's own address:
-    a withdrawal returns only to a page of the site."""
-    url, portal_url = _u(url).strip(), _u(portal_url).rstrip("/")
-    if url == portal_url or url.startswith(portal_url + "/"):
-        return url
-    return portal_url
 
 
 def find_row(seq, path=None):

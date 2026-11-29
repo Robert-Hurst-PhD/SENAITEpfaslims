@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html metal:use-macro="context/@@pfas-macros/macros/page"
+      xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:tal="http://xml.zope.org/namespaces/tal"
+      xmlns:metal="http://xml.zope.org/namespaces/metal">
+<head>
+  <title metal:fill-slot="title">Map areas</title>
+  <tal:s metal:fill-slot="head-extra" tal:define="res string:${view/portal_url}/++resource++senaite.pfas; v view/asset_version">
+  <link rel="stylesheet" tal:attributes="href string:${res}/vendor/leaflet-1.9.4.css" />
+  <link rel="stylesheet" tal:attributes="href string:${res}/vendor/leaflet-geoman-2.20.8.css" />
+  <link rel="stylesheet" tal:attributes="href string:${res}/pfas-field-map.css?v=${v}" />
+  <script defer="defer" tal:attributes="src string:${res}/vendor/leaflet-1.9.4.js"></script>
+  <script defer="defer" tal:attributes="src string:${res}/vendor/leaflet-geoman-2.20.8.min.js"></script>
+  <script defer="defer" tal:attributes="src string:${res}/vendor/turf-modules-7.4.0.min.js"></script>
+  <script defer="defer" tal:attributes="src string:${res}/pfas-field-geo.js?v=${v}"></script>
+  <script defer="defer" tal:attributes="src string:${res}/pfas-field-map.js?v=${v}"></script>
+  </tal:s>
+</head>
+<body>
+  <tal:t metal:fill-slot="header-title">Map areas</tal:t>
+  <tal:r metal:fill-slot="header-context"><span class="header-meta">Client portal · Field plan · Map areas</span></tal:r>
+  <tal:r metal:fill-slot="header-right">
+    <a class="btn-sm btn-secondary" tal:attributes="href view/field_plan_url">Field plan</a>
+  </tal:r>
+
+  <div metal:fill-slot="content">
+  <div class="page-body">
+    <!-- the map, its tools and editors and the lists are drawn by pfas-field-map.js from the field JSON views -->
+    <div id="pfas-field-map"
+         tal:attributes="data-base view/portal_url; data-project view/project; data-token view/token">
+      <noscript><div class="alert alert-warn">This page needs JavaScript to draw the map.</div></noscript>
+    </div>
+  </div>
+  </div>
+
+  <tal:ab metal:fill-slot="action-bar"><div class="pfas-action-bar"><button type="button" class="btn btn-primary"
+      id="pfas-fm-save" disabled="disabled">Save</button></div></tal:ab>
+</body>
+</html>

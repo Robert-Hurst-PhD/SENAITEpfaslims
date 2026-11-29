@@ -10,6 +10,7 @@ Python 2.7-compatible (runs inside Zope/Plone).
 """
 from __future__ import absolute_import, print_function, unicode_literals
 
+from senaite.pfas.doc_fields import utext  # noqa: E402  (a stored value as text, Python 2 and 3)
 import json
 import logging
 import os
@@ -260,7 +261,7 @@ class PFASCalibrationsView(StoreListsMixin, MethodNames, BrowserView):
                 continue
             if instrument_filter and row.get("instrument_id") != instrument_filter:
                 continue
-            if run_date_filter and str(row.get("run_date", ""))[:10] != run_date_filter:
+            if run_date_filter and utext(row.get("run_date", ""))[:10] != run_date_filter:
                 continue
 
             r2 = row.get("r2")
@@ -272,7 +273,7 @@ class PFASCalibrationsView(StoreListsMixin, MethodNames, BrowserView):
             result.append({
                 "id":                  row.get("id"),
                 "batch_id":            row.get("batch_id", ""),
-                "run_date":            str(row.get("run_date", ""))[:10],
+                "run_date":            utext(row.get("run_date", ""))[:10],
                 "analyte":             row.get("analyte", ""),
                 "method":              row.get("method", ""),
                 "analyst":             row.get("analyst", ""),

@@ -228,12 +228,20 @@ CLIENT_VIEWS = frozenset((
     "pfas-macros", "pfas-topbar", "pfas-sidebar", "pfas-sidebar-pins",
     "pfas-record-macros", "pfas-config-form-macros", "pfas-badge-signin",
     "pfas-sensor-ingest", "pfas-row-menu", "pfas-type-icons", "pfas-icons",
+    # field submission: the client's project page and Field plan, its JSON,
+    # and the phone page a field sampler records custody on; a sampler is a
+    # client, so the service worker and manifest it fetches signed in are here
+    "pfas-client-project", "pfas-field-plan-json", "pfas-field-point-json",
+    "pfas-field-people-json", "pfas-field-map",
+    "pfas-sampling", "pfas-sampling-sw", "pfas-sampling-manifest",
+    "pfas-sampling-start", "pfas-sampling-pack", "pfas-sampling-sync",
 ))
 
 
-# Of those, the page a client writes on: a read-only staff account posts
+# Of those, the pages a client writes on: a read-only staff account posts
 # nothing there either.
-CLIENT_WRITE_VIEWS = frozenset(("pfas-coc",))
+CLIENT_WRITE_VIEWS = frozenset(("pfas-coc", "pfas-field-plan-json", "pfas-field-point-json",
+                                "pfas-field-people-json", "pfas-field-map", "pfas-sampling-sync"))
 
 
 # What a visitor who is NOT signed in may open: the pages registered
@@ -246,6 +254,7 @@ ANON_VIEWS = frozenset((
     "pfas-track", "pfas-badge-signin", "pfas-sensor-ingest",
     "pfas-macros", "pfas-topbar", "pfas-record-macros", "pfas-config-form-macros",
     "pfas-blank-history-macros", "pfas-row-menu", "pfas-type-icons", "pfas-icons",
+    "pfas-sampling-sw", "pfas-sampling-manifest",
 ))
 
 

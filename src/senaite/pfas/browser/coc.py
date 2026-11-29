@@ -45,6 +45,8 @@ def _setup(portal_type):
 
 class PFASCoCView(ViewHelpers, BrowserView):
     template = ViewPageTemplateFile("templates/coc.pt")
+    # a field CoC's panel (field_receipt), shared with the receipt page
+    field_macros = ViewPageTemplateFile("templates/field_receipt_panel.pt")
 
     def __call__(self):
         flatten_form(self.request)
@@ -92,9 +94,22 @@ class PFASCoCView(ViewHelpers, BrowserView):
 
     def can_edit(self):
         rec = self.record()
-        if rec is None:
+        if rec is None or rec.get("origin") == cr.FIELD:
             return False
         return cr.may_edit(rec, self.is_staff(), self._own(rec))[0]
+
+    def field_panel(self):
+        """A field CoC's panel (field_receipt.panel), or None."""
+        if not hasattr(self, "_field_panel"):
+            from senaite.pfas import field_receipt
+            rec = self.record()
+            self._field_panel = field_receipt.panel_for(api.get_portal(), rec) \
+                if rec and rec.get("origin") == cr.FIELD else None
+        return self._field_panel
+
+    def may_return(self):
+        """Return to the client is offered on the receipt page only."""
+        return False
 
     # ── data ──────────────────────────────────────────────────────────────
 
@@ -260,6 +275,10 @@ class PFASCoCView(ViewHelpers, BrowserView):
 
     def _save(self, rec, submit):
         f = self.request.form
+        if rec.get("origin") == cr.FIELD:
+            # a field CoC changes from the phone, or by the lab's return
+            self.errors.append(u"A field CoC is changed from the phone until the lab receives it.")
+            return
         staff, own = self.is_staff(), self._own(rec)
         ok, why = cr.may_edit(rec, staff, own)
         if not ok:
@@ -332,25 +351,13 @@ class PFASCoCView(ViewHelpers, BrowserView):
         self.saved = u"Submitted." if submit else u"Saved."
 
     def _profile_uid(self, row):
-        from senaite.pfas.analysis_profiles import generated
-        return generated(api.get_portal(), row.get("method"))[row.get("sampletype")]
+        from senaite.pfas import coc_create
+        return coc_create.profile_uid(api.get_portal(), row.get("method"), row.get("sampletype"))
 
     def _create(self, rec, row, contact_uid):
-        from bika.lims.utils.analysisrequest import create_analysisrequest
-        client = api.get_object_by_uid(rec["client_uid"])
-        profile = api.get_object_by_uid(self._profile_uid(row))
-        values = ce.sample_values(row, rec["client_uid"], contact_uid)
-        values["Profiles"] = [api.get_uid(profile)]
-        sample = create_analysisrequest(client, self.request, values, profile.getServiceUIDs())
-        sample.getField("CoCNumber").set(sample, rec["number"])
-        # the analyses carry the profile's method (analysis_profiles): the
-        # transition subscriber does not see the profile on a sample made by
-        # code, so it is applied here -- without it the sample's method is
-        # not identified (no receipt range, no certificate)
-        from senaite.pfas.analysis_profiles import apply_method
-        apply_method(sample)
-        sample.reindexObject()
-        return api.get_uid(sample)
+        # the one creation path the field sync shares (coc_create)
+        from senaite.pfas import coc_create
+        return coc_create.create_sample(api.get_portal(), self.request, rec, row, contact_uid)
 
     _SETTERS = {"client_sid": "setClientSampleID", "sampletype": "setSampleType",
                 "sampling_point": "setSamplePoint", "container": "setContainer",

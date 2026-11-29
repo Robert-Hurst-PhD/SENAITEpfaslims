@@ -80,6 +80,23 @@ install" import step). It runs when the add-on is installed, and again when
 the senaite.pfas profile is imported in Site Setup → Management Interface →
 portal_setup → Import. Run it after every upgrade.
 
+The QC database (`/data/qc/pfas_qc_results.db`, or `PFAS_QC_DB`) carries
+its schema number; SENAITE and the pipeline worker each bring it up to
+theirs when they first open it, and an older add-on refuses a database at a
+newer number. Before an upgrade changes the number, the file is copied
+beside itself as `pfas_qc_results.db.schema<N>.bak` (N the number it was
+at), checked whole before the upgrade goes on (an earlier copy of that
+name is kept with the time it was set aside, never reused); a copy that
+cannot be made stops the upgrade, the database left as it was. The install
+step does this when it runs. Restart SENAITE and the
+worker together. To roll back to an add-on at the earlier number, stop
+both, put the copy back in the database's place (it holds every result up
+to the upgrade; results written since are lost), and start them on the
+earlier code. Where the upgrade only added a column with a default (schema
+73 to 74 added `qc_results.spike`), `PRAGMA user_version=73` on the current
+file is the alternative that keeps later results: the earlier code names
+its columns on every write.
+
 What a page remembers for one person (column widths, which grid groups and
 sections are open, the theme) lives in that person's browser
 (localStorage), never on the site: an upgrade leaves it, and clearing the

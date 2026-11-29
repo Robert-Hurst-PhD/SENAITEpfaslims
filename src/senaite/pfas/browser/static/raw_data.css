@@ -9,8 +9,7 @@
 .raw-list .btn-sm[aria-current="true"] { border-color:var(--s-primary); color:var(--s-primary-dk); }
 .raw-list .raw-type { color:var(--s-secondary); font-size:var(--fs-xs); margin-left:6px; }
 .raw-side { display:flex; flex-direction:column; gap:var(--sp-2); min-width:0; }
-.raw-order-warning { margin:0; padding:var(--sp-2) var(--sp-3); border:1px solid var(--s-warn-bd); border-radius:var(--radius);
-                     background:var(--s-warn-lt); color:var(--s-warn-text); font-size:var(--fs-sm); }
+.raw-li-late { display:inline-flex; align-items:center; }
 .raw-li-fail { display:inline-flex; align-items:center; gap:2px; }
 .raw-li-count { font-size:var(--fs-xs); }
 .raw-li { display:flex; align-items:center; gap:var(--sp-2); text-align:left; }
@@ -199,6 +198,9 @@ html[data-theme="dark"] .raw-spark-area.is-manual ~ .raw-spark-line { stroke:var
 
 .raw-note { margin:6px 0 0; color:var(--s-secondary); font-size:var(--fs-sm); }
 .raw-note:empty { display:none; }
+/* a refused or saturated peak: the card's warning note, its icon the warning */
+.raw-note-warn { display:flex; gap:6px; align-items:flex-start; color:var(--s-text); margin:0 0 8px; }
+.raw-note-warn svg { flex:none; width:16px; height:16px; color:var(--ico-warn); }
 .raw-curve { display:flex; flex-wrap:wrap; align-items:center; gap:var(--sp-2); margin:var(--sp-2) 0 0; font-size:var(--fs-sm); }
 @media (max-width: 900px) {
   .raw-peak-grid { grid-template-columns:minmax(0, 1fr); }
@@ -232,3 +234,8 @@ html[data-theme="dark"] .raw-spark-area.is-manual ~ .raw-spark-line { stroke:var
 .raw-more[hidden] { display:none; }
 .raw-more:hover { border-color:var(--s-primary); }
 .raw-more:focus-visible { outline:none; box-shadow:0 0 0 3px var(--focus); }
+
+/* a fit's score asked of the server: the ring over the chart and in the badge until it answers */
+.raw-chart-busy { position:absolute; top:var(--sp-2); right:var(--sp-2); display:inline-flex; }
+.raw-chart-busy .pfas-progress-ring, .raw-score-badge.is-loading .pfas-progress-ring { width:22px; height:22px; border-width:3px; }
+.raw-score-none { font-size:var(--fs-xs); color:var(--s-secondary); }

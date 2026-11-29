@@ -1,0 +1,45 @@
+Third-party files in this folder used by the field map
+=======================================================
+
+Each file below is distributed under its own permissive licence, kept beside
+it; all are compatible with the add-on's GPLv2. Nothing here is under
+Apache-2.0, LGPL, GPL-3 or AGPL.
+
+leaflet-1.9.4.js, leaflet-1.9.4.css
+    Leaflet 1.9.4, BSD-2-Clause, (c) 2010-2023 Vladimir Agafonkin,
+    (c) 2010-2011 CloudMade. Licence: leaflet-LICENSE.txt.
+    From the npm package leaflet@1.9.4, dist/leaflet.js and dist/leaflet.css,
+    unchanged but for the source map line removed.
+
+leaflet-geoman-2.20.8.min.js, leaflet-geoman-2.20.8.css
+    Leaflet-Geoman free 2.20.8, MIT, (c) 2017 Sumit Kumar.
+    Licence: leaflet-geoman-LICENSE.txt, which also carries the licence of
+    every package the published bundle contains (Turf modules, bignumber.js,
+    lodash, point-in-polygon-hao, polyclip-ts, rbush, robust-predicates,
+    splaytree-ts, tinyqueue), read from the bundle's source map.
+    From the npm package @geoman-io/leaflet-geoman-free@2.20.8,
+    dist/leaflet-geoman.min.js and dist/leaflet-geoman.css, unchanged but
+    for the source map line removed.
+
+turf-modules-7.4.0.min.js
+    Turf.js 7.4.0 modules, MIT: @turf/boolean-point-in-polygon,
+    @turf/distance, @turf/nearest-point and @turf/helpers, with what they
+    import (@turf/invariant, @turf/meta, @turf/clone, point-in-polygon-hao
+    1.2.4, MIT, and robust-predicates 3.0.3, Unlicense).
+    Licence: turf-LICENSE.txt. Exposed as the global `turf`.
+    Built with esbuild 0.24.2 from this entry file:
+
+        export { booleanPointInPolygon } from "@turf/boolean-point-in-polygon";
+        export { distance } from "@turf/distance";
+        export { nearestPoint } from "@turf/nearest-point";
+        export { point, featureCollection } from "@turf/helpers";
+
+    with the command
+
+        esbuild turf-entry.js --bundle --minify --format=iife \
+            --global-name=turf --target=es2015 --legal-comments=none \
+            --metafile=turf-meta.json --outfile=turf-modules-7.4.0.min.js
+
+    after `npm install @turf/boolean-point-in-polygon@7.4.0
+    @turf/distance@7.4.0 @turf/nearest-point@7.4.0 esbuild@0.24.2`; the
+    metafile lists the inputs named above and nothing else.

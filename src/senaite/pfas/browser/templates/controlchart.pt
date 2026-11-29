@@ -176,6 +176,28 @@
       </details>
     </div>
 
+    <div class="pfas-form-field" tal:condition="python:view.spike_filter_shown() and view.spike_options()">
+      <span id="cc-sp-label">Spike level</span>
+      <details class="pick-list" id="cc-spikes" data-pick-list="" data-all="All spikes" data-none="All spikes"
+               tal:define="picked view/selected_spikes; avail view/spike_options">
+        <summary aria-labelledby="cc-sp-label cc-sp-text"><span class="pick-list-text" id="cc-sp-text"
+                 tal:content="python:view.spike_filter_label(picked)">All spikes</span><span
+                 class="pick-list-caret" aria-hidden="true"><tal:m tal:define="ic context/@@pfas-icons" tal:replace="structure python:ic.svg('expand', hidden=True)" /></span></summary>
+        <div class="pick-list-items">
+          <div class="pick-tools">
+            <button type="button" class="btn-sm btn-secondary" data-pick="all">Select all</button>
+            <button type="button" class="btn-sm btn-secondary" data-pick="none">Clear</button>
+          </div>
+          <div class="pick-grid">
+            <label tal:repeat="o avail">
+              <input type="checkbox" value="1"
+                     tal:attributes="name python:view.spike_field(o[0]); data-label python:o[1]; checked python:'checked' if o[0] in picked else None" />
+              <span tal:replace="python:o[1]">Low &#183; 50 ng/L</span></label>
+          </div>
+        </div>
+      </details>
+    </div>
+
     <div class="pfas-form-field" tal:condition="python:not view.asymmetry_mode() and len(view.selected_qc_types()) == 1">
       <label for="qc_level">QC level</label>
       <select id="qc_level" name="qc_level" class="pfas-select" onchange="this.form.submit()">

@@ -19,6 +19,7 @@ Python 2.7 compatible.
 """
 from __future__ import absolute_import, print_function, unicode_literals
 
+from senaite.pfas.doc_fields import utext  # noqa: E402  (a stored value as text, Python 2 and 3)
 import csv
 import datetime
 import io
@@ -55,6 +56,7 @@ from senaite.pfas.study_runs import CHECKLIST_KEY  # noqa: E402  (one definition
 # pure, like holding_time: the refusal while a raw run's edits wait is said once
 from senaite.pfas.raw_edit import FAILED_TEXT as RAW_FAILED_TEXT  # noqa: E402
 from senaite.pfas.raw_edit import WAITING_TEXT as RAW_WAITING_TEXT  # noqa: E402
+from senaite.pfas.raw_review import OUT_OF_ORDER as RAW_OUT_OF_ORDER  # noqa: E402
 INSTRUMENT_REPORT_DIR = os.environ.get("PFAS_INSTRUMENT_REPORTS", "/data/instrument_reports")
 # the QC result the worker files for a sample's result above the calibration
 # range with no dilution (above_range)
@@ -279,6 +281,11 @@ def _run_order(rows):
     """Injection rows in the order the run acquired them."""
     return sorted(rows or [], key=lambda r: (r.get("acquired_at") or u"", r.get("id") or 0))
 
+
+# Spike QC, when the worker's spiked amounts cannot be read
+SPIKED_UNREAD = (u"The spiked amounts recorded with this run could not be read, so the Spiked column is empty. "
+                 u"Reprocess the run; if it stays empty, report it.")
+
 class PFASDataReviewInjectionsMacrosView(BrowserView):
     """The Injections card, shared by the Instrument Report tab and the
     Integration Review tab of a run that has no Instrument Report."""
@@ -326,6 +333,8 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
             return self._raw_card_json()
         if self.request.form.get("raw_status"):
             return self._raw_status_json()
+        if self.request.form.get("raw_fit_score"):
+            return self._raw_fit_score_json()
         if self.request.form.get("raw_tab"):
             return self._raw_tab_reply()
         return self.template()
@@ -1372,7 +1381,6 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         data = {"mode": mode, "injections": injections, "cal_dropped": [], "failure": self._raw_failure(),
                 "waiting": waiting, "edited": edited, "can_edit": self.raw_can_edit(),
                 "processing": self.raw_progress(),
-                "order_warning": raw_review.clock_order_warning(injections),
                 "unit": self.instrument_unit(),
                 "edited_in": raw_review.edited_injections(overrides),
                 "analytes": [a["name"] for a in raw_review.analytes(results, roles)],
@@ -1423,7 +1431,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         edit named in the panel's words (raw_review.name_pending), the
         "unit" its concentration is in (instrument_unit: the curve's),
         "is_standard" (an isotope standard, whose deletion the client
-        confirms in one step and whose peak is never fitted) and
+        confirms in one step) and
         "check_labels" (peak_limits.CHECK_LABELS, the words of each score check),
         "smoothing_steps", "smoothing_in_force_points" and "manual_kept" (raw_edit.smoothing_card:
         the Low, Mid and High half-widths, the change in force and the
@@ -1475,6 +1483,21 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         if isinstance(row, dict) and self.raw_can_edit():
             found["set_rt_url"] = self.ws_url() + u"/@@pfas-set-expected-rt"
         found["fit_accept_score"] = raw_edit.fit_accept_score(integration, self._portal())
+        # a fit passes within the fit limit or this share of its peak's height (peak_limits.fit_limit_for)
+        from senaite.pfas import peak_limits as _pl
+        found["fit_height_pct"] = _pl.FIT_HEIGHT_PCT if integration.get("fit_height_pct") in (None, u"") \
+            else float(integration.get("fit_height_pct"))
+        # a fitting method's score the card holds none for is asked of the
+        # server (_raw_fit_score_json): add &method=
+        from six.moves.urllib.parse import quote
+        q = lambda s: quote(s.encode("utf-8"), safe="")
+        found["score_url"] = u"%s/@@pfas-data-review?raw_fit_score=1&injection=%s&analyte=%s" % (
+            self.ws_url(), q(inj), q(an))
+        found["score_missing"] = raw_review.SCORE_NOT_AVAILABLE
+        # a fit failing any check reads under the score in force, the lab's
+        # included, which the worker cannot see when the method sets none
+        found["quant"]["fit_scores"] = raw_review.capped_scores(found["quant"].get("fit_scores"),
+                                                                found["fit_accept_score"])
         # the words of each check the score is made of: one definition, shared with the worker
         from senaite.pfas import peak_limits
         found["check_labels"] = dict(peak_limits.CHECK_LABELS)
@@ -1579,6 +1602,32 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
             pending = raw_review.pending(*self._raw_edit_reads())
         return json.dumps({"waiting": bool(waiting), "edited": edited, "failure": self._raw_failure(),
                            "pending": pending, "processing": self.raw_progress()}, sort_keys=True)
+
+    def _raw_fit_score_json(self):
+        """GET raw_fit_score=1&injection=&analyte=&method=: the score of one
+        fitting method on the quantifier's peak, as the worker stored it
+        (raw_review.stored_fit_score), {"score": candidate}; 404 with
+        {"error": raw_review.SCORE_NOT_AVAILABLE} when none is held, 400 for a
+        method that is none of the six. It reads the stored peaks and writes
+        nothing; a scorer made on request answers here once there is one."""
+        from senaite.pfas import raw_edit, raw_review
+        f = self.request.form
+        inj, an, method = raw_edit.text(f, "injection"), raw_edit.text(f, "analyte"), raw_edit.text(f, "method")
+        resp = self.request.response
+        resp.setHeader("Content-Type", "application/json; charset=utf-8")
+        resp.setHeader("Cache-Control", "no-store")
+        try:
+            found = raw_review.stored_fit_score(self._raw_traces(injection=inj) if inj and an else [], inj, an, method)
+        except ValueError as exc:
+            resp.setStatus(400)
+            return json.dumps({"error": u"%s" % exc})
+        if found is None:
+            resp.setStatus(404)
+            return json.dumps({"error": raw_review.SCORE_NOT_AVAILABLE})
+        # held under the score in force, as the card's own copy is
+        accept = raw_edit.fit_accept_score((self._method_profile() or {}).get("integration") or {}, self._portal())
+        found = raw_review.capped_scores([found], accept)[0]
+        return json.dumps({"score": found}, sort_keys=True)
 
     def _raw_tab_reply(self):
         """GET raw_tab=1&mode=&injection=|analyte=: raw_tab_json, so the grid
@@ -2239,7 +2288,8 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         # to review. Found by loading the page against a real worksheet in each
         # state rather than only the one that happened to have QC rows.
         empty = {"rows": [], "types": [], "specs": {}, "pending_spikes": [], "groups": [], "factor": None,
-                 "dup_groups": []}
+                 "dup_groups": [], "sets": [], "chosen": None, "fortified": None, "unit": u"",
+                 "missing": []}
         if not self.db_available:
             return empty
         ws = self._get_worksheet()
@@ -2297,9 +2347,58 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         # Duplicates section beside the duplicates' own results
         dups = qc_cells.with_equations(qc_cells.tables(summary.get("columns") or [], summary.get("rows") or [],
                                                        keep=qc_cells.is_duplicate)["groups"])
-        return {"rows": rows, "groups": groups, "types": spike_types,
-                "specs": specs, "pending_spikes": self.pending_spike_levels(), "factor": fix,
-                "dup_groups": dups}
+        # every spiked pair and replicate set, and the fortified blanks, each
+        # value cited by letter (qc_tabs); the required spikes not run or not
+        # judged, said once
+        page = self._spike_sets(ws, summary)
+        missing = [n[1] for g in groups for n in g.get("notes") or [] if len(n) > 2]
+        return dict(page, rows=rows, groups=groups, types=spike_types,
+                    specs=specs, pending_spikes=self.pending_spike_levels(), factor=fix,
+                    dup_groups=dups, missing=missing)
+
+    def _spike_sets(self, ws, summary):
+        """{"sets", "chosen", "fortified", "unit"} for Spike QC: every pair and
+        replicate set of the run (qc_tabs.spike_sets), the one the request's
+        `pair` chooses (the first by default), the LFB / LCS table, and the
+        method x matrix reporting unit the spiked amounts are in."""
+        from senaite.pfas import qc_tabs
+        from senaite.pfas.calibration_levels import matrix_unit
+        rows = summary.get("rows") or []
+        places = summary.get("places") or 0
+        rule = self._rounding_rule() if places else None
+        batch = self._extraction_home(ws)
+        spikes = {}
+        if batch is not None:
+            try:
+                from senaite.pfas.dilution_ref import get_spikes
+                spikes = get_spikes(batch)
+            except Exception as exc:                        # noqa: BLE001
+                logger.warning("Spike QC: the spike record unreadable: %s", exc)
+        run = []
+        for qt in ("LFSM", "LFSMD"):
+            for r in self._injection_rows(qc_type=qt) or []:
+                if r.get("injection_name") and (r["injection_name"], qt) not in run:
+                    run.append((r["injection_name"], qt))
+        bid = self.batch_id()
+        from senaite.pfas import analysed_at
+        times = analysed_at.injection_times(bid)
+        spiked, spiked_note = {}, u""
+        try:
+            from senaite.pfas.provenance_store import ProvenanceStore
+            name = self._qc_row_namer()
+            for key, rec in ProvenanceStore().records_of_kind(bid, "SPK").items():
+                spiked[(rec.get("injection") or u"", name(rec.get("analyte") or u""))] = {
+                    "value": rec.get("value"), "key": key, "rule": rec.get("rule") or {}}
+        except Exception:                                   # noqa: BLE001
+            # never a silent "—": the tab says the amounts could not be read
+            logger.exception("Spike QC: the spiked amounts of %s could not be read", bid)
+            spiked, spiked_note = {}, SPIKED_UNREAD
+        sets = qc_tabs.spike_sets(rows, spikes, run, times, spiked, places, rule)
+        want = u"%s" % (self.request.form.get("pair") or u"")
+        chosen = ([s for s in sets if s["key"] == want] or sets[:1] or [None])[0]
+        return {"sets": sets, "chosen": chosen, "spiked_note": spiked_note,
+                "fortified": qc_tabs.fortified(rows, spiked, places=places, rule=rule),
+                "unit": matrix_unit(self._method_profile(), self._batch_matrix())}
 
     def pending_spike_levels(self):
         """Spiked injections whose spike level nobody has recorded.
@@ -2338,12 +2437,10 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                                     "spike": None, "from_run": True}
 
         out = []
-        from senaite.pfas.calibration_levels import PPT_PER_UNIT, level_value, matrix_unit
+        from senaite.pfas.calibration_levels import level_value, matrix_unit
         unit = matrix_unit(profile, matrix)
 
-        def _same_scale(a, b):
-            fa, fb = PPT_PER_UNIT.get((a or u"").lower()), PPT_PER_UNIT.get((b or u"").lower())
-            return not a or not b or (fa is not None and fa == fb)
+        from senaite.pfas.calibration_levels import same_scale as _same_scale
 
         for injection, entry in sorted(spikes.items()):
             if entry.get("spike") and _same_scale(entry.get("spike_unit"), unit):
@@ -4943,9 +5040,9 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                            kind=rl.PREPARED if kind == KIND_PREPARED else rl.REAGENT)
             if kind == KIND_PREPARED:
                 rec = _psdict(obj)
-                ps_node.update(prepared_date=str(rec.get("prepared_date") or "")[:10],
+                ps_node.update(prepared_date=utext(rec.get("prepared_date") or "")[:10],
                                prepared_by=rec.get("prepared_by") or u"",
-                               expiry_date=str(rec.get("expiry_date") or "")[:10],
+                               expiry_date=utext(rec.get("expiry_date") or "")[:10],
                                category=rec.get("standard_type") or u"")
                 try:
                     ps_node["parentage"] = build_parentage(portal, rec)
@@ -5029,8 +5126,8 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         try:
             rec = _psdict(ps)
             root = {"kind": KIND_PREPARED, "lot": rec.get("lot_number") or u"", "name": ps.Title(),
-                    "uid": ps.getId(), "expiry": str(rec.get("expiry_date") or "")[:10],
-                    "prepared_date": str(rec.get("prepared_date") or "")[:10],
+                    "uid": ps.getId(), "expiry": utext(rec.get("expiry_date") or "")[:10],
+                    "prepared_date": utext(rec.get("prepared_date") or "")[:10],
                     "status": rec.get("status") or u"",
                     "storage_conditions": rec.get("storage_conditions") or u"",
                     "extensions": rec.get("extensions") or [],
@@ -5172,6 +5269,8 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         out = self._build_qc_matrix(qc_results, qc_acceptance, run_date, ws=ws, places=places,
                                     rule=self._rounding_rule() if places else None,
                                     row_name=self._qc_row_namer())
+        # the decimal places its recoveries are shown at (Spike QC's tables)
+        out["places"] = places
         if not out.get("result_count"):
             # a run on record with no QC row at all is a lost write, never a
             # pass (an empty matrix read overall_pass=True)
@@ -5528,6 +5627,12 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                         "kind": u"RPD" if (rec.get("qc_level") or u"").split(u" ")[0] in (u"RPD", u"RSD") else u"",
                         # the value's provenance record (the drawer)
                         "prov_key": rec.get("prov_key") or u"",
+                        # which injection's value it is, as stored (a
+                        # spike's or a blank's own injection; an LFSMD's
+                        # "RPD <name>", "Recovery <name>", "RSD <level> <name>")
+                        "level": rec.get("qc_level") or u"",
+                        "advisory": bool(rec.get("advisory")),
+                        "result_status": rec.get("result_status") or u"",
                     })
 
                 cells[qc_type] = {
@@ -5881,16 +5986,22 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         except Exception:                                   # noqa: BLE001
             return result, unit
 
-    def _certificate_row(self, analysis):
+    def _certificate_row(self, analysis, result=None, neat=False):
         """The certificate's own row for one analysis (coa_format.build_rows:
         its RL and MDL, frozen at verification where they were, scaled by a
         dilution's fold), without QC codes: what it prints and the rule's
-        codes. None where it cannot be read. Once per analysis per request."""
+        codes. `result`: another value judged in its place, by the same
+        limits (an isomer peak of a summed analyte); `neat`: that value read
+        on the neat injection, its limits not scaled by the analysis's
+        dilution. None where it cannot be read. Once per analysis and value
+        per request."""
         cache = self.__dict__.setdefault("_cert_rows", {})
         try:
             uid = analysis.UID()
         except Exception:                                   # noqa: BLE001
             return None
+        if result is not None:
+            uid = (uid, result, neat)
         if uid in cache:
             return cache[uid]
         row = None
@@ -5910,8 +6021,9 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                 logger.warning("acid basis for %s: %s", keyword, exc)
                 acid = []
             row = coa_format.build_rows(
-                [{"keyword": keyword, "result": analysis.getResult(),
-                  "dilution": dilution_fold(analysis), "frozen_rl": verified_rl.frozen_for(analysis),
+                [{"keyword": keyword, "result": analysis.getResult() if result is None else result,
+                  "dilution": None if neat else dilution_fold(analysis),
+                  "frozen_rl": verified_rl.frozen_for(analysis),
                   "above": (above_range_of(analysis) or {}).get("limit"),
                   "acid_basis": keyword.upper() in [a.upper() for a in acid]}],
                 profile, canonical_matrix(profile, sample_type), merged)[0]
@@ -5919,6 +6031,22 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
             logger.warning("certificate row of an analysis: %s", exc)
         cache[uid] = row
         return row
+
+    def _part_qualifier(self, analysis, value):
+        """(qualifier, rule code) of one isomer peak's own value, judged as
+        its sum is: the certificate's rule (_certificate_row) on the sum's
+        keyword, RL, MDL and verified RL, never scaled by the sum's dilution
+        (the part's value is the neat injection's: Final Data reads the
+        field sample's own rows). "<" where the certificate would read it
+        not detected (below the RL), J where it is an estimate between the
+        MDL and the RL; a value it prints otherwise (above the range) is no
+        "<"; ("", "") where it cannot be judged: never the sum's own
+        qualifier."""
+        from senaite.pfas.coa_format import J_CODE
+        row = self._certificate_row(analysis, result=value, neat=True) if analysis is not None else None
+        if row is None:
+            return u"", u""
+        return (u"<" if row.get("detected") is False else u""), (J_CODE if row.get("estimated") else u"")
 
     def _prints_number(self, analysis):
         """Does the certificate print this result as a number? Not for a text
@@ -6124,6 +6252,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                     "reported":     reported,
                     "dilution":     dilution,
                     "portal_type":  getattr(analysis, "portal_type", u"") or u"",
+                    "obj":          analysis,
                 })
             except Exception as exc:
                 logger.error("get_final_data analysis loop: %s", exc)
@@ -6144,6 +6273,20 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                 ps = final_data.parts(inj.get(ar_data["sample_id"]) or [], a["analyte"], a.get("title"))
                 instrument, instrument_parts = final_data.text(ps)
                 rt, rt_parts = final_data.rt_text(ps)
+                # each part reported as its sum is: the same rounding rule and
+                # unit; its qualifier its own row's, else its own value judged
+                # against the sum's limits (a peak can be below the RL while
+                # its sum is not), never the sum's copied
+                parts_ = final_data.children(ps)
+                for ch in parts_:
+                    raw = ch.pop("raw", None)
+                    own = ch.pop("own_qualifier", u"")
+                    if raw is None:
+                        ch.update(result=u"", unit=a["unit"], qualifier=own, rule_code=u"")
+                        continue
+                    shown, unit = self._as_reported(raw, a["unit"], ar_data["sample_type"])
+                    judged, code = (own, u"") if own else self._part_qualifier(a.get("obj"), raw)
+                    ch.update(result=u"%s" % shown, unit=unit, qualifier=judged, rule_code=code)
                 kind = final_data.kind_of(ar_data.get("field_qc"), a.get("portal_type"))
                 rows.append({
                     # what the row is: Final Data lists the samples
@@ -6152,7 +6295,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                                          else ar_data.get("field_qc_of") or u""),
                     # an isomer sum's lr- and br- peaks, the rows under it,
                     # each opening its own record
-                    "children":         final_data.children(ps),
+                    "children":         parts_,
                     # the value in the number column, an isomer sum's parts
                     # on the muted line under it
                     "instrument":       instrument,
@@ -6535,18 +6678,20 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
     # enforce them, said "none on this worksheet" when it holds none
     _SHOWN_FIELD_BLANKS = (u"FRB",)
 
-    def blanks_table(self, qc=None):
-        """The Blanks tab: every extracted blank against its limit
-        (qc_cells.blank_table). A field blank the method's rules enforce
-        (its row on the Rules grid is not Off) always has its columns; the
-        limit heading states the method's rule as Effective QC does where
-        no stored row carries the limit applied."""
-        from senaite.pfas import qc_cells
+    def blank_kind_tables(self, qc=None):
+        """The Blanks tab's tables (qc_tabs.blank_tables): a column for each
+        blank kind the method uses (its QC acceptance enables it) that the
+        run holds, one table for the kinds with one blank, its own for a
+        kind with several."""
+        from senaite.pfas import qc_tabs, analysed_at
+        from senaite.pfas.qc.qc_types import enabled_qc_types
         qc = qc if qc is not None else self.get_qc_summary()
-        rules = self.blank_rules() or {}
-        return qc_cells.blank_table(qc.get("rows") or [], qc.get("qc_types") or [],
-                                    always=rules.get("always") or (), absent=rules.get("absent") or (),
-                                    rule=rules.get("rule") or {})
+        try:
+            used = enabled_qc_types(self._method_profile() or {})
+        except Exception as exc:                            # noqa: BLE001
+            logger.warning("Blanks: the method's QC types unreadable: %s", exc)
+            used = []
+        return qc_tabs.blank_tables(qc.get("rows") or [], used, analysed_at.injection_times(self.batch_id()))
 
     def blank_rules(self):
         """What the method's rules say of the blanks, for the Blanks tab:
@@ -7780,6 +7925,8 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
     # ── An injection's identity, corrected at review ─────────────────
     # (injection_identity: the overlay, its refusals and its requeue)
 
+    # the warning an injection acquired out of sequence order carries on its row
+    OUT_OF_ORDER = RAW_OUT_OF_ORDER
     IDENTITY_PENDING = (u"An injection's identity was corrected: waiting for the run to be "
                         u"judged again.")
 
@@ -7927,8 +8074,12 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
 
     def identity_injections(self):
         """The run's injections, in run order, as the Injections table lists
-        them: {injection, role, role_label, sample_id, compounds, entry,
-        marker, actions}."""
+        them: {injection, role, role_label, sample_id, acquired (the time
+        the instrument stamped it, on its own clock, "YYYY-MM-DD HH:MM"; ""
+        with none), acquired_at (that time as stored, which the column
+        sorts by), late (acquired out of sequence order:
+        raw_review.out_of_order over the raw run's record), entry, marker,
+        actions}."""
         if "_identity_rows" in self.__dict__:
             return self._identity_rows
         from senaite.pfas import injection_identity as ii
@@ -7954,15 +8105,23 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
             if name not in by:
                 order.append(name)
                 by[name] = {"injection": name, "qc_type": r.get("qc_type") or u"",
-                            "sample_id": r.get("sample_id") or u"", "compounds": set()}
-            by[name]["compounds"].add(r.get("analyte") or u"")
+                            "sample_id": r.get("sample_id") or u"", "acquired_at": u""}
+            by[name]["acquired_at"] = max(by[name]["acquired_at"], r.get("acquired_at") or u"")
         # an injection corrected to Not judged has no rows once the run is
         # judged again: it stays listed, from its record
         for name in sorted(forced):
             if name not in by:
                 order.append(name)
                 by[name] = {"injection": name, "qc_type": forced[name].get("from") or u"",
-                            "sample_id": u"", "compounds": set()}
+                            "sample_id": u"", "acquired_at": u""}
+        # the raw run's record holds the sequence order and, where a row
+        # holds no time, the time the instrument stamped
+        from senaite.pfas import raw_review
+        record = self._raw_record().get("injections") or []
+        late = set(raw_review.out_of_order(record))
+        for rec in record:
+            if rec.get("name") in by and not by[rec["name"]]["acquired_at"]:
+                by[rec["name"]]["acquired_at"] = rec.get("acquired") or u""
         out = []
         for name in order:
             row = by[name]
@@ -7984,7 +8143,9 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                              {"danger": True, "off": closed}))
             out.append({
                 "injection": name, "role": shown, "role_label": ii.label(shown),
-                "sample_id": row["sample_id"], "compounds": len(row["compounds"]),
+                "sample_id": row["sample_id"], "acquired_at": row["acquired_at"],
+                "acquired": lab_time.show(row["acquired_at"], "lab") if row["acquired_at"] else u"",
+                "late": name in late,
                 "entry": entry,
                 "marker": ii.marker(entry, name in waiting,
                                     lab_time.show(entry.get("at")) if entry else None) if entry else None,

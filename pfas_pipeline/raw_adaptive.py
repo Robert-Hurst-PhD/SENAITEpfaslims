@@ -70,7 +70,9 @@ def robust_sigma(y, keep=None):
 
 
 def _slope(t, y, m, drift=False):
-    n = 2 * m + 1
+    # the derivative the peaks are found by needs three points at least,
+    # with the trace unsmoothed (m 0) too
+    n = 2 * max(m, 1) + 1
     if len(y) < n + 2:
         n = max(3, (len(y) // 2) * 2 - 1)
     dt = float(np.median(np.diff(t)))
@@ -81,7 +83,9 @@ def _slope(t, y, m, drift=False):
 
 
 def _smooth(y, m):
-    return savgol_filter(y, 2 * m + 1, 2) if len(y) > 2 * m + 3 else y
+    """The trace smoothed over 2m + 1 points; unchanged at m 0 (no
+    smoothing) or on a trace too short for the window."""
+    return savgol_filter(y, 2 * m + 1, 2) if m >= 1 and len(y) > 2 * m + 3 else y
 
 
 def _base(y, s, e, m):
@@ -415,7 +419,7 @@ def find_peaks(t, y, k, min_sn, m=None, shoulder=0.10, exclude=()):
     other analyte's own call, with its exclude set to this analyte's span,
     detects and measures the peaks there."""
     t, y = _arrays(t, y)
-    m0 = 2 if m is None else max(int(m), 1)
+    m0 = 2 if m is None else max(int(m), 0)
     if len(y) < 2:
         return [], 0.0, m0
     kept, sigma, _c = _pass(t, y, m0, k, min_sn, shoulder, exclude)
@@ -478,7 +482,7 @@ def between(t, y, start, end, m, exclude=(), baseline="valley", sigma=None, leve
     e = int(np.argmin(np.abs(t - max(start, end))))
     if e < s + 3:
         return None
-    m = max(int(m), 1)
+    m = max(int(m), 0)
     ys = _smooth(y, m)
     a = s + int(np.argmax(ys[s:e + 1]))
     if sigma is None:

@@ -13,7 +13,8 @@
     CAL: "Calibration point", CCV: "Continuing calibration verification", ICV: "Initial calibration verification",
     SUR: "Surrogate recovery", LFSM: "Matrix spike recovery", LFSMD: "Matrix spike duplicate RPD",
     LFSMD_REC: "Matrix spike duplicate recovery", BLANK: "Blank", LFB: "Fortified blank recovery",
-    LCS: "Laboratory control sample recovery", DUP: "Duplicate RPD", RESULT: "Reported result", RUN: "Run file" };
+    LCS: "Laboratory control sample recovery", DUP: "Duplicate RPD", RESULT: "Reported result", RUN: "Run file",
+    SPK: "Spiked amount" };
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function num(v) {
@@ -101,8 +102,14 @@
     return h + "</dl>" + storedLine(row, f, ln.cells) + "</section>";
   }
 
+  /* a setting that is off takes no part in the working: it is left out,
+     never listed as "off" */
+  function inWorking(t) { return !(t && typeof t.value === "string" && t.value.trim().toLowerCase() === "off"); }
+  function sym(t) { return eqApi().sub(t.symbol); }
+  function words(text, terms) { return eqApi().marked(text, terms); }
+
   function render(b) {
-    var r = b.record, terms = r.terms || [], steps = r.steps || [], rule = r.rule || {};
+    var r = b.record, terms = (r.terms || []).filter(inWorking), steps = r.steps || [], rule = r.rule || {};
     var title = (KINDS[r.kind] || r.kind) + " — " + r.analyte + (r.injection ? " · " + r.injection.split("|")[0] : "");
     var badge = r.verdict === "within" ? "badge-active" : r.verdict === "outside" ? "badge-expired" : "badge-archived";
     var h = '<div class="pv-head"><span class="pv-value">' + esc(num(r.value_text || r.value)) + (r.unit ? ' <small>' + esc(r.unit) + "</small>" : "") + "</span>" +
@@ -118,14 +125,14 @@
       var src = t.source || {}, rec = "";
       if (src.record) { rec = ' data-prov="' + esc(src.record) + '" tabindex="0" data-row-actions="' + esc(opens) + '"'; }
       h += '<tr class="pv-term-row" data-term="' + i + '"' + rec + '><td><span class="pv-dot" style="background:' + colour(i) + '"></span></td>' +
-        '<td class="pv-sym" style="color:' + colour(i) + '">' + esc(t.symbol) + "</td><td>" + esc(t.label) + "</td>" +
+        '<td class="pv-sym" style="color:' + colour(i) + '">' + sym(t) + "</td><td>" + words(t.label, terms) + "</td>" +
         '<td class="num">' + esc(num(t.value)) + (t.unit ? " " + esc(t.unit) : "") + "</td><td>" + esc(sourceText(src)) + "</td></tr>";
     });
     h += "</tbody></table>";
     if (steps.length) {
       h += '<h3 class="pv-h">Step by step</h3><ol class="pv-steps">';
       steps.forEach(function (s) {
-        h += "<li><span>" + esc(s.label) + '</span><span class="pv-step-eq">' + formulaHtml(s.expression, terms) +
+        h += "<li><span>" + words(s.label, terms) + '</span><span class="pv-step-eq">' + formulaHtml(s.expression, terms) +
           "</span><b>" + esc(num(s.value)) + "</b></li>";
       });
       h += "</ol>";
@@ -160,7 +167,7 @@
     var h = formulaBlock(formula, terms) + '<ul class="pv-card-terms">';
     terms.forEach(function (t, i) {
       h += '<li data-term="' + i + '"><span class="pv-dot" style="background:' + colour(i) + '"></span> ' +
-        '<span class="pv-sym" style="color:' + colour(i) + '">' + esc(t.symbol) + "</span> " + esc(t.label) + "</li>";
+        '<span class="pv-sym" style="color:' + colour(i) + '">' + sym(t) + "</span> " + words(t.label, terms) + "</li>";
     });
     return h + "</ul>";
   }
@@ -272,7 +279,8 @@
     };
     if (doc.readyState === "loading") { doc.addEventListener("DOMContentLoaded", fromHash); } else { fromHash(); }
   }
-  var api = { open: open, render: render, formulaHtml: formulaHtml, formulaBlock: formulaBlock, equationCard: equationCard, lineBlock: lineBlock };
+  var api = { open: open, render: render, formulaHtml: formulaHtml, formulaBlock: formulaBlock, equationCard: equationCard,
+              lineBlock: lineBlock, inWorking: inWorking };
   if (typeof window !== "undefined") { window.PFAS = window.PFAS || {}; window.PFAS.provenance = api; }
   if (typeof module !== "undefined" && module.exports) { module.exports = api; }
 })();

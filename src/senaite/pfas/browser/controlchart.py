@@ -21,6 +21,7 @@ export        : points = the plotted points as CSV, with the page's filters
 """
 from __future__ import absolute_import, print_function, unicode_literals
 
+from senaite.pfas.doc_fields import utext  # noqa: E402  (a stored value as text, Python 2 and 3)
 import json
 import logging
 import os
@@ -86,6 +87,20 @@ RECOVERY_TYPES = ("CCV", "ICV")
 # the QC type list's entry for peak asymmetry: every analyte's factor at
 # each raw run's mid-level calibrator (asymmetry_track), with the control
 # limits every chart draws from its plotted points; tracked, never held
+# the spiked QC kinds: their results record the spike they were judged
+# against, and the chart filters by it
+from senaite.pfas.spike_presets import SPIKED_KINDS  # noqa: E402
+SPIKE_NOT_RECORDED = u"Not recorded"
+
+
+def spike_token(value):
+    """The form field a spike value is ticked by (`sp.<token>`): a short
+    stable hash, as a value holds spaces and a middle dot."""
+    import hashlib
+    raw = (value or u"").encode("utf-8") if not isinstance(value, bytes) else value
+    return hashlib.sha1(raw).hexdigest()[:10]
+
+
 ASYMMETRY = "ASYM"
 ASYMMETRY_LABEL = u"Peak asymmetry"
 QC_TYPE_UNITS[ASYMMETRY] = "Asymmetry factor"
@@ -361,7 +376,8 @@ class PFASControlChartView(StoreListsMixin, BrowserView, LabTime, MethodNames):
                         instrument_id=self.selected_instrument(), limit=self.selected_limit(),
                         date_from=self.selected_date_from() or None,
                         date_to=self.selected_date_to() or None,
-                        exclude_batches=self._study_hidden())
+                        exclude_batches=self._study_hidden(),
+                        spike=self.selected_spike() if self.spike_filter_shown() else None)
                 except Exception as e:                      # noqa: BLE001
                     logger.error("stack get_chart_data %s: %s", a, e)
                     rows = []
@@ -369,7 +385,7 @@ class PFASControlChartView(StoreListsMixin, BrowserView, LabTime, MethodNames):
                     v, nd = chart_value(kind, r)
                     if v is None:
                         continue
-                    k = (str(r.get("run_date", ""))[:10], str(r.get("batch_id", ""))) + ((kind,) if many else ())
+                    k = (utext(r.get("run_date", ""))[:10], utext(r.get("batch_id", ""))) + ((kind,) if many else ())
                     keys.add(k)
                     cells[(a, k)] = self._r(v)
                     if nd:
@@ -457,6 +473,50 @@ class PFASControlChartView(StoreListsMixin, BrowserView, LabTime, MethodNames):
         if not picked or (have and set(picked) >= set(have)):
             return None
         return picked
+
+    def spike_filter_shown(self):
+        """The Spike level filter shows when every kind ticked is a spiked
+        kind."""
+        kinds = self.selected_qc_types()
+        return bool(kinds) and all(k in SPIKED_KINDS for k in kinds)
+
+    def spike_options(self):
+        """[(value, label)]: the distinct spikes the ticked kinds' results of
+        every analyte on the chart hold (a stacked chart applies the choice
+        to each); a result with none reads Not recorded, last."""
+        if not hasattr(self, "_spike_opts"):
+            opts = []
+            if self.db_available and self.spike_filter_shown() and self.selected_analytes():
+                values = set()
+                for a in self.selected_analytes():
+                    try:
+                        values.update(self._store().get_spike_options(
+                            self._spellings(a), self.selected_qc_types(), self.selected_method() or None))
+                    except Exception as e:                   # noqa: BLE001
+                        logger.error("spike_options: %s", e)
+                opts = [(v, v) for v in sorted(v for v in values if v)]
+                if u"" in values:
+                    opts.append((u"", SPIKE_NOT_RECORDED))
+            self._spike_opts = opts
+        return self._spike_opts
+
+    def spike_field(self, value):
+        return u"sp." + spike_token(value)
+
+    def selected_spikes(self):
+        """The spike values ticked (`sp.<token>`); none ticked is every one."""
+        f = self.request.form
+        return [v for v, _l in self.spike_options() if f.get(self.spike_field(v))]
+
+    def selected_spike(self):
+        """What the store filters on: the spike values ticked, None for every
+        one (none ticked)."""
+        return self.selected_spikes() or None
+
+    def spike_filter_label(self, picked):
+        if not picked or set(picked) >= set(v for v, _l in self.spike_options()):
+            return u"All spikes"
+        return self.analyte_button_label([v or SPIKE_NOT_RECORDED for v in picked], None)
 
     def selected_instrument(self):
         return self.request.get("instrument_id", "") or None
@@ -746,13 +806,19 @@ class PFASControlChartView(StoreListsMixin, BrowserView, LabTime, MethodNames):
         return u" \u00b7 ".join([x for x in (v.get("date"), v.get("injection") or v.get("batch_id"),
                                              value.strip()) if x])
 
-    def filter_summary(self):
-        """The page's filters in one line, for the printed chart."""
-        d = self._cached_chart_dict()
+    def filter_summary(self, chart=True):
+        """The page's filters in one line, for the printed chart and the
+        points download: every filter in force, the Spike level among them
+        (the points and limits are those spikes'). `chart` False builds it
+        without the chart (the chart's own dict carries it)."""
+        d = self._cached_chart_dict() if chart else {}
+        spike = self.selected_spike() if self.spike_filter_shown() else None
         bits = [u"Method: %s" % (self.method_name(self.selected_method()) if self.selected_method() else u"all methods"),
                 u"QC kinds: %s" % u", ".join(self.selected_qc_types() or [u"none"]),
                 u"Analytes: %s" % u", ".join(self.selected_analytes() or [u"none"])]
-        for label, val in ((u"Analysts", u", ".join(self.selected_analysts())), (u"Instrument", self.selected_instrument()),
+        for label, val in ((u"QC level", self.selected_level()),
+                           (u"Spike level", u", ".join(v or SPIKE_NOT_RECORDED for v in spike) if spike else u""),
+                           (u"Analysts", u", ".join(self.selected_analysts())), (u"Instrument", self.selected_instrument()),
                            (u"From", self.selected_date_from()), (u"To", self.selected_date_to())):
             if val:
                 bits.append(u"%s: %s" % (label, val))
@@ -822,8 +888,10 @@ class PFASControlChartView(StoreListsMixin, BrowserView, LabTime, MethodNames):
     def _handle_post(self):
         form = self.request.form
         action = form.get("chart_action", "")
-        back = form.get("came_from") or self.request.get("HTTP_REFERER") or (
-            self.context.absolute_url() + "/@@pfas-control-chart")
+        # back to a page of this site only, never an address a form names
+        from senaite.pfas.safe_url import safe_return
+        back = safe_return(form.get("came_from") or self.request.get("HTTP_REFERER") or (
+            self.context.absolute_url() + "/@@pfas-control-chart"), getToolByName(self.context, "portal_url")())
         if not self.can_review():
             return refuse(self.request, "Forbidden")
         # only after the role check, as every PFAS POST view does
@@ -849,7 +917,7 @@ class PFASControlChartView(StoreListsMixin, BrowserView, LabTime, MethodNames):
         except ValueError as exc:
             sep = "&" if "?" in back else "?"
             self.request.response.redirect("%s%schart_error=%s" % (
-                back, sep, str(exc).replace(" ", "+")))
+                back, sep, utext(exc).replace(" ", "+")))
             return ""
         self.request.response.redirect(back)
         return ""
@@ -862,7 +930,7 @@ class PFASControlChartView(StoreListsMixin, BrowserView, LabTime, MethodNames):
         try:
             return json.dumps(data)
         except (TypeError, ValueError) as e:
-            return json.dumps({"error": str(e)})
+            return json.dumps({"error": utext(e)})
 
     # ── Points download (CSV) ────────────────────────────────────────────
 
@@ -981,6 +1049,10 @@ class PFASControlChartView(StoreListsMixin, BrowserView, LabTime, MethodNames):
                        instrument_id=instrument,
                        date_from=date_from, date_to=date_to,
                        exclude_batches=self._study_hidden())
+        # the spikes ticked: the points, and the limits drawn from them, are
+        # those spiked so (several ticked are pooled)
+        if self.spike_filter_shown() and self.selected_spike() is not None:
+            filters["spike"] = self.selected_spike()
         store = self._store()
         try:
             rows = []
@@ -999,7 +1071,7 @@ class PFASControlChartView(StoreListsMixin, BrowserView, LabTime, MethodNames):
         # the whole series in acquisition order, every kind together: the run
         # date, then when each was acquired (a check standard's qc_level is
         # "<injection>|<acquired>"), then the row
-        rows.sort(key=lambda r: (str(r.get("run_date", "")), (r.get("qc_level") or "").partition("|")[2],
+        rows.sort(key=lambda r: (utext(r.get("run_date", "")), (r.get("qc_level") or "").partition("|")[2],
                                  r.get("id") or 0))
 
         if not rows:
@@ -1015,18 +1087,20 @@ class PFASControlChartView(StoreListsMixin, BrowserView, LabTime, MethodNames):
                 "kind":          r["_kind"],
                 "nd":            nd,
                 "id":            r.get("id"),
-                "date":          str(r.get("run_date", ""))[:10],
+                "date":          utext(r.get("run_date", ""))[:10],
                 "value":         fv,
-                "batch_id":      str(r.get("batch_id", "")),
-                "flag":          str(r.get("flag", "")),
-                "analyst":       str(r.get("analyst") or r.get("batch_analyst") or ""),
-                "instrument_id": str(r.get("instrument_id", "")),
-                "status":        str(r.get("result_status", "active")),
+                "batch_id":      utext(r.get("batch_id", "")),
+                "flag":          utext(r.get("flag", "")),
+                "analyst":       utext(r.get("analyst") or r.get("batch_analyst") or ""),
+                "instrument_id": utext(r.get("instrument_id", "")),
+                "status":        utext(r.get("result_status", "active")),
                 # the value's provenance record: a point click opens it on
                 # the run's Data Review
-                "prov_key":      str(r.get("prov_key") or ""),
+                "prov_key":      utext(r.get("prov_key") or ""),
                 "injection":     injection_of(r.get("qc_level")),
-                "method":        str(r.get("method") or ""),
+                "method":        utext(r.get("method") or ""),
+                # the spike a spiked QC result was judged against
+                "spike":         r.get("spike") or u"",
                 # the window the worker judged it in, when it recorded one
                 "window":        (r.get("limit_low"), r.get("limit_high")),
             })
@@ -1054,7 +1128,7 @@ class PFASControlChartView(StoreListsMixin, BrowserView, LabTime, MethodNames):
                          for n in notes if n["action"] == "dismissed")
         removed = [dict(p, note=excluded[p["id"]]) for p in points if p["id"] in excluded]
         series = [p for p in points if p["id"] not in excluded]
-        removed.sort(key=lambda p: (str(p["note"].get("at") or ""), p["id"] or 0), reverse=True)
+        removed.sort(key=lambda p: (utext(p["note"].get("at") or ""), p["id"] or 0), reverse=True)
         removed_shown = removed if self.request.form.get("removed_all") else removed[:REMOVED_SHOWN]
         # Runs shown only says how many of the series are drawn: the limits
         # and the rules stand on the whole series
@@ -1150,6 +1224,9 @@ class PFASControlChartView(StoreListsMixin, BrowserView, LabTime, MethodNames):
             "instruments":    instruments_list,
             "dates":          [p["date"] for p in points],
             "injections":     [p["injection"] for p in points],
+            "spikes":         [p["spike"] for p in points],
+            # every filter in force, as the print and the download state it
+            "filters":        self.filter_summary(chart=False),
             "point_severity": severity,
             "point_rules":    rule_lines,
             "point_status":   point_status,

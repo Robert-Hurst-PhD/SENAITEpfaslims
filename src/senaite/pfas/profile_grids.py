@@ -3165,9 +3165,13 @@ def value_switch(input_id, value, on, off, label, word_on="On", word_off="Off"):
 
 
 def _eq_text(formula):
-    """An equation's plain text, what the page reads without the script:
-    "_{x}" as a subscript."""
-    return re.sub(r"_\{([^}]*)\}", r"<sub>\1</sub>", _esc(formula))
+    """An equation's plain text, what the page reads without the script, its
+    scripts marked as the component marks them (pfas-components.js sub):
+    "_{x}" or "_x" a subscript, "^{x}" or "^x" a superscript."""
+    text = re.sub(r"_\{([^}]*)\}", r"<sub>\1</sub>", _esc(formula))
+    text = re.sub(r"\^\{([^}]*)\}", r"<sup>\1</sup>", text)
+    text = re.sub(r"_([A-Za-z0-9]+)", r"<sub>\1</sub>", text)
+    return re.sub(r"\^([A-Za-z0-9]+)", r"<sup>\1</sup>", text)
 
 
 def _eq_inline(formulas, rows, attrs=(), stack=False):

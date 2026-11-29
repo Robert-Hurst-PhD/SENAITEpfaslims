@@ -132,9 +132,9 @@ def generate_batch_report(
         story.append(Paragraph("All calibration points within criteria.", _BODY))
     story.append(Spacer(1, 14))
 
-    # ── 5. IS / Surrogate exceptions ─────────────────────────────────────────
+    # ── 5. Internal standard response exceptions ─────────────────────────────
     is_ex = [r for r in batch.is_results if r.flag]
-    story.append(Paragraph("Internal standard / surrogate exceptions", _H2))
+    story.append(Paragraph("Internal standard response exceptions", _H2))
     if is_ex:
         story.append(_tbl(
             ["IS Compound", "Injection", "Response ratio", "Batch avg"],

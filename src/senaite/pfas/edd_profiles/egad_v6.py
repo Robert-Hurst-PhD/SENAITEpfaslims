@@ -56,6 +56,22 @@ _QC_REQUIRED = frozenset([
     "SAMPLE_DELIVERY_GROUP", "ANALYSIS_DATE", "ANALYSIS_TIME",
 ])
 
+# What a field row must carry (Appendix 1 dictionary, the Field Measurement
+# and Water Level columns; the example sheets): a meter reading or a water
+# level (analysed in the field, FT), and a record that no sample was taken.
+_FIELD_REQUIRED = frozenset([
+    "PROJECT/SITE", "SAMPLE_POINT_NAME", "ANALYSIS_LAB", "SAMPLE_DATE",
+    "SAMPLE_TYPE", "QC_TYPE", "RESULT_TYPE_CODE", "CAS_NO", "PARAMETER_NAME",
+    "CONCENTRATION", "PARAMETER_UNITS", "TEST", "SAMPLE_COLLECTION_METHOD",
+    "TREATMENT_STATUS",
+])
+_NO_SAMPLE_REQUIRED = frozenset([
+    "PROJECT/SITE", "SAMPLE_POINT_NAME", "ANALYSIS_LAB", "SAMPLE_DATE",
+    "SAMPLE_TYPE", "QC_TYPE", "SAMPLE_COLLECTION_METHOD", "SAMPLE_TYPE_QUALIFIER",
+])
+_REQUIRED = {"lab": _LAB_REQUIRED, "qc": _QC_REQUIRED, "field": _FIELD_REQUIRED,
+             "no_sample": _NO_SAMPLE_REQUIRED}
+
 # WEIGHT_BASIS valid values: EDD v6 Appendix 1, data element dictionary
 # ("WET for wet-weight basis, DRY for dry-weight basis, LIP for lipid-weight
 # basis, or NA"). Which one a matrix is reported on is the lab's choice, per
@@ -157,9 +173,16 @@ def _row_to_list(row_dict):
     ]
 
 
-def _validate_row(row_values, row_number, is_qc):
+def _validate_row(row_values, row_number, is_qc, kind="lab"):
+    """The row's errors. `kind` is lab, qc, field (a meter reading or water
+    level) or no_sample; a lab row of a QC sample is checked as qc. A field
+    reading may be blank when it is qualified U (below the meter's range) or
+    NAN (not measured); one qualified U needs its REPORTING_LIMIT."""
     errors = []
-    required = _QC_REQUIRED if is_qc else _LAB_REQUIRED
+    if kind == "lab" and is_qc:
+        kind = "qc"
+    required = _REQUIRED[kind]
+    label = {"lab": "Lab", "qc": "QC", "field": "Field", "no_sample": "Field"}[kind]
     row_dict = dict(zip(EDD_COLUMNS, row_values))
     qual = str(row_dict.get("LAB_QUALIFIER", "") or "")
 
@@ -167,14 +190,19 @@ def _validate_row(row_values, row_number, is_qc):
         val = row_dict.get(field)
         if val is None or str(val).strip() == "":
             # Non-detect: blank CONCENTRATION is correct when U-qualified
-            if field == "CONCENTRATION" and "U" in qual.upper():
+            if field == "CONCENTRATION" and ("U" in qual.upper() or (kind == "field" and "NAN" in qual.upper())):
                 continue
             errors.append({
                 "row": row_number,
                 "field": field,
                 "message": "Required field is blank",
-                "type": "QC" if is_qc else "Lab",
+                "type": label,
             })
+    if kind == "field" and qual.upper() == "U" and not str(row_dict.get("REPORTING_LIMIT", "") or "").strip():
+        errors.append({"row": row_number, "field": "REPORTING_LIMIT", "type": label,
+                       "message": "A reading below the meter's range needs its lower range"})
+    if kind == "no_sample":
+        return errors
 
     cas = str(row_dict.get("CAS_NO", "") or "")
     if cas.upper() == "PLACEHOLDER":
@@ -305,12 +333,30 @@ def analyte_naming():
 
 
 # Standard EGAD sample-type codes for the obvious environmental
-# matrices. Food/feed matrices have NO EGAD code -- left unmapped on purpose
-# (per-sample override or profile edit; never fabricated).
+# matrices (every code is in the lookup's SAMPLE_TYPE_LUP). Food/feed
+# matrices have NO EGAD code -- left unmapped on purpose (per-sample
+# override or profile edit; never fabricated). Drinking water has no code of
+# its own: it takes the code of its sample point's water source
+# (SOURCE_MATRIX_MAP). A biosolid is sludge (SU); a lab that reports limed
+# or unlimed sludge maps its own matrix to SUL or SUU.
 MATRIX_MAP = {
-    "Drinking Water": "DW", "Groundwater": "GW", "Surface Water": "SW",
-    "Wastewater": "WW", "Soil": "SO", "Sediment": "SE",
-    "Landfill Leachate": "LL", "Biosolid": "SO",
+    "Groundwater": "GW", "Surface Water": "SW",
+    "Wastewater": "WW", "Soil": "SL", "Sediment": "SD",
+    "Landfill Leachate": "L", "Biosolid": "SU",
+}
+
+# the matrices whose code comes from the sample point's water source (the
+# point's water_source, well or surface): a sample of one with no source,
+# or no point, is refused rather than given a wrong code
+SOURCE_MATRIX_MAP = {"Drinking Water": {"well": "GW", "surface": "SW"}}
+
+# What an older seed wrote and a lab may still hold, by matrix: the upgrade
+# step (migrations/edd_matrix_codes) rewrites an entry only while it still
+# holds the old value, and leaves a lab's own edit alone.
+OLD_MATRIX_CODES = {
+    "Drinking Water": ("DW", None),
+    "Soil": ("SO", "SL"), "Sediment": ("SE", "SD"),
+    "Landfill Leachate": ("LL", "L"), "Biosolid": ("SO", "SU"),
 }
 
 QUALIFIER_MAP = [
@@ -354,6 +400,7 @@ QC_TYPE_MAP = [
     {"our_qc_type": "TB",     "code": "TB",   "description": "Trip Blank"},
     {"our_qc_type": "FB",     "code": "FB",   "description": "Field Blank"},
     {"our_qc_type": "EB",     "code": "EB",   "description": "Equipment Blank"},
+    {"our_qc_type": "SWB",    "code": "SWB",  "description": "Source Water Blank"},
     {"our_qc_type": "IB",     "code": "IB",   "description": "Instrument Blank"},
     {"our_qc_type": "CCB",    "code": "CCB",  "description": "Continuing Calibration Blank"},
     {"our_qc_type": "Normal", "code": "NA",   "description": "Normal environmental sample"},
@@ -391,19 +438,133 @@ VALUE_LISTS = {
         "NG/L", "NG/KG", "NG/G", "NG/ML", "NG/M3", "NG/MG",
         "NG/PUF", "NG/PUF_XAD", "NG/QFF", "UG/L", "UG/KG", "UG/G",
         "MG/KG", "MG/L", "PG/L", "PG/G", "PG/ML", "PG/M3",
+        # field measurements (PARAMETER_UNITS_LUP)
+        "STU", "DEG C", "DEG F", "US/CM", "UMHOS/CM", "MS/CM", "NTU", "FNU",
+        "MV", "%", "FMP", "FTAMP", "MSL FT", "FT",
     ],
     "analysis_labs": [],  # populated from ANALYSIS_LAB_LUP on import
     "tests": [
         "E537.1", "E537", "E537M", "E1633_DR", "USFDA-PFAS",
         "MLA-060", "MLA-041", "MLA-043", "MLA-076", "VAL-PFAS",
+        "FIELD", "WL", "FL",
     ],
     "prep_methods": ["SW3535", "METHOD"],
-    "sample_collection_methods": ["LFS", "NA", "LFF", "LFP"],
-    "sample_locations": ["NA", "PU", "PR"],
+    "sample_collection_methods": [
+        "LFS", "NP", "BS", "GS", "GSFD", "CS", "PP", "PER", "HNP", "DM", "DPL",
+        "ISCO", "EPGS", "WL", "SG", "FM", "IP", "IS", "NS", "NA", "O", "UNK",
+    ],
+    "sample_locations": [
+        "NA", "T", "OT", "BE", "BT", "AF", "IN", "MP", "EF", "PU", "PT", "AS",
+        "BK", "BR", "D", "B", "W", "SH",
+    ],
     "treatment_statuses": ["N", "T", "U", "NA"],
+    "parameter_filtered": ["U", "FF", "FL", "NA", "FUH", "UNK"],
+    "sample_type_qualifiers": [
+        "NA", "DR", "FZ", "DI", "IA", "IN", "BG", "FP", "IM", "OR",
+        "BKDA", "BKDN", "BKU", "S", "R", "DC", "UC",
+    ],
     "last_refresh": "",
     "last_refresh_filename": "",
 }
+
+# ── What a client's field sampler supplies (the lookup workbook's sheets) ───
+#
+# Words for the codes a sampler chooses between, so the phone never shows a
+# code. Learned from the workbook's descriptions on a refresh for any code
+# that has none; a lab's own wording is never overwritten. Seeded from
+# SAMPLE_COLLECTION_METHOD_LUP, SAMPLE_LOCATION_LUP, TREATMENT_LUP,
+# PARAMETER_FILTERED_LUP and SAMPLE_TYPE_QUALIFIER_LUP.
+VALUE_WORDS = {
+    "sample_collection_methods": {
+        "LFS": "Low-flow", "NP": "No purge", "BS": "Bailed", "GS": "Grab", "GSFD": "Grab, first draw",
+        "CS": "Composite", "PP": "Purge pump", "PER": "Peristaltic pump", "HNP": "Hand pump",
+        "DM": "Direct measure", "DPL": "Direct push, low-flow", "ISCO": "Automated sampler",
+        "EPGS": "Extension pole grab", "WL": "Water level meter", "SG": "Staff gauge",
+        "FM": "Flow meter", "IP": "Interface probe", "IS": "In situ", "NS": "No sample taken",
+        "NA": "Not applicable", "O": "Other", "UNK": "Unknown",
+    },
+    "sample_locations": {
+        "NA": "Not applicable", "T": "Inside tap", "OT": "Outside tap", "BE": "Before filters",
+        "BT": "Between filters", "AF": "After filters", "IN": "Treatment system influent",
+        "MP": "Treatment system midpoint", "EF": "Treatment system effluent", "PU": "Wellhead",
+        "PT": "Pressure tank", "AS": "After softener", "BK": "Bank", "BR": "Bridge", "D": "Dock",
+        "B": "Boat", "W": "Wading", "SH": "Shore access",
+    },
+    "treatment_statuses": {"N": "Not treated", "T": "Treated", "U": "Unknown", "NA": "Not applicable"},
+    "parameter_filtered": {"U": "Not filtered", "FF": "Filtered in the field", "FL": "Filtered in the lab",
+                           "NA": "Not applicable", "FUH": "Filtered, unknown", "UNK": "Unknown"},
+    "sample_type_qualifiers": {
+        "NA": "Not applicable", "DR": "Dry", "FZ": "Frozen", "DI": "Discontinued well",
+        "IA": "Inaccessible", "IN": "Insufficient sample", "BG": "Broken glassware",
+        "FP": "Free product", "IM": "Instrument malfunction", "OR": "Other reason",
+        "BKDA": "Background, documented anthropogenic", "BKDN": "Background, documented natural",
+        "BKU": "Background, undocumented", "S": "Split", "R": "Reanalysis", "DC": "Downcast",
+        "UC": "Upcast",
+    },
+}
+
+# the lookup sheet each value list is read from (refresh_from_upload)
+LIST_SHEETS = (
+    ("concentration_qualifiers", "CONCENTRATION_QUALIFIER_LUP"),
+    ("qc_types", "QA_QC_TYPE_LUP"),
+    ("units", "PARAMETER_UNITS_LUP"),
+    ("sample_types", "SAMPLE_TYPE_LUP"),
+    ("analysis_labs", "ANALYSIS_LAB_LUP"),
+    ("tests", "TEST_LUP"),
+    ("prep_methods", "PREP_METHOD_LUP"),
+    ("sample_collection_methods", "SAMPLE_COLLECTION_METHOD_LUP"),
+    ("sample_locations", "SAMPLE_LOCATION_LUP"),
+    ("treatment_statuses", "TREATMENT_LUP"),
+    ("parameter_filtered", "PARAMETER_FILTERED_LUP"),
+    ("sample_type_qualifiers", "SAMPLE_TYPE_QUALIFIER_LUP"),
+)
+# the lists whose descriptions the refresh keeps as words
+WORD_LISTS = ("sample_collection_methods", "sample_locations", "treatment_statuses",
+              "parameter_filtered", "sample_type_qualifiers", "units", "tests")
+
+# The reasons no sample was taken (field_contract.NO_SAMPLE_REASONS) as the
+# lookup's SAMPLE_TYPE_QUALIFIER codes (used with collection method NS).
+NO_SAMPLE_REASONS = {"dry": "DR", "frozen": "FZ", "inaccessible": "IA", "discontinued": "DI",
+                     "insufficient": "IN", "broken_glass": "BG", "free_product": "FP",
+                     "instrument": "IM", "other": "OR"}
+
+# Each field parameter (field_contract.SEED_PARAMETERS) as the lookup's CAS_LUP
+# lists it (DEP numbers and names), with its TEST (TEST_LUP) and RESULT_TYPE
+# (RESULT_TYPE_LUP: a meter reading is TRG, a water level PM). A water level
+# is taken with a water level meter, WL; at surface water a staff gauge, SG
+# (edd_field.water_level_method).
+FIELD_PARAMETERS = {
+    "ph": {"cas_no": "DEP1003", "parameter_name": "PH", "test": "FIELD", "result_type": "TRG"},
+    "temperature": {"cas_no": "DEP1028", "parameter_name": "TEMPERATURE", "test": "FIELD",
+                    "result_type": "TRG"},
+    "conductance": {"cas_no": "DEP1008", "parameter_name": "SPECIFIC CONDUCTANCE", "test": "FIELD",
+                    "result_type": "TRG"},
+    "turbidity": {"cas_no": "DEP1022", "parameter_name": "TURBIDITY", "test": "FIELD",
+                  "result_type": "TRG"},
+    "dissolved_oxygen": {"cas_no": "DEP1027", "parameter_name": "DISSOLVED OXYGEN", "test": "FIELD",
+                         "result_type": "TRG"},
+    "water_level": {"cas_no": "DEP8002", "parameter_name": "WATER LEVEL DEPTH", "test": "WL",
+                    "result_type": "PM", "collection_method": "WL"},
+}
+
+# Each unit a field parameter offers (field_contract.SEED_PARAMETERS) as the
+# PARAMETER_UNITS code; a unit whose code the format does not take converts:
+# (value + offset) * scale (offset 0 and scale 1 when absent). Degrees
+# Fahrenheit and millisiemens are in the lookup, but the regulator's examples
+# report DEG C and US/CM, so the readings are converted to those.
+FIELD_UNITS = {
+    "pH units": {"code": "STU"},
+    "\u00b0C": {"code": "DEG C"},
+    "\u00b0F": {"code": "DEG C", "offset": -32, "scale": 0.5555555556},
+    "\u00b5S/cm": {"code": "US/CM"},
+    "mS/cm": {"code": "US/CM", "scale": 1000},
+    "NTU": {"code": "NTU"},
+    "FNU": {"code": "FNU"},
+    "mg/L": {"code": "MG/L"},
+    "% saturation": {"code": "%"},
+    "ft below measuring point": {"code": "FMP"},
+}
+
 
 # which value list a code map's codes come from
 QUALIFIER_LIST = "concentration_qualifiers"
@@ -470,6 +631,7 @@ def seed_profile():
         "name": NAME, "base": PROFILE_ID, "format": PROFILE_ID, "state": STATE,
         "columns": list(EDD_COLUMNS), "aliases": {},
         "matrix_map": dict(MATRIX_MAP),
+        "source_matrix_map": copy.deepcopy(SOURCE_MATRIX_MAP),
         "weight_basis_map": {},
         "qualifier_map": copy.deepcopy(QUALIFIER_MAP),
         "qc_type_map": copy.deepcopy(QC_TYPE_MAP),
@@ -477,14 +639,27 @@ def seed_profile():
         "defaults": dict(DEFAULTS),
         "method_codes": copy.deepcopy(METHOD_CODES),
         "value_lists": copy.deepcopy(VALUE_LISTS),
+        "value_words": copy.deepcopy(VALUE_WORDS),
+        "no_sample_reasons": dict(NO_SAMPLE_REASONS),
+        "field_parameters": copy.deepcopy(FIELD_PARAMETERS),
+        "field_units": copy.deepcopy(FIELD_UNITS),
         "client_fields": copy.deepcopy(CLIENT_FIELDS),
         "notes": u"Seeded EGAD EDD v6.0 format. Clone to create sub-profiles.",
     }
 
 
+def text_of(description):
+    """A lookup description as words: the text before any parenthesis (the
+    lookup's usage notes), in sentence case."""
+    text = (u"%s" % (description or u"")).split("(")[0].strip()
+    return text[:1].upper() + text[1:].lower() if text else u""
+
+
 def refresh_from_upload(current, xlsx_bytes):
     """Re-read the state's lookup workbook into the value lists. Returns
-    (lists, {"updated": [...], "errors": [...]}); code maps are untouched."""
+    (lists, {"updated": [...], "errors": [...], "words": {list: {code:
+    words}}}); code maps are untouched. The words are the workbook's own
+    descriptions: the caller adds them for codes that have none."""
     try:
         import openpyxl
         import io as _io
@@ -501,61 +676,30 @@ def refresh_from_upload(current, xlsx_bytes):
 
     lookups = dict(current or {})
 
-    def _read_lup(sheet_name, col_idx=0):
+    def _read_lup(sheet_name):
+        """[(code, description)] of a lookup sheet."""
         if sheet_name not in wb.sheetnames:
             errors.append("{} sheet not found".format(sheet_name))
             return []
-        ws = wb[sheet_name]
-        vals = []
-        for i, row in enumerate(ws.iter_rows(values_only=True)):
+        pairs = []
+        for i, row in enumerate(wb[sheet_name].iter_rows(values_only=True)):
             if i == 0:
                 continue
-            v = row[col_idx]
+            v = row[0]
             if v is not None and str(v).strip():
-                vals.append(str(v).strip())
-        return vals
+                pairs.append((str(v).strip(), row[1] if len(row) > 1 else None))
+        return pairs
 
-    quals = _read_lup("CONCENTRATION_QUALIFIER_LUP", 0)
-    if quals:
-        lookups["concentration_qualifiers"] = quals
-        updated.append("concentration_qualifiers")
-
-    qcs = _read_lup("QA_QC_TYPE_LUP", 0)
-    if qcs:
-        lookups["qc_types"] = qcs
-        updated.append("qc_types")
-
-    units = _read_lup("PARAMETER_UNITS_LUP", 0)
-    if units:
-        lookups["units"] = units
-        updated.append("units")
-
-    stypes = _read_lup("SAMPLE_TYPE_LUP", 0)
-    if stypes:
-        lookups["sample_types"] = stypes
-        updated.append("sample_types")
-
-    labs = _read_lup("ANALYSIS_LAB_LUP", 0)
-    if labs:
-        lookups["analysis_labs"] = labs
-        updated.append("analysis_labs")
-
-    tests = _read_lup("TEST_LUP", 0)
-    if tests:
-        lookups["tests"] = tests
-        updated.append("tests")
-
-    preps = _read_lup("PREP_METHOD_LUP", 0)
-    if preps:
-        lookups["prep_methods"] = preps
-        updated.append("prep_methods")
-
-    scms = _read_lup("SAMPLE_COLLECTION_METHOD_LUP", 0)
-    if scms:
-        lookups["sample_collection_methods"] = scms
-        updated.append("sample_collection_methods")
+    words = {}
+    for list_name, sheet in LIST_SHEETS:
+        pairs = _read_lup(sheet)
+        if pairs:
+            lookups[list_name] = [code for code, _desc in pairs]
+            updated.append(list_name)
+            if list_name in WORD_LISTS:
+                words[list_name] = dict((code, text_of(desc)) for code, desc in pairs if text_of(desc))
 
     from senaite.pfas import lab_time
     lookups["last_refresh"] = lab_time.today().isoformat()
     lookups["last_refresh_filename"] = VALUE_LIST_SOURCE["file"]
-    return lookups, {"updated": updated, "errors": errors}
+    return lookups, {"updated": updated, "errors": errors, "words": words}

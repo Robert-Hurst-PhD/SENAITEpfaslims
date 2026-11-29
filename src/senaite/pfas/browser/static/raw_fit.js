@@ -309,7 +309,7 @@
   /* The fit of `opts.shape` ("gaussian" or "emg") at each of `opts.apexes`, summed on one straight
      line, over the samples nearest opts.start and opts.end, both included; judged as the worker
      judges it: by opts.limit, the largest multiple of the trace's baseline noise opts.noise the
-     residual's RMS may be, and the reported peak opts.pick (an index among the apexes as given)
+     residual's RMS may be, or opts.heightPct % of the reported peak's height, whichever is larger, and the reported peak opts.pick (an index among the apexes as given)
      against the detection floor opts.minSn. opts.fewest is the fewest samples the fit is made over.
      {components: [{area, se, mu, sigma, tau, apex, height}] in the order given, baseline [b0, b1,
      t0], span [t0, t1], ci_approx (the reported peak's approximate 95 % interval), residual_rms,
@@ -405,7 +405,17 @@
     out.residual_rms = rms;
     if (noise == null) { return refuse("no_noise"); }
     out.noise_multiple = noise > 0 ? rms / noise : (rms === 0 ? 0 : Infinity);
-    if (!(out.noise_multiple <= opts.limit)) { return refuse("residual", [out.noise_multiple, opts.limit]); }
+    /* within the method's limit or its share of the reported peak's height, whichever is larger
+       (peak_limits.fit_limit_for) */
+    var allowed = opts.limit;
+    if (opts.limit != null && opts.heightPct != null && noise > 0 && pick.height > 0) {
+      allowed = Math.max(opts.limit, opts.heightPct / 100 * pick.height / noise);
+    }
+    out.noise_multiple_limit = allowed;
+    if (!(out.noise_multiple <= allowed)) {
+      return allowed > opts.limit ? refuse("residual_share", [out.noise_multiple, allowed, opts.heightPct])
+                                  : refuse("residual", [out.noise_multiple, allowed]);
+    }
     out.sn = pick.height > 0 ? (noise > 0 ? pick.height / noise : Infinity) : 0;
     if (opts.minSn != null && !(out.sn >= opts.minSn)) { return refuse("floor", [opts.minSn]); }
     return out;

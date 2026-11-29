@@ -6,7 +6,7 @@ prints a kit CoC; every sample made under it carries the number (sample
 field CoCNumber). One record per number holds what belongs to the shipment,
 not to any one sample:
 
-    {"number", "client_uid", "client", "origin": "digital" | "paper",
+    {"number", "client_uid", "client", "origin": "digital" | "paper" | "field",
      "status": "open" | "submitted" | "received",
      "created_by", "created_at", "project", "project_number", "sampler",
      "carrier", "tracking", "seals" (a record made before custody seals
@@ -22,6 +22,23 @@ not to any one sample:
      "scan":      {"filename", "path", "by", "at"}        (paper CoC)
      "transcribed": {"by", "at"}                         (paper CoC)
      "log":       [{"at", "by", "what", "before", "after", "reason"}]}
+
+A field CoC (origin "field": one trip of a client's field sampler, opened by
+the phone's Start sampling, never by the lab) keeps "rows" empty, its
+samples in "samples", and adds:
+
+     "project_uid": the Project the trip samples,
+     "trip":      {"trip_id", "device_id", "sampler", "started_at",
+                   "started_offset_min", "ended_at", "ended_offset_min"},
+     "transfers": the relinquish entry also holds "relinquished_where":
+                  {"lat", "lon", "accuracy_m"}, the place of End trip,
+     "returned":  [{"by", "at", "reason"}] each return to the client,
+     "items":     {item_id: {"kind", "seq", "answer"}} every item the phone
+                  sent and the answer it was given, so a resend is harmless,
+     "field_entries": {"measurements": [...], "attempts": [...]} what has no
+                  lab sample of its own
+
+(shapes: field_contract and tests/fixtures/field/trip_coc.json).
 
 Who may change it: the client contact edits their own CoC
 until the lab receives it, every edit logged; after receipt only lab staff,
@@ -39,13 +56,18 @@ RECORD_PREFIX = "senaite.pfas.coc.r."
 OPEN, SUBMITTED, RECEIVED = u"open", u"submitted", u"received"
 # the word a CoC's status reads as on the page and in print
 STATUS_LABELS = {OPEN: u"Open", SUBMITTED: u"Submitted", RECEIVED: u"Received"}
-DIGITAL, PAPER = u"digital", u"paper"
+DIGITAL, PAPER, FIELD = u"digital", u"paper", u"field"
 
-# the field QC types a sample can be (NMED SOP-01-ECP-2025: field reagent
-# blank per event, field duplicate; trip blank where a project asks for one)
+# the field QC types a sample can be (the regulator's SOP: field reagent
+# blank per event, field duplicate; trip blank where a project asks for one).
+# An equipment blank and a source water blank are not offered until the
+# pipeline judges them: a kind with no worker role below is judged as an
+# ordinary sample, so FIELD_QC_TYPES and WORKER_FIELD_QC gain them together.
 FIELD_QC_TYPES = (u"Field reagent blank", u"Field duplicate", u"Trip blank")
 # each one's QC code, which an EDD profile translates into its format's code
-FIELD_QC_CODES = {u"Field reagent blank": "FB", u"Field duplicate": "FD", u"Trip blank": "TB"}
+# (the two blanks the phone can record are exported already)
+FIELD_QC_CODES = {u"Field reagent blank": "FB", u"Field duplicate": "FD", u"Trip blank": "TB",
+                  u"Equipment blank": "EB", u"Source water blank": "SWB"}
 # each one's role for the pipeline worker: FRB and TB are judged as blanks
 # (each against its own limit), FD is left out of a CCV count that counts
 # field samples only
@@ -132,7 +154,7 @@ def next_number(existing, year):
 
 def new_record(number, client_uid, client, origin, by, at):
     return {"number": number, "client_uid": client_uid or u"", "client": client or u"",
-            "origin": origin if origin in (DIGITAL, PAPER) else DIGITAL, "status": OPEN,
+            "origin": origin if origin in (DIGITAL, PAPER, FIELD) else DIGITAL, "status": OPEN,
             "created_by": by, "created_at": at, "project": u"", "project_number": u"",
             "sampler": u"", "carrier": u"", "tracking": u"",
             "rows": [], "samples": [], "transfers": [], "receipt": {}, "scan": {},

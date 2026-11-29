@@ -167,18 +167,34 @@ class PFASExtractionBatchView(ViewHelpers, BrowserView):
         return dict((r, n - held.get(r, 0)) for r, n in self.plan().items() if n > held.get(r, 0))
 
     def levels(self):
-        """[(label, value or None)] for the batch's matrix, in its unit."""
-        from senaite.pfas.calibration_levels import level_value
-        levels = self.profile().get("spike_levels") or {}
-        by_type = levels if ("LFSM" in levels or "LFB" in levels) else (levels.get(self.matrix()) or {})
-        out, seen = [], set()
-        for qc in (u"LFSM", u"LFB", u"LCS"):
-            for e in by_type.get(qc) or []:
-                lab = (e.get("label") or u"").strip()
-                if lab and lab not in seen:
-                    seen.add(lab)
-                    out.append((lab, level_value(e, self.unit())))
-        return out or [(u"Low", None), (u"Mid", None), (u"High", None)]
+        """[(label, value or None)] of the method's preset spikes for the
+        batch's matrix, in its unit (spike_presets); [] for a method that
+        takes the amount spiked as a whole number instead."""
+        from senaite.pfas import spike_presets
+        return [(label, value) for label, value, _a in spike_presets.presets(self.profile(), self.matrix(), self.unit())]
+
+    def preset_option(self, level):
+        """A preset's words in the drop-down: "Low, 50 ng/L", or "High,
+        amount not set"."""
+        from senaite.pfas import spike_presets
+        return spike_presets.option_text(level[0], level[1], self.unit())
+
+    def has_presets(self):
+        """Whether the method's spikes are chosen from its preset levels."""
+        from senaite.pfas import spike_presets
+        return spike_presets.uses_presets(self.profile())
+
+    def levels_for(self, m):
+        """[(label, amount or None)] of the preset spikes of the member's QC
+        kind (an LFSMD's are its LFSM's), in the batch's unit."""
+        from senaite.pfas import spike_presets
+        return spike_presets.levels_for(self.profile(), m.get("role"), self.matrix(), self.unit())
+
+    def preset_amounts(self):
+        """{(QC kind, level): amount or None} for a method with presets,
+        else None: each kind's level has its own amount."""
+        from senaite.pfas import spike_presets
+        return spike_presets.amounts(self.profile(), self.matrix(), self.unit())
 
     def size_limit(self):
         """The method's worksheet size with its box's state (limit_states)."""
@@ -198,7 +214,7 @@ class PFASExtractionBatchView(ViewHelpers, BrowserView):
         return words + (u" \u00b7 " + advisory if advisory else u"")
 
     def problems(self):
-        return eb.problems(self.members(), self.size_limit())
+        return eb.problems(self.members(), self.size_limit(), self.preset_amounts())
 
     def blank_matrix_lots(self):
         """The reference-material lots usable today: what a matrix blank is
@@ -401,7 +417,7 @@ class PFASExtractionBatchView(ViewHelpers, BrowserView):
             eb.save_requests(self.context, requests)
             return self._back(ok=u"%s made as %s" % (req["injection"], req["new_injection"]))
         elif action == "issue_labels":
-            held = eb.problems(members, self.size_limit())
+            held = eb.problems(members, self.size_limit(), self.preset_amounts())
             if held:
                 return self._back(error=u"Not issued: %s" % held[0])
             state = self.labels_state()
@@ -444,6 +460,8 @@ class PFASExtractionBatchView(ViewHelpers, BrowserView):
             locked = self.finalised()
             if not locked:
                 unit = self.unit()
+                presets = self.preset_amounts()
+                from senaite.pfas import spike_presets
                 for m in members:
                     if m.get("role") == u"Sample":
                         continue
@@ -451,8 +469,19 @@ class PFASExtractionBatchView(ViewHelpers, BrowserView):
                     for field in ("parent", "lfsm_of", "level", "lot"):
                         if (u"%s.%s" % (key, field)) in f:
                             m[field] = (f.get(u"%s.%s" % (key, field)) or u"").strip()
-                    if (u"%s.amount" % key) in f:
+                    if presets is not None:
+                        # a preset spike: its level is the spike, the amount the preset's
+                        if m.get("role") in eb.SPIKED and m.get("role") != u"LFSMD":
+                            value = spike_presets.amount_of(presets, m.get("role"), m.get("level"))
+                            m["amount"], m["unit"] = ((spike_presets.amount_text(value), unit)
+                                                      if value is not None else (u"", u""))
+                    elif (u"%s.amount" % key) in f:
+                        # no presets: the amount spiked, a whole number in the matrix's unit
                         amount = (f.get(u"%s.amount" % key) or u"").strip()
+                        why = spike_presets.amount_problem(amount)
+                        if why:
+                            return self._back(error=u"%s: %s" % (m.get("injection") or key, why))
+                        # the level a member holds is kept: the amount is the spike
                         m["amount"], m["unit"] = amount, (unit if amount else u"")
                 # each spike's lot and volume, on the members that record them
                 spikes = {}

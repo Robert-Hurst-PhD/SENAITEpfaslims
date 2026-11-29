@@ -382,8 +382,11 @@ def axis_window(judged, fallback=None):
     return (min(w[0] for w in wins), max(w[1] for w in wins))
 
 
+# a spiked QC point names its spike; every row carries the filters in force
+# (the Spike level among them), so the file cannot be read as another chart
 POINT_COLUMNS = (u"date", u"run", u"injection", u"analyte", u"value", u"unit", u"verdict", u"rule",
-                 u"kind", u"average", u"minus_2s", u"plus_2s", u"minus_3s", u"plus_3s", u"limits")
+                 u"kind", u"average", u"minus_2s", u"plus_2s", u"minus_3s", u"plus_3s", u"limits",
+                 u"spike", u"filters")
 
 
 def _limit_cells(d):
@@ -439,7 +442,8 @@ def point_rows(d):
                     u"value": None if nd else v, u"unit": d.get("unit") or u"",
                     u"verdict": _verdict(d, i, sev),
                     u"rule": u"; ".join(at("point_rules", i, []) + [u"%s (dismissed)" % l for l in at("point_dismissed", i, [])]),
-                    u"kind": at("point_kinds", i, u""), u"average": cells[u"average"],
+                    u"kind": at("point_kinds", i, u""), u"spike": at("spikes", i),
+                    u"filters": d.get("filters") or u"", u"average": cells[u"average"],
                     u"minus_2s": cells[u"minus_2s"], u"plus_2s": cells[u"plus_2s"],
                     u"minus_3s": cells[u"minus_3s"], u"plus_3s": cells[u"plus_3s"],
                     u"limits": cells[u"limits"]})

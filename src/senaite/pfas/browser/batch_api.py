@@ -293,7 +293,10 @@ class PFASBatchDilutionsView(BrowserView):
         members = extraction_batch.members_in_force(batch)
         # Spike pedigree rides along under a reserved key. A dilution id can
         # never collide with it: NAME_RE forbids a leading underscore.
-        spikes = extraction_batch.by_alias(get_spikes(batch), members)
+        # each spiked member's lot, volume and the lot's concentrations: the
+        # worker records the amount spiked per amount of sample from them
+        spikes = extraction_batch.by_alias(extraction_batch.with_spike_sources(
+            get_spikes(batch), members, spike_lot_values(portal)), members)
         if spikes:
             payload = dict(payload)
             payload["_spikes"] = spikes
@@ -334,6 +337,50 @@ class PFASBatchDilutionsView(BrowserView):
             payload = dict(payload)
             payload["_amendments"] = applied
         return json.dumps(payload)
+
+
+def spike_lot_values(portal):
+    """lot number -> {analyte: [ng/mL, "acid" | "typed"]} of the inventory
+    lot of that number (extraction_batch.lot_concentrations), None when the lot cannot be
+    read: the run then files a gap for its spikes. The lots are read once."""
+    cache = {}
+    state = {}
+
+    def lots():
+        if "by_lot" not in state:
+            from senaite.pfas.browser.bench_inventory import inventory_items
+            try:
+                items = inventory_items(portal)
+            except Exception as exc:                        # noqa: BLE001
+                logger.warning("spike lots: inventory unreadable: %s", exc)
+                items = []
+            state["by_lot"] = dict((i.get("lot_number"), i) for i in items if i.get("lot_number"))
+        return state["by_lot"]
+
+    def values(number):
+        if number in cache:
+            return cache[number]
+        out = None
+        item = lots().get(number)
+        try:
+            if item is not None:
+                from senaite.pfas import extraction_batch
+                from senaite.pfas.run_lots import PREPARED
+                if item.get("kind") == PREPARED:
+                    from senaite.pfas.browser.prepared_standards import _get
+                    out = extraction_batch.lot_concentrations(item, prepared=_get(portal, item.get("uid")) or {})
+                else:
+                    from senaite.pfas import certificate_values as cv
+                    from senaite.pfas.annotation_store import read_json
+                    from senaite.pfas.browser.reagents import _get_reagents_folder
+                    obj = _get_reagents_folder(portal).get(item.get("uid"))
+                    out = extraction_batch.lot_concentrations(item, certificate=read_json(obj, cv.KEY, {}) if obj is not None else None)
+        except Exception as exc:                            # noqa: BLE001
+            logger.warning("spike lot %s unreadable: %s", number, exc)
+            out = None
+        cache[number] = out
+        return out
+    return values
 
 
 class PFASInstrumentArchiveSweepView(BrowserView):

@@ -66,7 +66,8 @@ def _migrate_spike_levels(saved, dflt):
     sl = saved.get("spike_levels")
     if sl is None:
         return
-    if not ("LFB" in sl or "LFSM" in sl):
+    from senaite.pfas.spike_presets import is_flat
+    if not is_flat(sl):
         return  # already per-matrix
     matrices = (saved.get("supported_matrices")
                 or (dflt or {}).get("supported_matrices")
@@ -749,6 +750,9 @@ DEFAULT_PROFILES = {
         # unset limit refuses to judge instead of passing. See holding_time.py.
         "holding_times": {m: 14 for m in _EPA537_MATRICES},
         "spike_levels": _per_matrix_spike_levels(_EPA537_MATRICES),
+        # its spikes are chosen from its spike levels (spike_presets); the
+        # levels' amounts are the lab's to enter (VERIFY)
+        "extraction_batch": {"preset_spikes": True},
         "extraction_stages": [
             {
                 "id": "pre_setup",
@@ -1457,6 +1461,9 @@ def _load_saved(method_id, raw):
             "The method profile %s cannot be read. Restore it from Configuration "
             "History (Configuration > Configuration History) before it is used." % method_id)
     _migrate_spike_levels(saved, DEFAULT_PROFILES.get(method_id))
+    # whether its spikes are chosen from presets, seeded once from the method
+    from senaite.pfas import spike_presets
+    spike_presets.migrate(saved, DEFAULT_PROFILES.get(method_id))
     # the Engine's flag notes, stored before the rules held their flags
     _rule_flags.migrate(saved)
     # each limit box's state, seeded once from the rule, QC type or blank
@@ -1677,6 +1684,8 @@ def export_profiles_to_file(portal, path=None, extra_service=None):
                     if key not in profile and key not in _NOT_BACKFILLED:
                         profile[key] = copy.deepcopy(default_val)
                 _migrate_spike_levels(profile, dflt)
+                from senaite.pfas import spike_presets
+                spike_presets.migrate(profile, dflt)
                 # the worker reads each box's state as stored, seeded once
                 from senaite.pfas import limit_states
                 limit_states.migrate(profile)

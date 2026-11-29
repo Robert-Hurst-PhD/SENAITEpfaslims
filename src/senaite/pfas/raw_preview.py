@@ -80,7 +80,8 @@ REVIEW_RULES = (
     ("search_amp_sn", False, None, 0, False),
     ("search_smooth_pct", False, 50.0, 0, False),
     ("candidate_min_points", True, 3, 2, True),
-    ("candidate_min_fwhm_pct", False, 40.0, 0, False))
+    ("candidate_min_fwhm_pct", False, 40.0, 0, False),
+    ("peak_min_fwhm_pct", False, 50.0, 0, False))
 REVIEW_KEYS = tuple(rule[0] for rule in REVIEW_RULES)
 REVIEW_DEFAULTS = dict((rule[0], rule[2]) for rule in REVIEW_RULES)
 DEFAULT_SEARCH_AMP_SN = 3.0
@@ -134,8 +135,8 @@ def _classic_smoothing(y, smooth_points):
 
 def _adaptive_smoothing(y, m):
     """The adaptive engine's window, 2m + 1 points, when the trace holds more
-    than 2m + 3; else no smoothing."""
-    return 2 * m + 1 if len(y) > 2 * m + 3 else None
+    than 2m + 3; else, or at m 0 (smoothing off), no smoothing."""
+    return 2 * m + 1 if m >= 1 and len(y) > 2 * m + 3 else None
 
 
 def _smoothed(y, i, n):
@@ -268,7 +269,7 @@ def read_margin(engine, smooth_points=None, edge_points=None, m=None):
 def _engine_smoothing(engine, y, smooth_points=None, m=None):
     """The window the engine smooths the stored trace with (None: none)."""
     if engine == "adaptive":
-        return _adaptive_smoothing(y, max(int(m), 1))
+        return _adaptive_smoothing(y, max(int(m), 0))
     return _classic_smoothing(y, smooth_points)
 
 
@@ -523,7 +524,7 @@ def adaptive(t, y, start, end, baseline, m, levels=None, bounds=None, sigma=None
     s, e = _nearest(t, min(start, end)), _nearest(t, max(start, end))
     if e < s + 3:
         raise ValueError("the re-integration spans too few points")
-    m = max(int(m), 1)
+    m = max(int(m), 0)
     n = _adaptive_smoothing(y, m)
     sm = _memo(y, n)
     rise = _rise(sigma, amp)

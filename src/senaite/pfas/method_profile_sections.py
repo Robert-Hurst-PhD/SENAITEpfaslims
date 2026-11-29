@@ -19,6 +19,7 @@ from senaite.pfas import config_forms as cf
 from senaite.pfas import lab_time
 from senaite.pfas import calibration_fit as _cfit
 from senaite.pfas import method_proposals as _mp
+from senaite.pfas import peak_limits as _peak_limits
 from senaite.pfas.qc_names import QC_NAMES
 from senaite.pfas.qc import rules as _rules
 
@@ -454,6 +455,12 @@ EXTRACTION_BATCH = cf.Section(
                  help=u"Blank: no limit."),
         cf.Field("count_qc", u"QC samples count towards the worksheet size", kind=cf.BOOL,
                  help=u"On: the QC samples count towards the most per worksheet."),
+    ]), (u"Spikes", [
+        # spike_presets: on, a spiked QC sample is given one of the method's
+        # spike levels; off, the amount spiked is entered as a whole number
+        cf.Field("preset_spikes", u"Spikes are chosen from the spike levels", kind=cf.BOOL,
+                 help=u"On: an LFB, LCS, LFSM or LFSMD is given one of the Spike levels. "
+                      u"Off: the amount spiked is entered as a whole number."),
     ])])
 
 
@@ -2247,7 +2254,11 @@ def _spike_collection(qc):
                 if old is not None and _cl().level_value(old, unit) == r.get(m):
                     levels.append(old)              # unchanged: kept as stored
                 else:
-                    levels.append({"label": r["label"], "value": r.get(m)})
+                    # a preset spike keeps the analytes it holds (spike_presets)
+                    new = {"label": r["label"], "value": r.get(m)}
+                    if old is not None and old.get("analytes"):
+                        new["analytes"] = list(old["analytes"])
+                    levels.append(new)
             if not had and all(_cl().level_value(l, unit) is None for l in levels):
                 continue                     # nothing entered: nothing created
             per[qc] = levels
@@ -3117,8 +3128,8 @@ INTEGRATION_HELP = {
     u"lims": u"the LIMS's results are reported; the vendor's export is kept for comparison"}
 
 # how a peak's area is measured: the method default and a compound's own
-INTEGRATION_AREAS = [(u"trapezoid", u"Baseline and trapezoid"), (u"gaussian", u"Gaussian fit"),
-                     (u"emg", u"Exponentially modified Gaussian fit")]
+INTEGRATION_AREAS = [(u"trapezoid", u"Baseline and trapezoid"), (u"gaussian", u"Symmetric peak fit"),
+                     (u"emg", u"Tailing peak fit")]
 
 # how the peaks are found: an unset engine is Classic
 INTEGRATION_ENGINES = [(u"classic", u"Classic"), (u"adaptive", u"Adaptive")]
@@ -3185,10 +3196,17 @@ REVIEW_FIELDS = [
      u"by hand. " + APEX_CHOICE_FLOOR),
     ("candidate_min_fwhm_pct", u"Smallest candidate width", False, u"%", None,
      u"A candidate narrower than this share of the automatic peak's half-width is not offered. " +
-     APEX_CHOICE_FLOOR)]
+     APEX_CHOICE_FLOOR),
+    ("peak_min_fwhm_pct", u"Smallest peak width", False, u"%", None,
+     u"A peak found in a sample narrower at half height than this share of the compound's median "
+     u"half-width in the run's calibrators is no peak of the compound: the result is N.D., marked as a "
+     u"refused peak. A peak taller than the tallest calibrator's is not judged by width.")]
 # the edge points set Classic's automatic peaks: a field of the method's
 # defaults beside the smoothing, not of the review's group
 ENGINE_REVIEW_FIELDS = ("edge_points",)
+# the narrowest peak a sample's automatic peak may be: it moves automatic
+# peaks under either engine, so it is a method default, not a review rule
+PEAK_FLOOR_FIELDS = ("peak_min_fwhm_pct",)
 
 
 def _review_default(key, own=False):
@@ -3236,13 +3254,14 @@ INTEGRATION = cf.Section(
                      choice_help={u"classic": u"a fixed smoothing finds each peak in its window",
                                   u"adaptive": u"the slope of the signal finds each peak and its shoulders"}),
             cf.Field("smooth_points", u"Smoothing", kind=cf.INT, unit=u"points", words=[AUTO],
-                     help=u"Savitzky-Golay width, an odd number of points, or auto under Adaptive; "
-                          u"finds the peak, never measures it"),
+                     help=u"Savitzky-Golay width, an odd number of points, 0 or 1 for none, or auto under "
+                          u"Adaptive; finds the peak, never measures it"),
         ] + [_review_field(f, show_if=CLASSIC) for f in REVIEW_FIELDS if f[0] in ENGINE_REVIEW_FIELDS] + [
             cf.Field("baseline", u"Baseline", kind=cf.CHOICE, show_if=CLASSIC,
                      choices=[(u"valley", u"Valley to valley"), (u"drop", u"Flat at the lower edge")]),
             cf.Field("area", u"Area", kind=cf.CHOICE, choices=INTEGRATION_AREAS),
             cf.Field("min_sn", u"Smallest signal-to-noise reported", greater_than=0),
+        ] + [_review_field(f) for f in REVIEW_FIELDS if f[0] in PEAK_FLOOR_FIELDS] + [
             cf.Field("mz_tolerance", u"Transition tolerance", unit=u"m/z", greater_than=0,
                      help=u"How far a file's transition may be from the method's, on Q1 and Q3"),
             # one window rule for every compound (rt_window); blank keeps
@@ -3258,7 +3277,7 @@ INTEGRATION = cf.Section(
                      show_if=ADAPTIVE, help=u"The qualifier peak's apex lies this close to the quantifier's"),
             cf.Field("fit_max_dev_pct", u"Largest fit deviation", unit=u"%", greater_than=0,
                      show_if=FITTED,
-                     help=u"A Gaussian or EMG area further than this from the trapezoid falls back to it"),
+                     help=u"A fitted area further than this from the trapezoid falls back to it"),
             cf.Field("rt_anchor", u"Expected time", kind=cf.CHOICE, choices=RT_ANCHORS, widget=u"seg",
                      show_if=ADAPTIVE,
                      choice_help={u"fixed": u"each peak is sought at its own retention time",
@@ -3282,11 +3301,35 @@ INTEGRATION = cf.Section(
             # badge and gates nothing
             cf.Field("fit_accept_score", u"Score to accept a fit", kind=cf.INT, minimum=1, maximum=100,
                      resolved=_lab_fit_accept_score,
-                     help=u"A fit scoring this or more is accepted; blank uses the lab's default")]),
+                     help=u"A fit scoring this or more is accepted; blank uses the lab's default"),
+            # the fit score's edges check: an edge is back to the baseline
+            # within the larger of 3 x the noise and this share of the height
+            cf.Field("edge_height_pct", u"Edge allowance, share of the peak height", unit=u"%", greater_than=0,
+                     resolved=lambda profile, env=None: _peak_limits.EDGE_HEIGHT_PCT,
+                     help=u"A fit's edge counts as back to the baseline within the larger of 3 times the noise "
+                          u"and this share of the peak's height; blank: %g %%" % _peak_limits.EDGE_HEIGHT_PCT),
+            # a curve fit passes within the fit limit or this share of the
+            # fitted peak's height, whichever is larger
+            cf.Field("fit_height_pct", u"Fit allowance, share of the peak height", unit=u"%", greater_than=0,
+                     resolved=lambda profile, env=None: _peak_limits.FIT_HEIGHT_PCT,
+                     help=u"A curve fit passes when its residual is within the larger of the fit limit and this "
+                          u"share of the fitted peak's height; blank: %g %%" % _peak_limits.FIT_HEIGHT_PCT),
+            # a flat, clipped top marks a peak saturated
+            cf.Field("saturation_min_s", u"Saturated top, shortest flat run", unit=u"s", greater_than=0,
+                     resolved=lambda profile, env=None: _peak_limits.SATURATION_MIN_S,
+                     help=u"A peak whose raw signal holds its highest value, within one count, over consecutive "
+                          u"points spanning this long is saturated: kept, flagged, never refused for its width; "
+                          u"blank: %g s" % _peak_limits.SATURATION_MIN_S),
+            # and only a flat top that is genuinely high
+            cf.Field("saturation_min_sn", u"Saturated top, lowest height", unit=u"x noise", greater_than=0,
+                     resolved=lambda profile, env=None: _peak_limits.SATURATION_MIN_SN,
+                     help=u"A flat top counts as saturated only when it stands at least this many times the "
+                          u"baseline noise above the baseline; a flat top at blank level is not; blank: %g" %
+                          _peak_limits.SATURATION_MIN_SN)]),
         # the rules the review applies when a baseline is dropped or a
         # candidate is offered: a blank is the default drawn muted in the box
         (u"Peak review: baseline and candidates", [
-            _review_field(f) for f in REVIEW_FIELDS if f[0] not in ENGINE_REVIEW_FIELDS])])
+            _review_field(f) for f in REVIEW_FIELDS if f[0] not in ENGINE_REVIEW_FIELDS + PEAK_FLOOR_FIELDS])])
 
 INTEGRATION_PEAK_MODES = [(u"single", u"Single peak"), (u"pair", u"Co-eluting pair"),
                           (u"summed", u"Summed isomers")]
@@ -3425,8 +3468,8 @@ def _integration_row(row, values):
     # what no engine takes; each engine's own rule is check_integration's,
     # which sees the engine saved with it
     n = values.get(u"f__smooth_points")
-    if n not in (None, AUTO) and (int(n) % 2 == 0 or int(n) < 3):
-        return u"%s: smoothing is auto or an odd number of points, 3 or more." % kw
+    if n not in (None, AUTO) and int(n) not in NO_SMOOTHING and (int(n) % 2 == 0 or int(n) < 3):
+        return u"%s: smoothing is auto, none (0 or 1 point) or an odd number of points, 3 or more." % kw
     return None
 
 
@@ -3489,18 +3532,25 @@ INTEGRATION_ANALYTES = cf.Table(
     check=_integration_row, row_heading=u"Compound")
 
 
+# a smoothing of 0 or 1 point is none: the engine reads the raw trace
+NO_SMOOTHING = (0, 1)
+
+
 def _smoothing_error(n, engine):
-    """Why `n` is not a smoothing `engine` takes, or None. Classic: an odd
-    number of points, 5 or more. Adaptive: auto or an odd number, 3 or more."""
+    """Why `n` is not a smoothing `engine` takes, or None. Either engine:
+    none, 0 or 1 point (NO_SMOOTHING). Classic: an odd number of points, 5
+    or more. Adaptive: auto or an odd number, 3 or more."""
     if n in (None, u""):
+        return None
+    if n != AUTO and int(n) in NO_SMOOTHING:
         return None
     if engine == u"adaptive":
         if n == AUTO or (int(n) % 2 == 1 and int(n) >= 3):
             return None
-        return u"smoothing is auto or an odd number of points, 3 or more"
+        return u"smoothing is auto, none (0 or 1 point) or an odd number of points, 3 or more"
     if n != AUTO and int(n) % 2 == 1 and int(n) >= 5:
         return None
-    return u"smoothing is an odd number of points, 5 or more; auto is Adaptive only"
+    return u"smoothing is none (0 or 1 point) or an odd number of points, 5 or more; auto is Adaptive only"
 
 
 def _partner_pairs(profile):

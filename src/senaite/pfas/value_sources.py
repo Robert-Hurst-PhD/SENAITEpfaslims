@@ -163,6 +163,11 @@ SOURCES = [
           "CAS parameter list for analyte codes; the weight-basis codes WET, DRY, LIP and NA from "
           "the version 6 data element dictionary, Appendix 1. Which basis a matrix is reported "
           "on is the laboratory's setting."),
+    _note("EDD field data",
+          "The state's EDD manual, version 6.0, the field data sections, Appendices 1 and 2, and its lookup tables workbook",
+          "The field sampler's columns of the EDD: the sample-type, collection-method, location, "
+          "treatment, filtered and qualifier codes, the field parameter codes and units, and the "
+          "no-sample reasons. A meter's lower range is the laboratory's setting in the Field plan."),
     _note("EPA 1633A calibration verification", "EPA 1633A, §14.3.3, §9.7, §9.9",
           "Calibration verification recovery 70 to 130 %. There is no separate initial "
           "verification criterion, so it is judged with the continuing window. Matrix spikes and "

@@ -285,6 +285,9 @@ def declare_all(portal=None):
         return
     declare_all._done = True
 
+    from senaite.pfas import field_settings
+    field_settings.declare()
+
     # ── Thresholds & schedules ───────────────────────────────────────────────
     # The site language: Plone's own setting, edited on Time & Language
     _link("site.language", u"Site language", GROUP_WORDING, KIND_CHOICE,

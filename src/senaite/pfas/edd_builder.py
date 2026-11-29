@@ -173,6 +173,16 @@ class EDDBuilder(object):
         self._valid_qualifiers = set(prof.get("valid_qualifiers") or
                                      (section(prof, "value_lists") or {}).get(fmt.QUALIFIER_LIST) or [])
 
+    @staticmethod
+    def _point_facts(ar):
+        """The sample point's facts for the EDD (edd_field.point_facts)."""
+        from senaite.pfas import edd_field
+        try:
+            sp = ar.getSamplePoint()
+        except AttributeError:
+            sp = None
+        return edd_field.point_facts(sp) if sp else None
+
     def _get_method_cfg(self, method_id):
         """The profile's codes for the method; with none, a BLOCKING error
         naming the method (once per export) and no codes."""
@@ -333,6 +343,8 @@ class EDDBuilder(object):
         self._rounding_errors = []
         self._qualifier_errors = []
         self._method_errors = []
+        self._source_errors = []
+        self._withheld = {}
         self._methods_without_codes = set()
         self._tz_warned = False
 
@@ -353,6 +365,10 @@ class EDDBuilder(object):
         # ── Collect field sample rows from the client's ARs in the batch ─────
         ars = self.batch_samples(batch_obj, client_obj)
 
+        self._batch_sources = set(
+            p["water_source"] for p in (self._point_facts(ar) for ar in ars)
+            if p and p["water_source"])
+
         # Resolve the BATCH's method profile once: core Method via the
         # bridge, else the batch's extraction/run annotations. Rows speak the
         # batch's method, never client defaults.
@@ -367,28 +383,15 @@ class EDDBuilder(object):
             rows_data.extend(ar_rows)
 
         # ── Produce CSV (shaped by the EDD profile) ──────────────────────────
-        prof = getattr(self, "_edd_profile", None) or {}
-        out_cols = [c for c in (prof.get("columns") or EDD_COLUMNS)
-                    if c in EDD_COLUMNS] or list(EDD_COLUMNS)
-        aliases = prof.get("aliases") or {}
-        idx = dict((c, i) for i, c in enumerate(EDD_COLUMNS))
-        header = [aliases.get(c, c) for c in out_cols]
-        csv_rows = [header]
-        row_number = 0
-
-        for rd in rows_data:
-            row_number += 1
-            is_qc = rd.get("qc_type", "NA") != "NA"
-            full_vals = _row_to_list(rd)          # the format's superset order
-            # validation runs on the FULL superset (the format's semantics);
-            # output is then subset/reordered/aliased per the profile
-            errs = _validate_row(full_vals, row_number, is_qc)
-            all_errors.extend(errs)
-            csv_rows.append([full_vals[idx[c]] for c in out_cols])
+        csv_rows, row_errors = self._csv_rows(rows_data)
+        all_errors.extend(row_errors)
 
         all_errors.extend(getattr(self, "_rounding_errors", []))
         all_errors.extend(getattr(self, "_qualifier_errors", []))
         all_errors.extend(getattr(self, "_method_errors", []))
+        all_errors.extend(getattr(self, "_source_errors", []))
+        from senaite.pfas import edd_field
+        all_errors.extend(edd_field.withheld_errors(getattr(self, "_withheld", None)))
         for matrix in sorted(getattr(self, "_unmapped_matrices", set())):
             all_errors.append({
                 "row": 0,
@@ -410,24 +413,56 @@ class EDDBuilder(object):
                 "type": "Lab",
             })
 
-        # Python 2.7 CSV: writer expects byte strings; encode unicode as utf-8
-        buf = io.BytesIO()
-        writer = csv.writer(buf)
-        for r in csv_rows:
-            encoded = []
-            for v in r:
-                if v is None:
-                    encoded.append(b"")
-                else:
-                    cell = u"{0}".format(v)
-                    encoded.append(cell.encode("utf-8"))
-            writer.writerow(encoded)
-
-        csv_str = buf.getvalue().decode("utf-8")
+        csv_str = self._csv_text(csv_rows)
 
         filename = self.filename_for_batch(batch_id, client_cfg)
         return (csv_str, all_errors, filename)
 
+
+    def _csv_rows(self, rows_data):
+        """([header, row, ...] shaped by the profile, [row errors]): each
+        row is checked as its kind (lab, qc, field, no_sample)."""
+        prof = getattr(self, "_edd_profile", None) or {}
+        out_cols = [c for c in (prof.get("columns") or EDD_COLUMNS)
+                    if c in EDD_COLUMNS] or list(EDD_COLUMNS)
+        aliases = prof.get("aliases") or {}
+        idx = dict((c, i) for i, c in enumerate(EDD_COLUMNS))
+        header = [aliases.get(c, c) for c in out_cols]
+        csv_rows = [header]
+        errors = []
+        row_number = 0
+
+        for rd in rows_data:
+            row_number += 1
+            is_qc = rd.get("qc_type", "NA") != "NA"
+            full_vals = _row_to_list(rd)          # the format's superset order
+            # validation runs on the FULL superset (the format's semantics);
+            # output is then subset/reordered/aliased per the profile
+            errors.extend(_validate_row(full_vals, row_number, is_qc, rd.get("_kind") or "lab"))
+            csv_rows.append([full_vals[idx[c]] for c in out_cols])
+        return csv_rows, errors
+
+    @staticmethod
+    def _csv_text(csv_rows):
+        if str is bytes:
+            # Python 2.7 CSV: writer expects byte strings; encode unicode as utf-8
+            buf = io.BytesIO()
+            writer = csv.writer(buf)
+            for r in csv_rows:
+                encoded = []
+                for v in r:
+                    if v is None:
+                        encoded.append(b"")
+                    else:
+                        cell = u"{0}".format(v)
+                        encoded.append(cell.encode("utf-8"))
+                writer.writerow(encoded)
+            return buf.getvalue().decode("utf-8")
+        buf = io.StringIO(newline="")
+        writer = csv.writer(buf)
+        for r in csv_rows:
+            writer.writerow([u"" if v is None else u"{0}".format(v) for v in r])
+        return buf.getvalue()
 
     def batch_samples(self, batch_obj, client_obj=None):
         """The batch's samples an export of `client_obj` holds: only that
@@ -471,6 +506,18 @@ class EDDBuilder(object):
                 "").strip() == "Dilution":
             return []
 
+        # what the field record gives this sample (one helper, for both
+        # export paths); a sample at a point still to be registered is left
+        # out, and the export says so
+        from senaite.pfas import edd_field
+        facts = edd_field.facts_for(ar)
+        if facts["point"] is not None and facts["point"]["needs_registration"]:
+            if getattr(self, "_withheld", None) is None:
+                self._withheld = {}
+            self._withheld.setdefault(facts["point"]["name"], []).append(ar.getId())
+            return []
+        project_site = facts["site"] or project_site
+
         # Sample-level values
         lab_sample_id = ar.getId()
         client_sample_id = (
@@ -486,36 +533,6 @@ class EDDBuilder(object):
                 sample_time = dt
         except AttributeError:
             pass
-
-        # Sample point name
-        sample_point_name = ""
-        try:
-            sp = ar.getSamplePoint()
-            if sp:
-                sample_point_name = sp.Title() or ""
-        except AttributeError:
-            pass
-
-        # Sample type code: the sample's matrix (its core Sample Type, from
-        # the CoC) through the profile's matrix map
-        try:
-            st = ar.getSampleType()
-            mm = (getattr(self, "_edd_profile", {}) or {}).get(
-                "matrix_map") or {}
-            sample_type_code = mm.get(st.Title() if st else "", "")
-        except AttributeError:
-            sample_type_code = ""
-        # No silent fallback: a wrong matrix code on a regulatory submission
-        # is worse than a late one, so an unmapped matrix is recorded and the
-        # export refuses, naming it, exactly as a PLACEHOLDER CAS does.
-        if not sample_type_code:
-            st_title = ""
-            try:
-                st = ar.getSampleType()
-                st_title = (st.Title() or "") if st else ""
-            except AttributeError:
-                st_title = ""
-            self._unmapped_matrices.add(st_title or "(no sample type)")
 
         # QC type: the sample's own QC role, else the CoC's field QC, else a
         # QC marker in its sample type's title
@@ -553,18 +570,47 @@ class EDDBuilder(object):
         code_qc_type = self._translate_qc_type(our_qc_type)
         is_qc_sample = code_qc_type != "NA"
 
+        # Sample type code: the sample's matrix (its core Sample Type, from
+        # the CoC) through the profile's matrix map; drinking water takes
+        # the code of its point's water source
+        st_title = ""
+        try:
+            st = ar.getSampleType()
+            st_title = (st.Title() or "") if st else ""
+        except AttributeError:
+            st_title = ""
+        mm = (getattr(self, "_edd_profile", {}) or {}).get("matrix_map") or {}
+        source_map = section(getattr(self, "_edd_profile", {}) or {}, "source_matrix_map") or {}
+        point = facts["point"]
+        if point is None and is_qc_sample:
+            # a lab QC sample has no point: it is of the batch's water, when
+            # the batch's samples agree on one source
+            sources = getattr(self, "_batch_sources", None) or set()
+            if len(sources) == 1:
+                point = {"name": u"", "water_source": next(iter(sources))}
+        from senaite.pfas import edd_field
+        sample_type_code, source_problem = edd_field.sample_type_code(
+            st_title, mm, source_map, point)
+        if source_problem:
+            # a wrong matrix code on a regulatory submission is worse than a
+            # late one: the export refuses, naming the sample
+            if getattr(self, "_source_errors", None) is None:
+                self._source_errors = []
+            self._source_errors.append({
+                "row": 0, "field": "SAMPLE_TYPE", "type": "BLOCKING",
+                "message": u"{0}: {1}".format(lab_sample_id, source_problem)})
+        # No silent fallback: a wrong matrix code on a regulatory submission
+        # is worse than a late one, so an unmapped matrix is recorded and the
+        # export refuses, naming it, exactly as a PLACEHOLDER CAS does.
+        if not sample_type_code and not source_problem:
+            self._unmapped_matrices.add(st_title or "(no sample type)")
+
         # A QC sample carries the matrix of the batch it belongs to: QC_TYPE
         # marks a row as QC, the matrix column says what the matrix was.
-        if is_qc_sample:
-            edd_sample_type = sample_type_code
-            edd_spn = "QC"
-            edd_scm = "NA"
-            edd_location = "NA"
-        else:
-            edd_sample_type = sample_type_code
-            edd_spn = sample_point_name or lab_sample_id
-            edd_scm = lab.get("default_sample_collection_method", "LFS")
-            edd_location = "NA"
+        edd_sample_type = sample_type_code
+        field_qc_words = ar.getField("FieldQCType").get(ar) if ar.getField("FieldQCType") else u""
+        cols = edd_field.sample_columns(facts, lab, is_qc_sample, field_qc_words or u"",
+                                        lab_sample_id, client_sample_id)
 
         # Analysis / prep dates are set per analysis below: its injection's
         # acquisition time and its extraction's finish.
@@ -603,11 +649,6 @@ class EDDBuilder(object):
             self._unset_weight_basis.add(matrix_title or "(no sample type)")
             weight_basis = ""
 
-        treatment_status = lab.get("default_treatment_status", "N")
-        sampled_by = lab.get("sampled_by", "")
-        parameter_filtered = lab.get("default_parameter_filtered", "U")
-        if is_qc_sample:
-            parameter_filtered = "NA"
 
         # ── Per-analyte rows ──────────────────────────────────────────────────
         analyses = ar.getAnalyses(full_objects=True)
@@ -688,8 +729,8 @@ class EDDBuilder(object):
 
             row = {
                 "project_site": project_site,
-                "sample_point_name": edd_spn,
-                "sample_id": client_sample_id,
+                "sample_point_name": cols["sample_point_name"],
+                "sample_id": cols["sample_id"],
                 "lab_sample_id": lab_sample_id,
                 "analysis_lab": analysis_lab,
                 "sample_date": sample_date,
@@ -707,11 +748,11 @@ class EDDBuilder(object):
                 "rpd": None,
                 "test": test_code,
                 "parameter_qualifier": "",
-                "parameter_filtered": parameter_filtered,
-                "sample_collection_method": edd_scm,
-                "sample_location": edd_location,
-                "treatment_status": treatment_status,
-                "sampled_by": sampled_by,
+                "parameter_filtered": cols["parameter_filtered"],
+                "sample_collection_method": cols["sample_collection_method"],
+                "sample_location": cols["sample_location"],
+                "treatment_status": cols["treatment_status"],
+                "sampled_by": cols["sampled_by"],
                 "idl": None,
                 "mdl": mdl_val,
                 "dilution_factor": dilution_factor,
@@ -723,6 +764,7 @@ class EDDBuilder(object):
                 "prep_date": prep_date,
                 "prep_time": prep_time,
                 "weight_basis": weight_basis,
+                "sample_comment": cols["sample_comment"],
             }
             rows.append(row)
 
@@ -749,13 +791,54 @@ class EDDBuilder(object):
             return {}, set()
         return dict((r["keyword"], r) for r in smp.get("rows") or []), reported
 
+    def generate_from_trip(self, coc_number, client_obj=None, profile_id=None):
+        """The field data EDD of one field CoC: its field measurement,
+        water level and no-sample rows, in a file of their own (one trip, one
+        project, one site; never in a batch's EDD). Returns (csv_text, errors,
+        filename). A trip with only attempts still has its file."""
+        from senaite.pfas import edd_field
+        client_cfg = get_client_settings(client_obj) if client_obj is not None else {}
+        self._profile_override = profile_id
+        self._use_profile(client_cfg, profile_id)
+        self._source_errors, self._withheld = [], {}
+
+        def refuse(message):
+            return (u"", [{"row": 0, "field": "PROJECT/SITE", "type": "BLOCKING", "message": message}], u"")
+
+        if getattr(_formats.format_of(self._edd_profile), "generate", None) is not None:
+            return refuse(u"This EDD profile writes its own delivery; the field data EDD is written "
+                          u"in the delivery format")
+        facts = edd_field.trip_facts(self.portal, coc_number)
+        if facts is None:
+            return refuse(u"There is no field CoC {0}".format(coc_number))
+        if client_obj is not None and facts["client_uid"] != client_obj.UID():
+            # an EDD sent to a client holds only that client's data
+            return refuse(u"{0} is not a CoC of this client".format(coc_number))
+        site = (facts["site"] or client_field(client_cfg, "project_site") or
+                (client_obj.Title() if client_obj is not None else u"") or u"")
+        rows, problems = edd_field.trip_rows(dict(facts, site=site), self._edd_profile, self._lab_cfg)
+        csv_rows, row_errors = self._csv_rows(rows)
+        errors = list(problems) + list(row_errors)
+        return (self._csv_text(csv_rows), errors, self.filename_for_trip(coc_number, client_cfg))
+
+    def filename_for_trip(self, coc_number, client_cfg=None):
+        """{CLIENT_ID}_{CoC number}_{YYYYMMDD}_FIELD_EDD.csv, without the
+        client when it has no project site."""
+        from senaite.pfas import lab_time
+        today = lab_time.today().strftime("%Y%m%d")
+        number = (coc_number or u"").replace("/", "-").replace(" ", "_")
+        client_id = (client_field(client_cfg, "project_site") or u"").replace(" ", "_")[:20]
+        if client_id:
+            return u"{0}_{1}_{2}_FIELD_EDD.csv".format(client_id, number, today)
+        return u"{0}_{1}_FIELD_EDD.csv".format(number, today)
+
     def filename_for_batch(self, batch_id, client_cfg=None):
         """
         Filename convention: {CLIENT_ID}_{SDG}_{YYYYMMDD}_EDD.csv
         Falls back to batch_id if client info unavailable.
         """
         from senaite.pfas import lab_time
-        today = lab_time.today().strftime("%Y%m%d")
+        today = lab_time.today().isoformat().replace("-", "")
         if client_cfg:
             self._use_profile(client_cfg, getattr(self, "_profile_override", None))
         sdg = self._build_sdg(batch_id).replace("/", "-").replace(" ", "_")

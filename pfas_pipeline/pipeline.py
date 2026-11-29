@@ -265,6 +265,24 @@ def apply_extract_corrections(rows, method_id, matrix, sample_amounts=None,
     return rows
 
 
+def quantitation_limit(profile, analyte, matrix, acid_basis=None, fold=None, row_rl=None):
+    """(limit, where) a numeric result is judged BLoQ against: the limit
+    the certificate prints, the method's RL for the reported analyte in this
+    matrix (typed, else its default from the lowest calibrator) times a
+    dilution's fold, where "method"; only where the method has no RL for the
+    analyte, the instrument row's own limit, where "row"; (None, "") when
+    there is neither. The one rule the qualifier and its working both read."""
+    rl = None
+    if profile is not None:
+        rl_matrix = _addon("report_limits").canonical_matrix(profile._profile_data(), matrix or "")
+        rl = profile.reporting_limits(analyte, rl_matrix, acid_basis)[0]
+    if rl is not None:
+        return _addon("report_limits").scaled_rl(rl, fold), "method"
+    if row_rl is not None:
+        return row_rl, "row"
+    return None, ""
+
+
 def row_factor(row):
     """The product of the factors applied to a row's reading (salt, sample
     basis): what a reading kept before them is multiplied by to stand
@@ -389,13 +407,19 @@ def build_summary(batch: Batch) -> list[SummaryResult]:
     mb_conc = {r.compound_name: reported_conc(r)
                for r in mb_rows if r.injection_name == chosen_mb}
 
-    # Surrogate-flagged injections (from IS results)
-    # Keyed by KEYWORD so a surrogate failure is found whichever spelling the
-    # instrument used for it.
-    sur_injections = {
-        (keyword_for(res.is_compound or ""), res.injection_name)
-        for res in batch.is_results if res.flag
-    }
+    # The labelled standards that failed in an injection, each by the check
+    # that judges it: an injection standard by its response (the IS
+    # results, its box Enforced), remarked "IS"; a surrogate by its recovery (outside its
+    # window, its box Enforced), remarked "SUR". A result quantified on a
+    # failed standard carries its remark. Keyed by KEYWORD so a failure is
+    # found whichever spelling the instrument used for it.
+    sur_injections = dict(
+        ((keyword_for(e.get("compound") or ""), e.get("injection_name")), "SUR")
+        for e in getattr(batch, "surrogate_results", None) or []
+        if e.get("status") == "outside" and not e.get("guidance"))
+    sur_injections.update(
+        ((keyword_for(res.is_compound or ""), res.injection_name), "IS")
+        for res in batch.is_results if res.flag and not getattr(res.flag, "advisory", False))
 
     # Field samples AND the QC samples registered as samples in their own
     # right: every analysis gets a result filed, or the worksheet cannot be
@@ -451,8 +475,6 @@ def build_summary(batch: Batch) -> list[SummaryResult]:
         _conf_profile._profile_data() if _conf_profile is not None else {})
     from .method_profiles import get_labelled_roles as _labelled_roles
     _std_roles = _labelled_roles(_method)
-    _rl_matrix = (_addon("report_limits").canonical_matrix(_conf_profile._profile_data(), _matrix)
-                  if _conf_profile is not None else _matrix)
 
     def _bloq(conc, qualifier, reported_name, row_rl=None, fold=None):
         """The qualifier a numeric result reads: below quantitation is
@@ -465,13 +487,12 @@ def build_summary(batch: Batch) -> list[SummaryResult]:
         A qualifier other than BLoQ (ALoQ, < LOD, ...) is kept."""
         if conc is None or qualifier not in ("", QUALIFIER_BLOQ):
             return qualifier
-        rl = (_conf_profile.reporting_limits(reported_name, _rl_matrix, getattr(batch, "acid_basis", None))[0]
-              if _conf_profile is not None else None)
-        if rl is None:
-            if not qualifier and row_rl is not None and conc < row_rl:
+        rl, where = quantitation_limit(_conf_profile, reported_name, _matrix, getattr(batch, "acid_basis", None),
+                                       fold, row_rl)
+        if where != "method":
+            if not qualifier and rl is not None and conc < rl:
                 return QUALIFIER_BLOQ
             return qualifier
-        rl = _addon("report_limits").scaled_rl(rl, fold)
         judged = _conf_profile.judged_conc(conc, _matrix)
         return QUALIFIER_BLOQ if judged is not None and judged < rl else ""
     # ...and the lab's switch for whether to prompt at all. The OBLIGATION is
@@ -532,13 +553,17 @@ def build_summary(batch: Batch) -> list[SummaryResult]:
         return configured or reported
 
     def _sur_failed(linked_is, sample_name):
-        """Whether the standard a result was quantified on failed in that
-        injection: for a composite, any of its members (each is half the
-        denominator, so either failure reaches the result)."""
+        """The remark of the standard a result was quantified on, where it
+        failed in that injection (sur_injections), else None: for a
+        composite, any of its members (each is half the denominator, so
+        either failure reaches the result)."""
         if not linked_is:
-            return False
-        return any((keyword_for(m) or m, sample_name) in sur_injections
-                   for m in _quantifying_members(_method, linked_is) or [linked_is])
+            return None
+        for m in _quantifying_members(_method, linked_is) or [linked_is]:
+            tag = sur_injections.get((keyword_for(m) or m, sample_name))
+            if tag:
+                return tag
+        return None
 
     def _role_of(value):
         return quantifying_role(_method, value, _std_roles)
@@ -672,8 +697,9 @@ def build_summary(batch: Batch) -> list[SummaryResult]:
                     flags_out.append(tag)
         if rep in _non_iso:
             flags_out.append(QUALIFIER_NC)
-        if _sur_failed(linked_is, sample_name):
-            flags_out.append("SUR")
+        failed = _sur_failed(linked_is, sample_name)
+        if failed:
+            flags_out.append(failed)
         # above the range with no isomer giving a number: no sum to report
         return (total if total or not any_aloq else None), qualifier_out, flags_out
 
@@ -720,8 +746,9 @@ def build_summary(batch: Batch) -> list[SummaryResult]:
                         if analyte in _non_iso:
                             flags.append(QUALIFIER_NC)
                         linked_is = _quantifying_is(analyte, row)
-                        if _sur_failed(linked_is, sample_name):
-                            flags.append("SUR")
+                        failed = _sur_failed(linked_is, sample_name)
+                        if failed:
+                            flags.append(failed)
 
             # A neat injection that read ABOVE the quantitation limit has no
             # usable number (off the top of the calibration curve): the
@@ -1459,6 +1486,7 @@ def run_pipeline(
         dilutions=dilution_map,
         acid_basis=list((sidecar or {}).get("acid_basis_analytes") or []),
         spikes=spike_map,
+        sample_amounts=dict(sample_amounts or {}),
         field_blanks=field_blanks,
         field_duplicates=field_duplicates,
         trip_blanks=trip_blanks,
@@ -2016,7 +2044,10 @@ def raw_range(rows, method_id):
     sample basis: the curve's top_conc times the factors the row was given.
     A vendor export's row is not judged here: its instrument wrote its own
     ALoQ. Not switched by over_range, which judges the method's levels: this
-    run's curve ends where its own calibrators do."""
+    run's curve ends where its own calibrators do. A saturated peak (a flat,
+    clipped top: the record's "saturated") reads ALoQ too, wherever its
+    number falls: its area is no more than a floor, so the dilution
+    reports it."""
     parts = _isomer_parts(method_id)
     flags = []
     for r in rows:
@@ -2031,7 +2062,10 @@ def raw_range(rows, method_id):
         # a curve rising across its range, above the top calibrator exactly
         # when the ratio is (a record written before above_range was kept)
         reading = r.raw_calculated_conc if r.raw_calculated_conc is not None else r.calculated_conc
-        if top is None or not (quant.get("above_range")
+        # either shape a record holds it in (peak_limits.saturation_of)
+        limits = _addon("peak_limits")
+        saturated = limits.saturation_words(limits.saturation_of(rec))
+        if top is None or not (quant.get("above_range") or saturated is not None
                                or (reading is not None and reading > top * (1 + 1e-9))):
             continue
         if not _is_native(r, parts) or not _has_sample_basis(r):
@@ -2047,8 +2081,10 @@ def raw_range(rows, method_id):
             injection_name=r.injection_name,
             value=("%g %s" % (value, getattr(r, "conc_units", "") or "") if value is not None
                    else "ratio %g" % quant.get("ratio")).strip(),
-            issue="(ALoQ) above the highest calibrator on this run's curve, %s at %g" % (
-                curve.get("top_injection") or "", top)))
+            issue=(("(ALoQ) saturated" if saturated == limits.SATURATED_PLAIN else "(ALoQ) saturated: %s" % saturated)
+                   if saturated is not None else
+                   "(ALoQ) above the highest calibrator on this run's curve, %s at %g" % (
+                       curve.get("top_injection") or "", top))))
     return flags
 
 

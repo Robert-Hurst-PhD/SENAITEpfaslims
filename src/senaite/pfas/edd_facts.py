@@ -109,6 +109,16 @@ def field_sample(builder, ar, batch_profile_id, library):
     portal = builder.portal
     st = ar.getSampleType()
     matrix = _title(st.Title()) if st else u""
+    from senaite.pfas import edd_field
+    facts = edd_field.facts_for(ar)
+    record = facts["record"] or {}
+    if facts["point"] is not None and facts["point"]["needs_registration"]:
+        # a point still to be registered: its samples are left out, and said
+        withheld = getattr(builder, "_withheld", None)
+        if withheld is None:
+            withheld = builder._withheld = {}
+        withheld.setdefault(facts["point"]["name"], []).append(ar.getId())
+        return None
     sp = ar.getSamplePoint() if hasattr(ar, "getSamplePoint") else None
     qc_type = _our_qc_type(ar)
     field_qc = _field(ar, "FieldQCType") or u""
@@ -118,7 +128,13 @@ def field_sample(builder, ar, batch_profile_id, library):
          "date_prepared": None,
          "matrix": matrix, "qc_type": qc_type,
          "origin": u"lab" if qc_type in LAB_QC else u"field",
-         "sample_point": _title(sp.Title()) if sp else u"", "coc_number": _field(ar, "CoCNumber") or u"",
+         "sample_point": _title(sp.Title()) if sp else u"", "site": facts["site"] or u"",
+         "collection_method": record.get("collection_method") or u"",
+         "sample_location": record.get("location_code") or u"",
+         "treatment": record.get("treatment") or u"", "filtered": record.get("filtered") or u"",
+         "sampled_by": record.get("sampled_by") or u"",
+         "field_qc_sources": u", ".join(record.get("qc_source_points") or []),
+         "coc_number": _field(ar, "CoCNumber") or u"",
          "duplicate_of": (_field(ar, "FieldQCOf") or u"") if field_qc == u"Field duplicate" else u"",
          "results": []}
     method_id = batch_profile_id or u""          # the batch's method governs
@@ -368,6 +384,8 @@ def generate(builder, batch_obj, client_obj, client_cfg):
     builder._last_rows = sum(out["rows"].values())
     errors = list(out["errors"]) + list(getattr(builder, "_rounding_errors", []) or []) + list(
         getattr(builder, "_qualifier_errors", []) or [])
+    from senaite.pfas import edd_field
+    errors.extend(edd_field.withheld_errors(getattr(builder, "_withheld", None)))
     if out["delivery"] is None:
         return (u"", errors, u"")
     name, data = out["delivery"]

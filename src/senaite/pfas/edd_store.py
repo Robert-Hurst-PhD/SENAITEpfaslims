@@ -13,6 +13,11 @@ owns everything about its format:
                               (the CAS itself is the analyte's: its service's
                               PFAS tab, compound_library)
     matrix_map                our sample type -> the format's sample-type code
+    source_matrix_map         a matrix whose code its sample point's water
+                              source gives it (drinking water)
+    value_words               the words for the codes a field sampler picks
+    no_sample_reasons, field_parameters, field_units
+                              what the field data EDD writes (edd_field)
     client_fields             what a client must give for this format
 
 Storage:
@@ -308,8 +313,24 @@ def refresh_value_lists(portal, profile_id, upload_bytes):
     lists, result = fmt.refresh_from_upload(section(prof, "value_lists") or {}, upload_bytes)
     if result.get("updated"):
         prof["value_lists"] = lists
+        learned = result.get("words") or {}
+        if learned:
+            # the workbook's wording fills only the codes that have none
+            prof["value_words"] = merge_words(section(prof, "value_words"), learned)
         save_edd_profile(portal, profile_id, prof)
     return result
+
+
+def merge_words(have, learned):
+    """`have` ({list: {code: words}}) with the `learned` words added for each
+    code that has none; a code's words already there are the lab's and stay."""
+    out = copy.deepcopy(have or {})
+    for list_name, by_code in (learned or {}).items():
+        mine = out.setdefault(list_name, {})
+        for code, words in by_code.items():
+            if not mine.get(code) and words:
+                mine[code] = words
+    return out
 
 
 # ── Clients ───────────────────────────────────────────────────────────────────

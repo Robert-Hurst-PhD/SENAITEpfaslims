@@ -13,6 +13,7 @@ stands in: a run's date is not an injection's acquisition time.
 
     acquired_by_uid(uids=None)   {analysis uid: "YYYY-MM-DDTHH:MM:SS"}
     acquisition_days(batch_id)   the days a worksheet's injections were acquired
+    injection_times(batch_id)    {injection: "YYYY-MM-DD HH:MM"} when each was acquired
     shown(acquired, captured, fmt)   the text a document prints
     refusal(undated)                 why a certificate is refused for results with no date
     wall(acquired, captured)         the instant shown() prints, on the laboratory's clock
@@ -103,6 +104,32 @@ def acquired_by_uid(uids=None, path=None):
             conn.close()
     except sqlite3.Error as exc:
         logger.warning("acquisition times unreadable: %s", exc)
+    return out
+
+
+def injection_times(batch_id, path=None):
+    """{injection name: "YYYY-MM-DD HH:MM"}: when each of a worksheet's
+    injections was acquired, on the laboratory's clock as logged; {} when
+    none is logged or the store cannot be read."""
+    out = {}
+    if not batch_id:
+        return out
+    try:
+        conn = _connect(path)
+        if conn is None:
+            return out
+        try:
+            for name, at in conn.execute(
+                    "SELECT injection_name, MAX(acquired_at) FROM injection_results "
+                    "WHERE batch_id=? AND acquired_at != '' GROUP BY injection_name", (batch_id,)):
+                # as `shown` reads one result's time, its shape checked
+                text = shown(at, None, None)
+                if name and text:
+                    out[name] = text
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        logger.warning("injection times unreadable: %s", exc)
     return out
 
 

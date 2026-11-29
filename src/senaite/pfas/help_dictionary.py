@@ -474,7 +474,7 @@ ENTRIES = [
     {"id": "peak-fitting", "term": "Fitting overlapping peaks",
      "text": "Fit overlapping peaks, in the peak card's menu, separates a peak from a matrix "
              "interference that overlaps it. The analyst clicks each apex, two or three, between "
-             "the edges, chooses Gaussian or EMG and applies; the peak nearest the compound's "
+             "the edges, chooses the symmetric or the tailing peak fit on the fits stepper and applies; the peak nearest the compound's "
              "expected retention time is reported to begin with, and a click picks another. The "
              "peaks are fitted together by iterative least squares over the span, on one straight "
              "baseline. The card previews the fit in the browser, each peak dashed, the reported "
@@ -523,7 +523,7 @@ ENTRIES = [
              "of points the filter ran over, twice the half-width plus one, with the calibrator "
              "it was learnt from, and the File transition where the file's "
              "differs from the method's. The peak's note says anchor not found, a baseline dip, "
-             "or how many peaks a summed row adds. A Gaussian or EMG area refused for the "
+             "or how many peaks a summed row adds. A symmetric or tailing peak fit refused for the "
              "trapezoid reads Fit refused with the reason; a pair fit that failed while the area "
              "kept its own fit reads Pair fit failed; either marks the card for review.",
      "where": [("Data Review", "@@pfas-data-review"), ("Run & reporting tab", "@@pfas-method-profiles")],
@@ -672,7 +672,7 @@ ENTRIES = [
              "detection S/N decides only whether its qualifier is found, the method's confirmation "
              "value when blank; the method's confirmation S/N alone decides whether the identity is "
              "confirmed. The largest fit deviation is shown "
-             "for a Gaussian or EMG area under either engine: a fitted area further than it from "
+             "for a symmetric or tailing peak fit under either engine: a fitted area further than it from "
              "the trapezoid over the same edges, or a fit that fails, falls back to that "
              "trapezoid, and the peak says why. "
              "An analyst's re-integration or another apex, on a quantifier or a qualifier, is "
@@ -926,17 +926,25 @@ ENTRIES = [
              "Integration group starts with the score, 0 to 100, a judgement of the fit alone: both edges "
              "back to the baseline within the noise, no rise or shoulder inside the window, asymmetry in "
              "range, S/N above the method's floor, a small baseline slope, an apex that is not jagged, "
-             "and for the Gaussian and EMG fits the residual against the noise. It reads no QC outcome. "
+             "and for the symmetric and tailing peak fits the residual against the noise. It reads no QC outcome. "
              "The badge is passing at or above the method's Score to accept a fit, blank meaning the "
              "lab's default, and warning below it; its arrow opens the breakdown by check, each with its "
              "points against the total. The score only colours the badge: it feeds no count, no gate and "
              "no QC rule. The worker scores the fitting methods when it processes a run, so a run "
              "processed before the scores existed shows a dash until it is processed again. The fits "
              "stepper, left and right arrows beside the fitting method's name, goes through valley to "
-             "valley, perpendicular drop, flat, tangent skim, Gaussian and EMG, with the score following "
-             "the fit shown. A fit shown is a preview; it becomes the peak's integration only through "
-             "Apply to this injection or Apply to all, and a Gaussian or EMG fit only inside the method's "
-             "fit limit. The Smoothing group is Low, Mid or High. Mid is the compound's own setting, Low "
+             "valley, perpendicular drop, flat, tangent skim, the symmetric peak fit and the tailing peak fit, "
+             "with the score following the fit shown; a step with no stored score shows the turning ring "
+             "while it is asked for, then its score or Score not available. The symmetric peak fit is a "
+             "Gaussian model of 3 parameters: height, centre and width. The tailing peak fit is an "
+             "exponentially modified Gaussian, a Gaussian with an exponential tail, of 4 parameters. "
+             "The stepper alone chooses the fit, also in the fit tool. The line the peak's area is read "
+             "on is the solid one: the raw signal, which both engines sum between the edges, or the fitted "
+             "curve when a fit is the integration (the raw signal then thin beside it); Show smoothed "
+             "guide draws the smoothing the apex and edges were found on as a thin dashed line. A fit shown is a preview; it becomes the peak's integration only through "
+             "Apply to this injection or Apply to all, and a symmetric or tailing peak fit only inside the method's "
+             "fit limit. The Smoothing group is Off, Low, Mid or High. Off is no smoothing: it previews the "
+             "signal itself, and is applied like any step. Mid is the compound's own setting, Low "
              "is one step narrower and High about double; Low is off when Mid is already 5 points, and no "
              "step is offered for a compound with no learned width under Adaptive auto. Changing it "
              "previews it on this peak and shows no score. Apply to this injection with another smoothing "
@@ -1038,7 +1046,7 @@ ENTRIES = [
          ("Peaks integrated by hand keep their edges", P + "browser/static/raw_data.js", "keep their edges."),
          ("Back to automatic", P + "browser/static/raw_data.js", "Back to automatic"),
          ("Expected ion ratio", P + "browser/static/raw_data.js", "Expected ion ratio"),
-         ('The injections in the order they were acquired', P + 'raw_review.py', 'Acquired out of sequence order: '),
+         ('The injections in the order they were acquired', P + 'raw_review.py', 'OUT_OF_ORDER = u"Acquired out of sequence order"'),
          ('The ion-ratio line under the readout', P + 'browser/static/raw_data.js', 'expected from'),
          ("A calibrator's ratio feeds the expected ion ratio", P + 'browser/static/raw_data.js', "This calibrator's ratio feeds"),
          ('Every key, listed', P + 'browser/static/raw_data.js', 'Show these keys'),

@@ -61,17 +61,41 @@ def landing_for(roles):
     return {"label": label, "view": view, "group": group}
 
 
-def front_page_for(roles, staff_roles):
+def front_page_for(roles, staff_roles, field_flags=None):
     """Where core's front page sends a signed-in user ("" = core decides).
 
     Core sends a client contact to their client's sample list (its
     client landing page) whenever they open the site root -- the logo, a
     bookmark, a link to the portal. A signed-in user without a lab role goes
-    to their landing (the tracker) instead; staff keep core's dashboard."""
+    to their landing (the tracker) instead; staff keep core's dashboard. A
+    client contact marked field staff (`field_flags`, the contact's field
+    roles) lands on the phone page."""
     roles = set(roles or ())
     if "Authenticated" not in roles or roles.intersection(staff_roles):
         return ""
+    if (field_flags or {}).get("field_staff"):
+        from senaite.pfas import field_people
+        return "/" + field_people.landing(field_flags)
     return "/" + landing_for(roles)["view"]
+
+
+def client_landing(roles, field_flags):
+    """The landing view of a user with no lab role: a field staff contact's
+    phone page, else the role's landing."""
+    from senaite.pfas import field_people
+    return field_people.landing(field_flags) or landing_for(roles)["view"]
+
+
+def _field_flags():
+    """The signed-in user's client contact's field roles ({} for anyone
+    without a client contact). Never raises."""
+    try:
+        from bika.lims import api
+        from senaite.pfas import field_contract
+        contact = api.get_user_contact(api.get_current_user(), ["Contact"])
+        return field_contract.read_roles(contact) if contact is not None else {}
+    except Exception:                                       # noqa: BLE001
+        return {}
 
 
 @implementer(IFrontPageAdapter)
@@ -90,7 +114,7 @@ class PFASFrontPage(object):
             roles = list(user.getRolesInContext(portal))
         except Exception:                                   # noqa: BLE001
             return ""
-        return front_page_for(roles, STAFF_ROLES)
+        return front_page_for(roles, STAFF_ROLES, _field_flags())
 
 class PFASWorkspaceHomeView(BrowserView):
     """Role-aware launcher — redirects to the user's default workspace."""
@@ -106,7 +130,11 @@ class PFASWorkspaceHomeView(BrowserView):
         except Exception:
             roles = list(user.getRoles())
 
-        target = '{0}/{1}'.format(base, landing_for(roles)['view'])
+        from senaite.pfas.browser.perms import STAFF_ROLES
+        view = landing_for(roles)['view']
+        if not set(roles).intersection(STAFF_ROLES):
+            view = client_landing(roles, _field_flags())
+        target = '{0}/{1}'.format(base, view)
 
         return self.request.response.redirect(target)
 

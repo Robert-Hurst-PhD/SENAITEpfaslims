@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html metal:use-macro="context/@@pfas-macros/macros/page"
+      xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:tal="http://xml.zope.org/namespaces/tal"
+      xmlns:metal="http://xml.zope.org/namespaces/metal">
+<head>
+  <title metal:fill-slot="title">Bottle kit</title>
+  <tal:s metal:fill-slot="head-extra">
+  <script defer="defer" tal:attributes="src string:${view/portal_url}/++resource++senaite.pfas/pfas-field-kit.js?v=${view/asset_version}"></script>
+  </tal:s>
+</head>
+<body>
+  <tal:t metal:fill-slot="header-title">Plan a bottle kit</tal:t>
+  <tal:r metal:fill-slot="header-context"><span class="header-meta">Samples planned ahead for a client's Field plan</span></tal:r>
+
+  <div metal:fill-slot="content" tal:define="purl view/portal_url; info view/info">
+  <div class="page-body-narrow">
+    <div class="alert alert-success" role="status" tal:condition="view/done" tal:content="view/done">Planned.</div>
+    <div class="alert alert-danger" role="alert" tal:condition="view/errors">
+      <tal:e repeat="e view/errors"><div tal:content="e">problem</div></tal:e></div>
+
+    <form method="get" id="kit-pick" data-autosubmit="data-autosubmit" tal:attributes="action string:${purl}/@@pfas-field-kit">
+      <div class="pfas-form-row">
+        <label class="pfas-form-field">Client
+          <select name="client">
+            <option value="">Choose a client</option>
+            <option tal:repeat="c view/clients" tal:attributes="value c/uid; selected python:c['uid'] == view.client_uid()"
+                    tal:content="c/title">DEMO Valley Farm</option></select></label>
+        <label class="pfas-form-field" tal:condition="view/client_uid">Project and its Field plan
+          <select name="project">
+            <option value="">Choose a project</option>
+            <option tal:repeat="p view/projects" tal:attributes="value p/uid; selected python:p['uid'] == view.project_uid()"
+                    tal:content="p/title">Groundwater 2026</option></select></label>
+      </div>
+      <noscript><div class="form-actions"><button class="btn btn-secondary" type="submit">Show</button></div></noscript>
+    </form>
+
+    <tal:plan condition="info">
+    <form method="post" id="kit-form" data-once="data-once" tal:attributes="action string:${purl}/@@pfas-field-kit">
+      <input tal:replace="structure context/@@authenticator/authenticator" />
+      <input type="hidden" name="kit" tal:attributes="value view/kit_id" />
+      <input type="hidden" name="client" tal:attributes="value view/client_uid" />
+      <input type="hidden" name="project" tal:attributes="value view/project_uid" />
+      <div class="pfas-form-row">
+        <label class="pfas-form-field">Sample template
+          <select name="template"><option tal:repeat="t view/templates" tal:attributes="value t/uid; selected python:t['uid'] == view.template_uid()"
+                  tal:content="t/title">Field sample, sampled on site</option></select></label>
+        <label class="pfas-form-field">Kit goes to
+          <select name="sampler"><option tal:repeat="s view/samplers" tal:attributes="value s/uid; selected python:s['uid'] == view.sampler_uid()"
+                  tal:content="s/title">DEMO Field Tech</option></select></label>
+      </div>
+
+      <div class="section-group-hdr">Sample points</div>
+      <table class="pfas-table" data-col-resize="field-kit-points">
+        <thead><tr><th>Point</th><th>Matrix</th><th>Sample locations</th><th>Samples</th><th>Analysis</th>
+                   <th>Container and preservative</th></tr></thead>
+        <tbody>
+          <tr tal:repeat="p view/points">
+            <td tal:content="p/title">WELL-01</td>
+            <td tal:content="p/matrix">Drinking Water</td>
+            <td tal:content="python:u', '.join(p['locations']) or u'-'">Kitchen tap</td>
+            <td><input type="number" min="0" max="50" tal:attributes="name string:count_${p/uid}; value p/count; aria-label string:Samples at ${p/title}" /></td>
+            <td><select tal:attributes="name string:method_${p/uid}; aria-label string:Analysis at ${p/title}">
+              <option tal:repeat="m p/methods" tal:attributes="value m/id; selected python:m['id'] == p['method']" tal:content="m/title">EPA 537.1</option></select></td>
+            <td tal:content="python:u', '.join(x for x in (p['container'], p['preservation']) if x) or u'-'">250 mL HDPE</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="section-group-hdr" tal:condition="view/qc">Field QC</div>
+      <table class="pfas-table" data-col-resize="field-kit-qc" tal:condition="view/qc">
+        <thead><tr><th>Kind</th><th>Count</th><th>Why</th><th>Duplicate of</th></tr></thead>
+        <tbody>
+          <tr tal:repeat="q view/qc">
+            <td tal:content="q/words">Field duplicate</td>
+            <td><input type="number" min="0" max="50" tal:attributes="name string:qc_${q/kind}; value q/count; aria-label string:Count of ${q/words}" /></td>
+            <td tal:content="q/why">One per 10 samples</td>
+            <td><select tal:condition="python:q['kind'] == 'duplicate'" tal:attributes="name string:of_${q/kind}">
+              <option tal:repeat="p view/points" tal:attributes="value p/title; selected python:p['title'] == q['of']" tal:content="p/title">WELL-01</option></select></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <tal:pv condition="view/preview_shown">
+        <div class="section-group-hdr">Preview</div>
+        <table class="pfas-table" data-col-resize="field-kit-preview">
+          <thead><tr><th>Client sample ID</th><th>Point</th><th>Field QC</th><th>Analysis</th><th>Bottles</th></tr></thead>
+          <tbody>
+            <tr tal:repeat="r view/preview">
+              <td tal:content="r/client_sample_id">WELL-01-01</td><td tal:content="r/title">WELL-01</td>
+              <td tal:content="python:r['field_qc'].replace('_', ' ') if r['field_qc'] != 'normal' else u'-'">-</td>
+              <td tal:content="r/method">EPA_537_1</td>
+              <td tal:content="python:u', '.join(x for x in (r['container'], r['preservation']) if x) or u'-'">250 mL</td>
+            </tr>
+            <tr tal:condition="not:view/preview"><td colspan="5">Plan at least one sample.</td></tr>
+          </tbody>
+        </table>
+      </tal:pv>
+      <div class="form-actions">
+        <button class="btn btn-secondary" type="submit" name="action" value="preview">Preview</button>
+        <button class="btn btn-primary" type="submit" name="action" value="create">Create samples and print labels</button>
+      </div>
+    </form>
+
+    <div class="section-group-hdr">The kit</div>
+    <p class="hint" id="kit-state" tal:content="view/kit_state"></p>
+    <table class="pfas-table" data-col-resize="field-kit-bottles" tal:condition="view/kit">
+      <thead><tr><th>Lab sample</th><th>Client sample ID</th><th>Point</th><th>Matrix</th><th>Analysis</th>
+                 <th>Bottles</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr tal:repeat="r view/kit">
+          <td tal:content="r/lab_id">DEMO-0151</td><td tal:content="r/client_sample_id">WELL-01-01</td>
+          <td tal:content="r/point">WELL-01</td><td tal:content="r/matrix">Drinking Water</td>
+          <td tal:content="r/method">EPA_537_1</td><td tal:content="r/container">250 mL</td>
+          <td tal:content="r/status">Planned</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="form-actions" tal:condition="view/kit">
+      <a class="btn btn-secondary" tal:attributes="href view/labels_url">Print labels</a>
+    </div>
+    </tal:plan>
+  </div>
+  </div>
+</body>
+</html>

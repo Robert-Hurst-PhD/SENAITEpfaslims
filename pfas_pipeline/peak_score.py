@@ -15,6 +15,8 @@ are not applicable and are left out of the score.
 """
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from pfas_pipeline import addon
@@ -76,66 +78,118 @@ def apex_reversals(y, start_i, end_i, base, noise):
     return reversals
 
 
-def _inner_rise_ok(seg, apex, noise):
-    """No rise on the way down and no fall on the way up beyond the limit,
-    read on a 3-point mean so that scatter at the noise level stays inside it."""
-    tol = L.RISE_NOISE * noise
+def _inner_rise(seg, noise):
+    """The largest fall on the way up or rise on the way down, in times
+    `noise`, read on a 3-point mean so that scatter at the noise level stays
+    inside the limit. The apex is the top of that same mean: an apex read on
+    another smoothing can sit a sample off it, and the natural fall from the
+    true top would count as a fall on the way up."""
     if seg.size >= 3:
         seg = np.convolve(np.pad(seg, 1, mode="edge"), np.ones(3) / 3.0, "valid")
+    apex = int(np.argmax(seg))
     up = seg[:apex + 1]
     down = seg[apex:]
     worst_fall = float(np.max(np.maximum.accumulate(up) - up)) if up.size else 0.0
     worst_rise = float(np.max(down - np.minimum.accumulate(down))) if down.size else 0.0
-    return worst_fall <= tol and worst_rise <= tol
+    return max(worst_fall, worst_rise) / noise
 
 
-def score(t, y, cand, noise, min_sn):
-    """The fit score of one candidate: {"method", "score", "checks"}.
+def _over(value, limit):
+    """How many times `limit` a lower-is-better measure is; None without one."""
+    if value is None or limit is None or not limit > 0:
+        return None
+    return value / limit
+
+
+def _asymmetry(fac):
+    """(ok, how far past the range): the factor over the range's top, or its
+    bottom over the factor, whichever is past it."""
+    lo, hi = L.ASYM_RANGE
+    if fac is None:
+        return False, None
+    if lo <= fac <= hi:
+        return True, None
+    return False, (max(lo / fac, fac / hi) if fac > 0 else None)
+
+
+def score(t, y, cand, noise, min_sn, accept=None, edge_pct=None):
+    """The fit score of one candidate: {"method", "score", "checks"}, each
+    check {"key", "label", "points", "max", "ok", "value", "limit"}.
 
     cand: method, start, end, apex_i (trace indices), base_start, base_end
     (baseline levels at the edges), height, asymmetry, sn, residual_noise
     (the fit's residual over the baseline noise, None for the other
-    methods). The total is round(100 * points / maximum) over the checks
-    that apply. `noise` is the point-noise sigma (see the module docstring);
-    without one the edges, inner-rise and apex checks do not apply. `min_sn`
-    None means the method sets no floor, so the S/N check passes; a candidate
-    with no S/N of its own fails it."""
+    methods) and residual_limit (the method's fit limit). `noise` is the
+    point-noise sigma (see the module docstring); without one the edges,
+    inner-rise and apex checks do not apply. `min_sn` is the S/N floor the
+    check reads; None means the method sets none, so the check passes; a
+    candidate with no S/N of its own fails it. `edge_pct` is the method's
+    share of the height an edge may stand off the baseline (None:
+    peak_limits.EDGE_HEIGHT_PCT).
+
+    A check met earns its full points; a failed one its graded points
+    (peak_limits.graded) by how many times its limit the measure lies past
+    it: edges (the larger edge's height over the noise, against the larger
+    of EDGE_NOISE and the edge share of the height over the noise), inner rise (_inner_rise, against RISE_NOISE), slope (the
+    step between the baseline ends over the height, against SLOPE_SHARE),
+    residual (against the fit limit) and apex (the reversals, against
+    APEX_REVERSALS) by measure over limit; asymmetry by the factor over
+    the range's top or the bottom over the factor; S/N by the floor over
+    the S/N. The total is 100 * points / maximum rounded down, over the
+    checks that apply, held under `accept` (the score to accept a fit)
+    when any check failed (peak_limits.capped)."""
     has_noise = noise is not None and noise > 0
     t = np.asarray(t, dtype=float)
     y = np.asarray(y, dtype=float)
-    s, e, a = int(cand["start"]), int(cand["end"]), int(cand["apex_i"])
+    s, e = int(cand["start"]), int(cand["end"])
     base = _line(t, s, e, cand["base_start"], cand["base_end"])
     seg = y[s:e + 1] - base
     height = float(cand["height"])
-    edge_tol = L.EDGE_NOISE * (noise or 0.0)
 
-    results = {
-        "edges": has_noise and (abs(float(seg[0])) <= edge_tol and abs(float(seg[-1])) <= edge_tol),
-        "inner_rise": has_noise and _inner_rise_ok(seg, min(max(a - s, 0), seg.size - 1), noise),
-        "asymmetry": (cand.get("asymmetry") is not None
-                      and L.ASYM_RANGE[0] <= cand["asymmetry"] <= L.ASYM_RANGE[1]),
-        "sn": (cand.get("sn") is not None
-               and (min_sn is None or cand["sn"] >= min_sn)),
-        "slope": (abs(float(cand["base_end"]) - float(cand["base_start"]))
-                  <= L.SLOPE_SHARE * height),
-        "apex": has_noise and apex_reversals(y, s, e, base, noise) <= 1,
-    }
+    results = {}
+    if has_noise:
+        edge = max(abs(float(seg[0])), abs(float(seg[-1]))) / noise
+        # within the larger of EDGE_NOISE times the noise and the share of
+        # the height, both in times the noise
+        pct = L.EDGE_HEIGHT_PCT if edge_pct is None else float(edge_pct)
+        edge_tol = max(L.EDGE_NOISE, pct / 100.0 * max(height, 0.0) / noise)
+        results["edges"] = (edge <= edge_tol, edge, edge_tol, _over(edge, edge_tol))
+        rise = _inner_rise(seg, noise)
+        results["inner_rise"] = (rise <= L.RISE_NOISE, rise, L.RISE_NOISE, _over(rise, L.RISE_NOISE))
+        rev = apex_reversals(y, s, e, base, noise)
+        results["apex"] = (rev <= L.APEX_REVERSALS, rev, L.APEX_REVERSALS, _over(rev, L.APEX_REVERSALS))
+    fac = cand.get("asymmetry")
+    ok, past = _asymmetry(fac)
+    results["asymmetry"] = (ok, fac, list(L.ASYM_RANGE), past)
+    sn = cand.get("sn")
+    if min_sn is None:
+        results["sn"] = (sn is not None, sn, None, None)
+    else:
+        results["sn"] = (sn is not None and sn >= min_sn, sn, min_sn,
+                         (min_sn / sn) if sn is not None and sn > 0 else None)
+    step = abs(float(cand["base_end"]) - float(cand["base_start"]))
+    share = step / height if height > 0 else None
+    results["slope"] = (share is not None and share <= L.SLOPE_SHARE, share, L.SLOPE_SHARE,
+                        _over(share, L.SLOPE_SHARE))
     order = ["edges", "inner_rise", "asymmetry", "sn", "slope", "apex"]
     if not has_noise:
         order = [k for k in order if k not in ("edges", "inner_rise", "apex")]
     if cand["method"] in _FITS:
-        rn = cand.get("residual_noise")
-        results["residual"] = rn is not None and rn <= L.FIT_RESIDUAL_NOISE
+        rn, limit = cand.get("residual_noise"), cand.get("residual_limit")
+        results["residual"] = (rn is not None and limit is not None and rn <= limit, rn, limit,
+                               _over(rn, limit))
         order.append("residual")
 
     checks = []
     for key in order:
         mx = L.WEIGHTS[key]
-        ok = bool(results[key])
+        ok, value, limit, ratio = results[key]
+        ok = bool(ok)
         checks.append({"key": key, "label": L.CHECK_LABELS[key],
-                       "points": mx if ok else 0, "max": mx, "ok": ok})
+                       "points": L.graded(mx, ok, ratio), "max": mx, "ok": ok,
+                       "value": None if value is None else float(value), "limit": limit})
     total = sum(c["max"] for c in checks)
     got = sum(c["points"] for c in checks)
     return {"method": cand["method"],
-            "score": int(round(100.0 * got / total)),
+            "score": L.capped(int(math.floor(100.0 * got / total)), checks, accept),
             "checks": checks}

@@ -81,10 +81,9 @@ LEVEL_FIELDS = ("level_start", "level_end")
 # and the worker share (raw_review): an isotope standard's peak is never
 # fitted, two or three apexes lie between the edges, the method sets its fit
 # limit; the worker fits, and keeps a fit it cannot accept with no effect
-FIT_LABELLED_TEXT = raw_review.FIT_LABELLED_TEXT
 FIT_APEXES_TEXT = raw_review.FIT_APEXES_TEXT
 FIT_NO_LIMIT_TEXT = raw_review.FIT_NO_LIMIT_TEXT
-FIT_SHAPE_TEXT = "The shape is Gaussian or EMG."
+FIT_SHAPE_TEXT = "The shape is the symmetric or the tailing peak fit."
 FIT_PICK_TEXT = "Pick the fitted peak to report."
 # a fit applied to all is placed from each injection's expected time, which
 # its edges hold
@@ -667,10 +666,6 @@ def _plan(form, traces, rows, overrides, integration, labelled, open_changes=(),
     # the automatic peak is compared, and its width read, on the line it was
     # measured on; the edit on its own line, or the method's
     auto_base = auto_baseline(peak, integration)
-    if kind == "fit" and (is_standard(rows, injection, analyte, labelled)
-                          or raw_review.natives_of(rows, analyte, injection)):
-        # an isotope standard's peak, quantifier or qualifier, is never fitted
-        raise ValueError(FIT_LABELLED_TEXT % label)
     plan = {"injection": injection, "analyte": analyte, "transition": transition, "quant_transition": qt,
             "kind": kind, "edit": edit, "before": _before(peak, trace, auto_base), "after": None,
             "qc_type": (_row(rows, injection) or {}).get("qc_type") or ""}
@@ -782,10 +777,10 @@ MANUAL_KEPT_ONE = " 1 manual peak keeps its edit."
 # a smoothing change is the compound's window in points, every trace of it
 # in every injection: no edges, line or apexes, and an odd number of 5 or
 # more (raw_review.processing_of)
-SMOOTHING_POINTS_TEXT = "Smoothing is an odd number of points, 5 or more."
+SMOOTHING_POINTS_TEXT = "Smoothing is none (1 point) or an odd number of points, 5 or more."
 SMOOTHING_EDGES_TEXT = "A smoothing change sets no edges, line or apexes."
 # the stepper offers Low, Mid and High only: any other window is refused
-SMOOTHING_STEP_TEXT = "The smoothing of %s is Low, Mid or High: %s points."
+SMOOTHING_STEP_TEXT = "The smoothing of %s is one of its steps: %s points."
 SMOOTHING_NO_STEP_TEXT = "The stored peaks of %s name no smoothing, so no step is offered: process the run again."
 SMOOTHING_FIELDS = ("start_offset", "end_offset", "start", "end", "apex", "apexes", "baseline", "shape", "pick",
                     "alone") + LEVEL_FIELDS
@@ -838,8 +833,9 @@ def smoothing_mid(traces):
 
 def smoothing_card(traces, overrides, analyte, first_mid=None, in_force=None):
     """The card's smoothing fields: {"smoothing_steps" (peak_limits.
-    smoothing_steps of Mid's half-width m: low, mid and high, None where the
-    step is not allowed), "smoothing_in_force_points" (the window of the
+    smoothing_steps of Mid's half-width m: off, low, mid and high, None where
+    the step is not allowed), "smoothing_off_applies" and "smoothing_off_text"
+    (whether Off may be applied, and the words it is refused with), "smoothing_in_force_points" (the window of the
     change in force, which the stepper opens on; None with none) and "manual_kept" (how
     many injections hold a hand-integrated peak of the compound, which a
     smoothing change leaves as they are)}. Mid is the window of the
@@ -850,7 +846,9 @@ def smoothing_card(traces, overrides, analyte, first_mid=None, in_force=None):
     (smoothing_mid of the quantifiers among `traces`, the compound's traces
     in every injection). `in_force` is the points of the change in force,
     or None."""
+    from senaite.pfas import peak_limits
     return {"smoothing_steps": smoothing_steps_of(traces, analyte, first_mid),
+            "smoothing_off_applies": peak_limits.OFF_APPLIES, "smoothing_off_text": peak_limits.OFF_TEXT,
             "smoothing_in_force_points": in_force,
             "manual_kept": len(manual_kept(traces, overrides, analyte))}
 
@@ -868,8 +866,12 @@ def smoothing_steps_of(traces, analyte, first_mid=None):
 
 
 def smoothing_windows(steps):
-    """The windows, in points (2m + 1), of the steps offered, in order."""
-    return sorted(2 * s + 1 for s in (steps or {}).values() if s is not None)
+    """The windows, in points (2m + 1), of the steps that may be applied, in
+    order: Off only once the engine integrates with it
+    (peak_limits.OFF_APPLIES)."""
+    from senaite.pfas import peak_limits
+    return sorted(2 * s + 1 for k, s in (steps or {}).items()
+                  if s is not None and (k != "off" or peak_limits.OFF_APPLIES))
 
 
 def _or_list(numbers):
@@ -1093,7 +1095,8 @@ def _plan_smoothing(form, traces, rows, overrides, integration, labelled, first_
     none skipped, as no edges are placed. Refused, in this order: an
     analyte the run does not hold; a pair or summed compound (its peak is
     split or summed with its partner's); edges, a line or apexes posted
-    with it; a window that is not an odd number of 5 or more; a window
+    with it; Off while the engine cannot integrate with it
+    (peak_limits.OFF_APPLIES); a window that is not an odd number of 5 or more; a window
     that is not one of the compound's Low, Mid or High (smoothing_steps_of,
     the card's stepper: Mid the first change's, `first_mid`, else the
     stored peaks'), or none offered; an isotope standard not confirmed. A major change; the manual peaks of the
@@ -1112,6 +1115,9 @@ def _plan_smoothing(form, traces, rows, overrides, integration, labelled, first_
     if text(form, "kind") not in ("", raw_review.SMOOTHING_KIND) or any(text(form, n) for n in SMOOTHING_FIELDS):
         raise ValueError(SMOOTHING_EDGES_TEXT)
     posted = text(form, "smoothing")
+    from senaite.pfas import peak_limits
+    if posted == str(peak_limits.OFF_POINTS) and not peak_limits.OFF_APPLIES:
+        raise ValueError(peak_limits.OFF_TEXT)
     try:
         record = raw_review.processing_of({"kind": raw_review.SMOOTHING_KIND,
                                            "points": int(posted) if posted.isdigit() else posted})
@@ -1141,15 +1147,11 @@ def _fit_record_all(form, mine, rows, analyte, label, injections, labelled, inte
     that trace's expected time ("expected_rt", the time its peak is searched
     about), so each injection is fitted about its own expected time and
     reports the component nearest it; the offsets in time order. Refused
-    on an isotope standard in any injection, before any confirm
-    (FIT_LABELLED_TEXT); then for a shape not known, a trace the run does
+    for a shape not known, a trace the run does
     not hold, edges that are no numbers or out of order, not two or three
     apexes apart between the edges (FIT_APEXES_TEXT), an unset fit limit
     (FIT_NO_LIMIT_TEXT), a trace stored without its expected time, and
     edges that do not hold it (FIT_EXPECTED_TEXT)."""
-    if any(is_standard(rows, inj, analyte, labelled) or raw_review.natives_of(rows, analyte, inj)
-           for inj in injections):
-        raise ValueError(FIT_LABELLED_TEXT % label)
     if text(form, "shape") not in raw_review.FIT_SHAPES:
         raise ValueError(FIT_SHAPE_TEXT)
     injection = text(form, "injection")

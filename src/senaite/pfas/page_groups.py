@@ -109,6 +109,7 @@ GROUPS = [
         ("pfas-config-history", "Configuration History", MGR),
         ("pfas-signatures", "Signatures", MGR),
         ("pfas-system-map", "System Map", MGR),
+        ("pfas-field-parameters", "Field Parameters", MGR, "@@pfas-client-project?tab=parameters"),
     ]},
     {"id": "setup", "label": "Setup", "tabs": [
         ("lims-setup", "General", MGR, "@@lims-setup"),
@@ -346,7 +347,7 @@ def chain(group):
 
 SECTIONS = (
     {"id": "operations", "label": "Operations", "short": "Operations", "icon": "ico-batches",
-     "who": STAFF, "items": ["clients", "samples", "batches", "worksheets", "chain-of-custody"]},
+     "who": STAFF, "items": ["clients", "samples", "batches", "worksheets", "chain-of-custody", "field-kit"]},
     {"id": "qc", "label": "QC & Methods", "short": "QC & Methods", "icon": "ico-qc-rules",
      "who": STAFF, "items": ["data-review", "method-profiles", "projects", "deviations",
                              "controlled-documents"]},
@@ -370,7 +371,10 @@ ITEMS = {
                    "also": ["pfas-worksheet-samples", "pfas-sample-status"]},
     "chain-of-custody": {"label": "CoCs", "who": STAFF, "path": "@@pfas-coc",
                          "also": ["pfas-coc-receive", "pfas-receipt"]},
-    "projects": {"label": "Projects", "who": STAFF, "path": "@@pfas-projects"},
+    "projects": {"label": "Projects", "who": STAFF, "path": "@@pfas-projects",
+                 "also": ["pfas-client-project", "pfas-field-map"]},
+    "field-kit": {"label": "Bottle kits", "who": STAFF, "path": "@@pfas-field-kit",
+                  "also": ["pfas-field-kit-labels"]},
     "system-tour": {"label": "System tour", "who": STAFF, "path": "@@pfas-tour"},
     "batch-records": {"label": "Batch records", "who": STAFF, "path": "@@pfas-batch-records"},
     "controlled-documents": {"label": "Documents", "who": STAFF, "path": "@@pfas-sop"},

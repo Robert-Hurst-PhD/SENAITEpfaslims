@@ -28,7 +28,8 @@ the value before it.
     trace(folder, function_number) -> (rt minutes, intensity)
     exponents(raw) -> each word's exponent of 4, the lost 8 restored
     acquired(folder) -> ISO 8601 string or None
-    read_chromatograms(folder) -> [{"id", "q1", "q3", "name", "t", "y"}]
+    read_chromatograms(folder) -> [{"id", "q1", "q3", "name", "t", "y", "overflow"}]
+    overflowed(raw) -> each word past the detector's maximum (CEILING)
 
 The records have the keys of `raw_mzml.read_chromatograms`. A reading above
 the highest calibrator is judged as above the calibration range, never here.
@@ -100,8 +101,10 @@ def transitions(folder: str) -> list[tuple[int, float, float]]:
     return out
 
 
-def trace(folder: str, function_number: int) -> tuple[np.ndarray, np.ndarray]:
-    """(retention time in minutes, intensity) of one function."""
+def trace(folder: str, function_number: int, overflow: Optional[list] = None) -> tuple[np.ndarray, np.ndarray]:
+    """(retention time in minutes, intensity) of one function; `overflow`,
+    a list, receives the times of the scans whose value went past the
+    detector's maximum (overflowed)."""
     buf = _function_records(folder)
     if not 1 <= function_number <= len(buf) // FUNCTION_RECORD:
         raise MassLynxError("%s: no function %d" % (os.path.basename(folder), function_number))
@@ -127,7 +130,20 @@ def trace(folder: str, function_number: int) -> tuple[np.ndarray, np.ndarray]:
     t = np.ndarray(scans, "<f", idx, TIME_AT, INDEX_RECORD).astype(float)
     raw = np.ndarray(scans, "<H", dat)
     y = (raw >> 3).astype(float) * 4.0 ** exponents(raw)
-    return t[0] / 60.0 + (t - t[0]), y
+    rt = t[0] / 60.0 + (t - t[0])
+    if overflow is not None:
+        overflow.extend(float(x) for x in rt[overflowed(raw)])
+    return rt, y
+
+
+def overflowed(raw) -> np.ndarray:
+    """Which words went past the detector's maximum, CEILING: those whose
+    lost exponent of 8 was restored (exponents), and those no reading
+    restores, a mantissa under NORMALISED above exponent 0, which the
+    encoder never writes but an overflow wraps to."""
+    raw = np.asarray(raw).astype(np.int64)
+    mantissa, stored = raw >> 3, raw & 7
+    return (exponents(raw) > stored) | ((stored > 0) & (mantissa < NORMALISED))
 
 
 def exponents(raw) -> np.ndarray:
@@ -178,7 +194,8 @@ def read_chromatograms(folder: str) -> list[dict]:
     time in minutes."""
     records = []
     for number, q1, q3 in transitions(folder):
-        t, y = trace(folder, number)
+        over = []
+        t, y = trace(folder, number, over)
         records.append({"id": "function %d" % number, "q1": q1, "q3": q3, "name": "",
-                        "t": t.tolist(), "y": y.tolist()})
+                        "t": t.tolist(), "y": y.tolist(), "overflow": over})
     return records

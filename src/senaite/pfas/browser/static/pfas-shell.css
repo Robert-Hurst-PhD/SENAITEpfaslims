@@ -456,6 +456,16 @@
   .qv-legend { display: flex; gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-2); font-size: var(--fs-xs); }
   .qv-notes { margin: var(--sp-3) 0 0; padding-left: var(--sp-5); font-size: var(--fs-sm); color: var(--s-secondary); }
   .qv-notes li { margin: 2px 0; }
+  /* a table's limits cited by letter (Spike QC, Blanks): one line each */
+  .qv-letters { list-style: none; padding-left: 0; display: flex; flex-wrap: wrap; gap: 2px var(--sp-4); }
+  .qv-letters .qv-cite { margin-right: 2px; }
+  /* the run's pairs: the one whose table is shown */
+  tbody tr.is-current > td { background: var(--accent-soft); }
+  tbody tr.is-current > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  /* a wide table in its own sideways scroll, its first column kept in place */
+  .qv-sticky th:first-child, .qv-sticky td:first-child {
+    position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: inset -1px 0 0 var(--line); }
+  .qv-table th .pfas-type, .dr-card-title .pfas-type, .dr-pair-meta .pfas-type { margin-right: 4px; }
   .qv-group { margin: var(--sp-4) 0 var(--sp-5); }
   .qv-group-title { font-size: var(--fs-lg); margin: 0 0 var(--sp-2); }
   .mono-area { font-family: var(--font-mono); font-size: var(--fs-xs); width: 100%; }

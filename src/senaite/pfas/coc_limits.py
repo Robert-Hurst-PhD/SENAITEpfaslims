@@ -88,11 +88,14 @@ def cap_reached(records, client_uid, day, cap, day_of):
 def removable(record):
     """May this CoC be removed for being left unsubmitted? Only one that is
     open and has gone nowhere: no samples, receipt, scan, transcription or
-    transfer. Digital or paper alike; each has its own period."""
+    transfer. Digital or paper alike; each has its own period. A field trip
+    that holds any item (a reading round or a visit with no sample is
+    entered with no sample at all) has not gone nowhere."""
     r = record or {}
     return (r.get("status") == u"open"
             and not r.get("samples") and not r.get("receipt") and not r.get("scan")
-            and not r.get("transcribed") and not r.get("transfers"))
+            and not r.get("transcribed") and not r.get("transfers")
+            and not r.get("field_entries") and not r.get("items"))
 
 
 def period(record, days, paper):

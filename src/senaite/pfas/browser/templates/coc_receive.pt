@@ -60,6 +60,9 @@
       </form>
     </tal:paper>
 
+    <!-- a field CoC: what the sampler recorded, and Return to the client -->
+    <metal:f use-macro="view/field_macros/macros/panel" />
+
     <div class="section-group-hdr">Samples</div>
     <form method="post" tal:attributes="action string:${purl}/@@pfas-coc-receive?coc=${rec/number}">
       <input type="hidden" name="action" value="receive" />

@@ -34,6 +34,7 @@ Pure (Python 2.7 and 3):
     sample_injections(members, sample_uid)  -> the names issued for one sample
     records_spike(member)                   -> whether it records its spike lot
     spike_of(member, members)               -> (lot, volume uL): its own, an LFSMD's its LFSM's
+    with_spike_sources(spikes, members, lot_values) -> the worker's spike record with each lot
     set_spikes(members, {id: (lot, uL)})    -> members with their spike lots
     spike_volume_problem(text)              -> "" | why the volume is refused
 
@@ -53,7 +54,8 @@ KEY = "senaite.pfas.extraction_members"
 # batch order: blanks, fortified blanks, then the sample-linked QC
 QC_ROLES = (u"MB", u"LRB", u"MxB", u"LFB", u"LCS", u"LFSM", u"LFSMD", u"Dup")
 NEEDS_PARENT = frozenset((u"LFSM", u"LFSMD", u"Dup", u"MxB"))
-SPIKED = frozenset((u"LFSM", u"LFSMD", u"LFB", u"LCS"))
+from senaite.pfas.spike_presets import SPIKED_KINDS as _SPIKED_KINDS  # noqa: E402
+SPIKED = frozenset(_SPIKED_KINDS)
 # what a spiked member records of its spike: the lot number and the volume
 # added (uL). The members are part of the extraction hash, so a member
 # created without them never takes them: its record hashes as signed.
@@ -248,6 +250,57 @@ def spike_of(member, members):
     return tuple((u"%s" % (lfsm[0].get(k) or u"")).strip() for k in SPIKE_KEYS)
 
 
+def lot_concentrations(item, prepared=None, certificate=None):
+    """{analyte: [ng/mL, "acid" | "typed"]} of an inventory lot `item` (its
+    "kind"): a prepared standard's stated concentrations (`prepared`, its
+    record), a purchased lot's certificate values as the acid
+    (`certificate`); every analyte the lot names is kept, None where its
+    value cannot be read. None when the lot holds no concentration at all:
+    an unreadable lot, never an empty one."""
+    from senaite.pfas import prep_sitting
+    if item is None:
+        return None
+    if item.get("kind") == u"prepared_standard":
+        # the record carries no kind of its own: it is the prepared standard's
+        got, basis = prep_sitting.parent_values(dict(prepared or {}, kind=u"prepared_standard"))
+    else:
+        got, basis = prep_sitting.parent_values({"kind": item.get("kind")}, certificate)
+    out = dict((a, [v, basis.get(a)]) for a, v in (got or {}).items() if a)
+    return out or None
+
+
+def with_spike_sources(spikes, members, lot_values):
+    """The worker's spike record (`spikes`, keyed by injection) with what
+    each spiked member was spiked with: "spike_lot" and "spike_volume_ul"
+    (spike_of: an LFSMD its LFSM's), "spike_of" (the member whose they
+    are) and "lot_conc" = {analyte: [ng/mL, "acid" | "typed"]}, the lot's
+    concentrations as `lot_values(lot number)` gives them, with
+    "lot_unread" where a lot is named whose concentrations cannot be read
+    (`lot_values` None). Copies; an entry no spiked member names is left as
+    it is."""
+    by_inj = dict((m.get("injection"), m) for m in members or [] if m.get("injection"))
+    by_id = dict((m.get("id"), m) for m in members or [])
+    out = {}
+    for inj, entry in (spikes or {}).items():
+        m = by_inj.get(inj)
+        if m is None or m.get("role") not in SPIKED:
+            out[inj] = entry
+            continue
+        lot, volume = spike_of(m, members)
+        own = tuple((u"%s" % (m.get(k) or u"")).strip() for k in SPIKE_KEYS)
+        whose = m
+        if m.get("role") == FOLLOWS_LFSM and not any(_given(v) for v in own):
+            whose = by_id.get(m.get("lfsm_of")) or m
+        conc = lot_values(lot) if lot else {}
+        out[inj] = dict(entry or {}, spike_lot=lot, spike_volume_ul=volume,
+                        spike_of=whose.get("injection") or inj, lot_conc=conc or {})
+        if lot and conc is None:
+            # a lot named whose concentrations cannot be read: its spikes are
+            # a gap, never judged on another spike
+            out[inj]["lot_unread"] = True
+    return out
+
+
 def set_spikes(members, values):
     """Members with each spike's lot and volume from `values` = {member id:
     (lot number, volume in uL)}, written only onto members that record them
@@ -398,11 +451,15 @@ def size_advisory(members, limit=None):
     return u""
 
 
-def problems(members, limit=None):
+def problems(members, limit=None, presets=True):
     """What stops the batch going to labels: more members than the method
     allows, a QC without its parent, a parent that is not one of the batch's
-    samples, an LFSMD without its LFSM, a spike without a level, an amount
-    without a unit, a name used twice."""
+    samples, an LFSMD without its LFSM, a spike without its level (a method
+    with preset spikes, `presets`: {(QC kind, level): amount or None}, or
+    True) or a
+    level whose amount the method has not set, a spike without its
+    whole-number amount (a method without), an amount without a unit, a
+    name used twice."""
     out = []
     size = batch_size(members, limit)
     state = (limit or {}).get("state") or "enforced"
@@ -429,9 +486,20 @@ def problems(members, limit=None):
                 out.append(u"%s: choose the LFSM it duplicates." % label)
         if role == u"MxB" and not (m.get("lot") or u"").strip():
             out.append(u"%s: choose the blank-matrix lot it is made from." % label)
-        if role in SPIKED and not (m.get("level") or u"").strip() and not (
-                role == u"LFSMD" and m.get("lfsm_of") in by_id):   # it follows its LFSM
-            out.append(u"%s: choose the spike level." % label)
+        follows = role == u"LFSMD" and m.get("lfsm_of") in by_id         # it follows its LFSM
+        preset = presets is not None and presets is not False
+        if role in SPIKED and not follows:
+            from senaite.pfas import spike_presets
+            level = (m.get("level") or u"").strip()
+            if preset and not level:
+                out.append(u"%s: choose the spike level." % label)
+            elif preset and isinstance(presets, dict) and spike_presets.amount_of(presets, role, level) is None:
+                out.append(u"%s: the spike level %s has no amount set. Set it on the method's "
+                           u"Recovery Tiers tab, Spike levels." % (label, level))
+            elif not preset and not (u"%s" % (m.get("amount") or u"")).strip():
+                out.append(u"%s: enter the amount spiked." % label)
+            elif not preset and spike_presets.amount_problem(m.get("amount")):
+                out.append(u"%s: %s" % (label, spike_presets.AMOUNT_TEXT))
         if (m.get("amount") or u"") != u"" and not (m.get("unit") or u"").strip():
             out.append(u"%s: an amount needs the matrix's reporting unit." % label)
     for name, who in names.items():

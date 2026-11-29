@@ -121,6 +121,9 @@
   --s-placard-off:           var(--s-secondary);
   /* the dashed line of a smoothing previewed on the card's chart: information, never the automatic outline's grey */
   --smooth-preview:          var(--s-info-text);
+  /* the raw signal drawn thin beside a fitted curve that is the integration, and the dashed smoothed
+     guide: the secondary grey, never the other traces' border grey */
+  --raw-compare:             var(--s-secondary);
   --s-placard-unset:         var(--s-danger-dk);
   /* sample types (sample_type_icons.py): one icon per group, a category and
      never a flag; none is mint, teal, the Off grey, amber or coral. Each is
@@ -164,6 +167,15 @@
   --series-4: #1f4e47;
   --series-5: #5aa9d6;
   --series-6: #6c7a89;
+  /* field map areas (pfas-field-map.js): one colour per area of a
+     project, in drawing order, categories and never a flag: none is mint,
+     teal, amber or coral; each area's name is drawn on it as well */
+  --area-1: #4a3fb3;
+  --area-2: #963a82;
+  --area-3: #1d5fa6;
+  --area-4: #4f6512;
+  --area-5: #4e5d78;
+  --area-6: #8a5cc7;
 
   /* Aliases for names pages already used without a definition. */
   --s-text:         var(--s-body);
@@ -335,6 +347,7 @@ html[data-theme="dark"] {
   --type-samples: #aea7f5; --type-spiked: #e8a2d6; --type-blanks: #a9b6cc; --type-checks: #8bbcf0; --type-calibration: #8bbcf0; --type-ccv: #bcd27a; --type-na: #4f5866;
   --tier-c1: #5f9bd0; --tier-c2: #a583d8; --tier-c3: #5f9a90; --tier-c4: #d59a3f; --tier-c5: #94a3b3;
   --series-1: #3dbb8f; --series-2: #5f9bd0; --series-3: #a583d8; --series-4: #5f9a90; --series-5: #7fc0e3; --series-6: #94a3b3;
+  --area-1: #aea7f5; --area-2: #e8a2d6; --area-3: #8bbcf0; --area-4: #bcd27a; --area-5: #a9b6cc; --area-6: #c4a6ee;
   --surface-raised: #1c2825; --on-accent: #0f1a18; --on-frame: #e6efec; --on-frame-muted: rgba(230,239,236,.70);
   --on-frame-field: rgba(230,239,236,.84);
   --glass-tint: rgba(15, 26, 24, .82); --glass-light-tint: rgba(28, 40, 37, .85);

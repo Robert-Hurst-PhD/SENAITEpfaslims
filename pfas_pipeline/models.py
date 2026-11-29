@@ -394,6 +394,9 @@ class Batch:
     # {injection: {parent, spike_ppt, level}}. Identifies an LFSM by what the
     # bench recorded rather than by a substring in its name.
     spikes:             dict                 = field(default_factory=dict)
+    # each injection's logged sample amount {injection: {amount, amount_unit,
+    # final_volume_ml}} (the extraction log's sample table)
+    sample_amounts:     dict                 = field(default_factory=dict)
     # Field reagent blanks among the client samples (the sample's Field QC
     # on its CoC): injection names. Still samples -- their results are
     # pushed -- but judged against the blank limit too.

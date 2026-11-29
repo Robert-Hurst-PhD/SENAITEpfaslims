@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"
+      xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:tal="http://xml.zope.org/namespaces/tal">
+<!-- Field sampling, the phone page: standalone like the Client Tracker, with
+     none of the staff frame. The page holds no one's data: who is signed in,
+     the projects, the trip pack and the queue come from the JSON views and
+     the phone's own store (pfas-sampling.js), so the service worker may keep
+     this shell for whoever signs in on the phone. Every file it loads is the
+     add-on's own; nothing comes from another host. -->
+<head tal:define="purl view/portal_url; v view/asset_version">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex" />
+  <title>Field sampling</title>
+  <link rel="icon" type="image/x-icon" tal:attributes="href string:${purl}/++resource++senaite.pfas/favicon.ico" />
+  <link rel="apple-touch-icon" tal:attributes="href string:${purl}/++resource++senaite.pfas/favicon-180.png" />
+  <link rel="manifest" tal:attributes="href string:${purl}/@@pfas-sampling-manifest" />
+  <link rel="stylesheet" tal:attributes="href string:${purl}/++resource++senaite.pfas/pfas-tokens.css?v=${view/asset_version}" />
+  <link rel="stylesheet" tal:attributes="href string:${purl}/++resource++senaite.pfas/pfas-components.css?v=${view/asset_version}" />
+  <!-- the one set of buttons; the frame it also styles is not drawn here -->
+  <link rel="stylesheet" tal:attributes="href string:${purl}/++resource++senaite.pfas/pfas-shell.css?v=${view/asset_version}" />
+  <link rel="stylesheet" tal:attributes="href string:${purl}/++resource++senaite.pfas/vendor/leaflet-1.9.4.css" />
+  <link rel="stylesheet" tal:attributes="href string:${purl}/++resource++senaite.pfas/pfas-sampling.css?v=${view/asset_version}" />
+  <script type="application/json" id="pfas-type-icons" tal:content="structure context/@@pfas-type-icons/spec"></script>
+  <script type="application/json" id="pfas-icons" tal:content="structure context/@@pfas-icons/spec"></script>
+  <script tal:attributes="src string:${purl}/++resource++senaite.pfas/pfas-components.js?v=${view/asset_version}"></script>
+  <!-- the map: Leaflet and the Turf modules, the add-on's own copies; no tile from any host -->
+  <script tal:attributes="src string:${purl}/++resource++senaite.pfas/vendor/leaflet-1.9.4.js"></script>
+  <script tal:attributes="src string:${purl}/++resource++senaite.pfas/vendor/turf-modules-7.4.0.min.js"></script>
+  <script tal:attributes="src string:${purl}/++resource++senaite.pfas/pfas-field-geo.js?v=${view/asset_version}"></script>
+  <script tal:attributes="src string:${purl}/++resource++senaite.pfas/pfas-sampling.js?v=${view/asset_version}"></script>
+  <script tal:attributes="src string:${purl}/++resource++senaite.pfas/pfas-sampling-map.js?v=${view/asset_version}"></script>
+</head>
+<body class="pfas-sampling">
+  <div id="smp-app" class="smp" aria-live="polite"
+       tal:attributes="data-base view/portal_url; data-asset view/asset_version">
+    <div class="smp-bar" role="banner">
+      <span class="smp-bar-title">Field sampling</span>
+    </div>
+    <main class="smp-body">
+      <div class="smp-mut">Opening</div>
+      <noscript><div class="smp-mut">Needs JavaScript.</div></noscript>
+    </main>
+  </div>
+</body>
+</html>

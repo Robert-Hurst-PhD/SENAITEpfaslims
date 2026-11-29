@@ -14,7 +14,7 @@
   </tal:r>
 
   <metal:fill fill-slot="content"
-              tal:define="msg view/message; may view/can_edit; edit view/may_change_members; locked view/finalised; unit view/unit; probs view/problems">
+              tal:define="msg view/message; may view/can_edit; edit view/may_change_members; locked view/finalised; unit view/unit; presets view/has_presets; probs view/problems">
     <p class="dr-msg" tal:condition="python:msg[0]" tal:content="python:msg[0]">Saved</p>
     <p class="dr-msg text-danger" tal:condition="python:msg[1]" tal:content="python:msg[1]">Error</p>
     <p class="bench-sub" tal:condition="locked">Finalised: read only.</p>
@@ -79,11 +79,11 @@
               <span tal:condition="python:not view.needs_parent(m) and m['role'] != 'LFSMD'">&#8212;</span>
             </td>
             <td>
-              <span tal:condition="python:not edit and view.spiked(m) and m['role'] != 'LFSMD'" tal:content="python:m.get('level') or '—'">Mid</span>
-              <select tal:condition="python:edit and view.spiked(m) and m['role'] != 'LFSMD'" tal:attributes="name string:${m/id}.level">
-                <option value="">Level&#8230;</option>
-                <option tal:repeat="lv view/levels" tal:attributes="value python:lv[0]; selected python:'selected' if lv[0] == m.get('level') else None"
-                        tal:content="python:lv[0] + (' (%g %s)' % (lv[1], unit) if lv[1] else ' (no level set)')">Mid</option>
+              <span tal:condition="python:(not edit or not presets) and view.spiked(m) and m['role'] != 'LFSMD'" tal:content="python:m.get('level') or '—'">Mid</span>
+              <select tal:condition="python:edit and presets and view.spiked(m) and m['role'] != 'LFSMD'" tal:attributes="name string:${m/id}.level">
+                <option value="">Preset spike&#8230;</option>
+                <option tal:repeat="lv python:view.levels_for(m)" tal:attributes="value python:lv[0]; selected python:'selected' if lv[0] == m.get('level') else None"
+                        tal:content="python:view.preset_option(lv)">Mid, 40 ng/L</option>
               </select>
               <span tal:condition="python:m['role'] == 'LFSMD'" tal:content="python:m.get('level') or '—'">Mid</span>
               <span tal:condition="python:not edit and m['role'] == 'MxB'" tal:content="python:view.lot_name(m)">DEMO milk QC-1</span>
@@ -99,9 +99,11 @@
               <span tal:condition="python:not view.spiked(m) and m['role'] not in ('MxB', 'MB')">&#8212;</span>
             </td>
             <td>
-              <span tal:condition="python:not edit and view.spiked(m) and m['role'] != 'LFSMD'" tal:content="python:('%s %s' % (m['amount'], m.get('unit') or '')).strip() if m.get('amount') else '—'">160 ng/L</span>
-              <input type="number" min="0" step="any" tal:condition="python:edit and view.spiked(m) and m['role'] != 'LFSMD'"
-                     tal:attributes="name string:${m/id}.amount; value m/amount; placeholder python:unit or 'unit not set'" />
+              <span tal:condition="python:(not edit or presets) and view.spiked(m) and m['role'] != 'LFSMD'" tal:content="python:('%s %s' % (m['amount'], m.get('unit') or '')).strip() if m.get('amount') else '—'">160 ng/L</span>
+              <span tal:condition="python:edit and not presets and view.spiked(m) and m['role'] != 'LFSMD'"><input
+                     type="number" min="1" step="1" inputmode="numeric" pattern="[0-9]*"
+                     tal:attributes="name string:${m/id}.amount; value m/amount; aria-label string:Amount spiked, ${unit}; placeholder python:unit or 'unit not set'" /> <span
+                     tal:content="unit">ng/L</span></span>
               <span tal:condition="python:m['role'] == 'LFSMD'" tal:content="python:('%s %s' % (m['amount'], m.get('unit') or '')) if m.get('amount') else 'its LFSM'">its LFSM</span>
             </td>
             <td>

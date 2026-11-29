@@ -1,0 +1,144 @@
+<!-- A field CoC's panel (field_receipt.panel), drawn on the CoC page and
+     the receipt page: the view gives field_panel() and may_return(). -->
+<metal:panel define-macro="panel"
+     tal:define="p view/field_panel; ic context/@@pfas-icons; purl view/portal_url; rec view/record">
+<tal:has condition="p">
+  <div class="section-group-hdr">Submitted from the field</div>
+  <div class="pfas-lead" id="field-who">
+    <span tal:replace="structure python:ic.tip('custody', u'Field CoC')" />
+    <span tal:content="python:u'Sent by %s' % (p['relinquished_by'] or p['sampler'])"></span>
+    <tal:w condition="p/window">&#183; <span tal:replace="python:u'entries %s on the phone' % p['window']"></span></tal:w>
+    <tal:e condition="p/relinquished_at">&#183; <span tal:replace="python:u'ended %s' % p['relinquished_text']"></span></tal:e>
+    <tal:g condition="p/where">&#183; <span tal:replace="python:u'at %s' % p['where'] + (u', within %g m' % p['accuracy_m'] if p['accuracy_m'] is not None else u'')"></span></tal:g>
+    <tal:n condition="not:p/where">&#183; No position</tal:n>
+  </div>
+  <div class="pfas-banner" tal:repeat="r p/returned">
+    <span tal:replace="structure python:ic.tip('sent-back', u'Returned to the client')" />
+    <span tal:content="python:u'Returned to the client by %s on %s: %s' % (r.get('by'), (r.get('at') or '')[:16], r.get('reason'))">Returned</span>
+  </div>
+  <div class="pfas-banner is-warn" tal:condition="p/clock">
+    <span tal:replace="structure python:ic.mark('warn', u'Phone clock')" />
+    <span tal:content="python:u'; '.join(p['clock'])">Phone clock off by 14 minutes</span>
+  </div>
+  <div class="pfas-banner" tal:condition="p/plan_changed">
+    <span tal:replace="structure python:ic.mark('note', u'Field plan')" />
+    <span tal:content="python:u'The field plan changed during the trip: the trip used revision %s.' % p['plan_revision']">The field plan changed</span>
+  </div>
+  <div class="pfas-banner is-warn" tal:condition="p/needs_registration">
+    <span tal:replace="structure python:ic.mark('warn', u'Needs registration')" />
+    <span tal:content="python:u'Needs registration with the regulator: ' + u', '.join(p['needs_registration'])">Needs registration</span>
+  </div>
+  <div class="pfas-banner is-warn" tal:condition="python:p['to_mark'] and getattr(view, 'lab_actions', None) and view.may_mark_registered()">
+    <span tal:replace="structure python:ic.mark('warn', u'Hold on the EDD')" />
+    <span>Samples and readings at these points cannot be exported until the regulator knows the point.</span>
+    <form method="post" class="pfas-inline-form" tal:repeat="pt p/to_mark"
+          tal:attributes="action string:${purl}/@@pfas-coc-receive?coc=${rec/number}">
+      <input tal:replace="structure context/@@authenticator/authenticator" />
+      <input type="hidden" name="action" value="mark_registered" />
+      <input type="hidden" name="point" tal:attributes="value pt/uid" />
+      <button class="btn btn-secondary btn-sm" type="submit"
+              tal:content="python:u'Mark %s registered' % pt['title']">Mark registered</button>
+    </form>
+  </div>
+  <div class="pfas-banner is-warn" tal:condition="p/missing">
+    <span tal:replace="structure python:ic.mark('warn', u'Missing for the EDD')" />
+    <span tal:content="python:u'Missing for the EDD: ' + u'; '.join(p['missing'])">Missing for the EDD</span>
+  </div>
+  <div class="pfas-banner is-warn" tal:condition="p/far">
+    <span tal:replace="structure python:ic.mark('warn', u'Position')" />
+    <span tal:content="python:u'Position to check: ' + u'; '.join(p['far'])">Taken far from the point</span>
+  </div>
+  <div class="pfas-banner is-warn" tal:condition="p/attention">
+    <span tal:replace="structure python:ic.mark('warn', u'Needs attention')" />
+    <span tal:content="python:u'Needs attention on the phone: ' + u'; '.join(u'%s %s%s%s: %s' % (a['kind'], a['seq'], (u' at ' + a['point']) if a['point'] else u'', (u' (' + a['at'] + u')') if a['at'] else u'', a['message']) for a in p['attention'])">Needs attention</span>
+  </div>
+  <div class="pfas-banner is-warn" tal:condition="p/failing">
+    <span tal:replace="structure python:ic.mark('warn', u'Failing to send')" />
+    <span tal:content="python:u'%d item%s failing to send from the phone: ' % (len(p['failing']), u'' if len(p['failing']) == 1 else u's') + u'; '.join(u'%s %s (%s, %d tries, last %s)' % (f['kind'], f['seq'], f['error'], f['count'], f['last']) for f in p['failing'])">2 items failing to send</span>
+  </div>
+  <div class="pfas-banner is-warn" tal:condition="p/still_to_come">
+    <span tal:replace="structure python:ic.mark('warn', u'Still to come')" />
+    <span tal:content="python:u'%d item%s still to come: the sampler ended the trip with %s on the phone. %s sent when the lab can take %s.' % (len(p['still_to_come']), u'' if len(p['still_to_come']) == 1 else u's', u'it' if len(p['still_to_come']) == 1 else u'them', u'It is' if len(p['still_to_come']) == 1 else u'They are', u'it' if len(p['still_to_come']) == 1 else u'them')">1 item still to come</span>
+  </div>
+  <table class="pfas-table" data-col-resize="field-receipt-1">
+    <thead><tr><th>Entry</th><th>Point</th><th>Matrix</th><th>Analysis</th><th>Location</th>
+               <th>Treatment</th><th>Field QC</th><th>Phone time</th><th>Bottles</th><th>Note</th></tr></thead>
+    <tbody>
+      <tr tal:repeat="e p/entries">
+        <tal:s condition="python:e['kind'] == 'sample'">
+          <td><strong tal:content="e/lab_id">DEMO-0151</strong>
+            <tal:c condition="e/created_in_field"><br />Created in the field</tal:c>
+            <tal:pl condition="e/planned"><br />Planned bottle</tal:pl>
+            <tal:m condition="e/marked"><br /><span tal:replace="e/marked">bottle marked F-07</span></tal:m>
+            <tal:ns condition="e/not_saved"><br /><span tal:replace="structure python:ic.tip('waiting', u'Created, not saved')" /> Created, not saved</tal:ns></td>
+          <td><span tal:replace="e/point">WELL-01</span>
+            <tal:r condition="e/needs_registration"><span tal:replace="structure python:ic.mark('warn', u'Needs registration')" /></tal:r></td>
+          <td tal:content="e/matrix">Drinking Water</td>
+          <td tal:content="e/method">EPA 537.1</td>
+          <td tal:content="e/location">Kitchen tap</td>
+          <td tal:content="e/treatment">T</td>
+          <td tal:content="e/qc">Field duplicate</td>
+          <td tal:content="python:e['collected_text']">2026-11-28 10:42</td>
+          <td tal:content="python:e['bottles'] if e['bottles'] is not None else ''">2</td>
+          <td tal:content="e/note">note</td>
+        </tal:s>
+        <tal:m condition="python:e['kind'] == 'measurements'">
+          <td>Readings<tal:x condition="e/sample"> with <span tal:replace="e/sample">DEMO-0151</span></tal:x></td>
+          <td tal:content="e/point">WELL-01</td>
+          <td colspan="5" tal:content="e/readings">pH 7.21 pH units</td>
+          <td tal:content="python:e['at_text']">time</td>
+          <td colspan="2"></td>
+        </tal:m>
+        <tal:a condition="python:e['kind'] == 'attempt'">
+          <td tal:content="python:u'No sample: %s' % e['reason']">No sample: Dry</td>
+          <td tal:content="e/point">WELL-02</td>
+          <td colspan="5"><tal:pl condition="e/planned"><span
+              tal:replace="python:u'Planned bottle %s is cancelled at receipt with this reason' % e['planned']">Planned</span></tal:pl></td>
+          <td tal:content="python:e['at_text']">time</td>
+          <td></td>
+          <td tal:content="e/note">note</td>
+        </tal:a>
+      </tr>
+      <tr tal:condition="not:p/entries"><td colspan="10">Nothing was recorded on this trip.</td></tr>
+    </tbody>
+  </table>
+  <div id="field-edd" tal:condition="python:getattr(view, 'lab_actions', None)">
+    <div class="section-group-hdr">Field data EDD</div>
+    <p class="pfas-muted" tal:condition="p/field_edd"
+       tal:content="python:u'%s, made %s' % (p['field_edd']['filename'], p['field_edd']['generated'][:16])"></p>
+    <form method="post" class="pfas-inline-form"
+          tal:attributes="action string:${purl}/@@pfas-coc-receive?coc=${rec/number}">
+      <input tal:replace="structure context/@@authenticator/authenticator" />
+      <input type="hidden" name="action" value="field_edd" />
+      <button class="btn btn-secondary btn-sm" type="submit">Make field data EDD</button>
+      <a class="btn btn-secondary btn-sm" tal:condition="p/field_edd"
+         tal:attributes="href string:${purl}/@@pfas-coc-receive?coc=${rec/number}&amp;download=field_edd">Download</a>
+    </form>
+  </div>
+  <form method="post" id="field-correct" tal:condition="python:getattr(view, 'lab_actions', None) and view.can_correct()"
+        tal:attributes="action string:${purl}/@@pfas-coc-receive?coc=${rec/number}">
+    <input tal:replace="structure context/@@authenticator/authenticator" />
+    <input type="hidden" name="action" value="correct_field" />
+    <div class="section-group-hdr">Correct a field record</div>
+    <div class="pfas-form-row">
+      <label class="pfas-form-field">Sample
+        <select name="sample"><option tal:repeat="e python:[x for x in p['entries'] if x['kind'] == 'sample']"
+                tal:attributes="value e/uid" tal:content="e/lab_id">DEMO-0151</option></select></label>
+      <label class="pfas-form-field">What
+        <select name="field"><option tal:repeat="c view/correctable" tal:attributes="value python:c[0]"
+                tal:content="python:c[1]">Treatment</option></select></label>
+      <label class="pfas-form-field">New value <input type="text" name="value" /></label>
+      <label class="pfas-form-field">Why <input type="text" name="reason" /></label>
+    </div>
+    <div class="form-actions"><button class="btn btn-secondary" type="submit">Correct</button></div>
+  </form>
+  <form method="post" id="field-return" tal:condition="view/may_return"
+        tal:attributes="action string:${purl}/@@pfas-coc-receive?coc=${rec/number}">
+    <input type="hidden" name="action" value="return" />
+    <div class="pfas-form-row">
+      <label class="pfas-form-field">Why it goes back to the client <input type="text" name="return_reason" /></label>
+    </div>
+    <div class="form-actions"><button class="btn btn-secondary" type="submit">Return to the client</button></div>
+  </form>
+</tal:has>
+</metal:panel>
