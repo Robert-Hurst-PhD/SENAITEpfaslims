@@ -49,6 +49,7 @@ from senaite.pfas.above_range import REASONS_KEY as ABOVE_RANGE_REASONS_KEY
 from senaite.pfas import holding_time
 from senaite.pfas import lab_time
 from senaite.pfas import print_doc
+from senaite.pfas import extraction_batch as _eb
 
 logger = logging.getLogger("senaite.pfas.browser.data_review")
 
@@ -106,7 +107,7 @@ def on_after_transition(instance, event):
         review = instance.restrictedTraverse(str("@@pfas-data-review"))
         from senaite.pfas import worksheet_criteria_snapshot
         worksheet_criteria_snapshot.freeze_resolved_criteria(
-            review._portal(), instance, review._linked_batch(instance),
+            review._portal(), instance, _eb.linked_batch(instance),
             review.batch_method(), review._batch_matrix())
     except Exception as exc:                                    # noqa: BLE001
         logger.error("criteria-freeze: failed for worksheet %s on verify: %s",
@@ -764,7 +765,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                 from senaite.pfas.project_specs import profile_for_batch
                 mid = self.batch_method()
                 self._method_profile_cache = profile_for_batch(
-                    self._portal(), self._worksheet_batch(), mid,
+                    self._portal(), _eb.linked_batch(self._get_worksheet()), mid,
                     self._batch_matrix()) or {} if mid else {}
             except Exception:
                 self._method_profile_cache = {}
@@ -772,28 +773,11 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
 
     def batch_method_conflicts(self):
         """[(source, method)] that disagree with the batch's method."""
-        batch = self._worksheet_batch()
+        batch = _eb.linked_batch(self._get_worksheet())
         if batch is None:
             return []
         from senaite.pfas import batch_method as bm
         return bm.resolve(batch, home=self._get_worksheet())[1]
-
-    def _worksheet_batch(self):
-        """The batch of this worksheet's samples (the project link lives
-        there). Its samples by the catalog, never each analysis woken; once
-        per view (the worker's scan of every open worksheet asked twice)."""
-        if not hasattr(self, "_worksheet_batch_cache"):
-            from senaite.pfas import extraction_batch
-            ws, found = self._get_worksheet(), None
-            try:
-                for sample in extraction_batch.samples_on(ws) if ws is not None else []:
-                    found = sample.getBatch()
-                    if found is not None:
-                        break
-            except Exception:                               # noqa: BLE001
-                found = None
-            self._worksheet_batch_cache = found
-        return self._worksheet_batch_cache
 
     def _injection_rows(self, qc_type=None, role=None):
         """Per-injection detail rows for this worksheet's batch."""
@@ -4560,36 +4544,14 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         ann = IAnnotations(ws)
         if extraction_batch.load(ws) or ann.get(EXTRACTION_SESSION_KEY) or ann.get(LOGBOOK_KEY):
             return ws
-        return self._linked_batch(ws) or ws
-
-    def _linked_batch(self, ws):
-        """The SENAITE Batch this worksheet's analyses belong to.
-
-        Derived structurally: every analysis knows its sample, and every sample
-        knows its batch (SENAITE's own link); a worksheet whose analyses name
-        no batch has none.
-        """
-        try:
-            counts = {}
-            for analysis in (ws.getAnalyses() or []):
-                try:
-                    batch = analysis.getRequest().getBatch()
-                except Exception:
-                    continue
-                if batch is not None:
-                    counts[batch] = counts.get(batch, 0) + 1
-            if counts:
-                return max(counts, key=counts.get)
-        except Exception:
-            pass
-        return None
+        return _eb.linked_batch(ws) or ws
 
     def _logbook_json(self, ws, key):
         """A record annotation with a DUAL-READ home: the worksheet first
         (canonical), else the batch SENAITE links its analyses to, which
         holds the records written before they moved to the worksheet -- so
         review finds the extraction record wherever the bench recorded it."""
-        for obj in (ws, self._linked_batch(ws)):
+        for obj in (ws, _eb.linked_batch(ws)):
             if obj is None:
                 continue
             try:
@@ -4919,7 +4881,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
             # copy. Reading only one place is how §33's seeding reported "saw
             # nothing" for the wrong reason.
             sess = {}
-            for holder in (ws, self._linked_batch(ws)):
+            for holder in (ws, _eb.linked_batch(ws)):
                 if holder is None:
                     continue
                 raw_sess = IAnnotations(holder).get(
@@ -5782,7 +5744,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         try:
             from senaite.pfas import resolved_criteria_store as rcs
             rows = rcs.resolve_rows_for_batch(
-                self._portal(), self._linked_batch(ws),
+                self._portal(), _eb.linked_batch(ws),
                 self.batch_method(), self._batch_matrix())
             payload = wcs.build_snapshot_payload(
                 self.batch_id(), self.batch_method(), self._batch_matrix(),
@@ -6108,7 +6070,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
             return []
         # 1. the batch SENAITE links the worksheet's samples to
         try:
-            batch = self._linked_batch(ws)
+            batch = _eb.linked_batch(ws)
             if batch is not None:
                 ars = [b.getObject() for b in cat(
                     portal_type="AnalysisRequest", getBatchUID=batch.UID())]
@@ -7088,6 +7050,16 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
             add(self.NOTE, u"No departure detected, but %d of %d criteria have no published-method "
                 u"baseline to compare against, so conformance is not established for those. This "
                 u"is not a statement that the sample conforms." % (n, n + accred.get("compared", 0)))
+        # samples of more than one project: the first (most samples) judges
+        # the worksheet, and the review says so
+        try:
+            spread = _eb.project_spread(self._get_worksheet())
+        except Exception:                                   # noqa: BLE001
+            spread = []
+        if spread:
+            code = utext(getattr(spread[0][1], "project_code", u"") or u"") or u"the first project"
+            add(self.NOTE, u"Samples of more than one project: judged by",
+                code, u"%s/@@pfas-project-specs?uid=%s" % (portal, spread[0][0]))
         for source, method in self.batch_method_conflicts() or []:
             add(self.NOTE, u"Method disagrees: %s says %s; this batch is %s." % (
                 source, method, self.batch_method()))
@@ -9080,7 +9052,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
             try:
                 from senaite.pfas import worksheet_criteria_snapshot
                 worksheet_criteria_snapshot.freeze_resolved_criteria(
-                    self._portal(), ws, self._linked_batch(ws),
+                    self._portal(), ws, _eb.linked_batch(ws),
                     self.batch_method(), self._batch_matrix())
             except Exception as exc:                        # noqa: BLE001
                 logger.error("criteria-freeze: study worksheet %s: %s", ws.getId(), exc)

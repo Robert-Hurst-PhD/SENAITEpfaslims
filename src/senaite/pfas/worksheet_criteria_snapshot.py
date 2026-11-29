@@ -77,7 +77,7 @@ def _now_iso():
 # ── Pure: payload construction ───────────────────────────────────────────────
 
 def build_snapshot_payload(batch_id, method_id, matrix, rows, frozen_at=None,
-                            superseded=None):
+                            superseded=None, project=None):
     """The JSON-ready payload frozen onto a worksheet's annotations once
     resolution succeeded: the resolved rows (value, tier, source_doc,
     source_rev, conformance, departure, as
@@ -96,7 +96,37 @@ def build_snapshot_payload(batch_id, method_id, matrix, rows, frozen_at=None,
     }
     if superseded is not None:
         payload[u"superseded"] = superseded
+    if project:
+        # the project actually used: its UID and code, and every project
+        # the worksheet's samples span when there are several
+        payload[u"project"] = project
     return payload
+
+
+def project_used(ws, batch):
+    """{uid, code, spread} for the criteria's project: the client Batch's
+    project, and when the worksheet's samples span projects each one with
+    its sample count. None when the Batch has no project."""
+    from senaite.pfas import extraction_batch, project_ref
+    uid = project_ref.get_project_uid(batch) if batch is not None else None
+    if not uid:
+        return None
+    portal = None
+    try:
+        from bika.lims import api
+        portal = api.get_portal()
+    except Exception:                                       # noqa: BLE001
+        pass
+    pj = project_ref.get_project(portal, batch)
+    out = {u"uid": u"%s" % uid, u"code": u"%s" % (getattr(pj, "project_code", u"") or u"")}
+    try:
+        spread = extraction_batch.project_spread(ws)
+    except Exception:                                       # noqa: BLE001
+        spread = []
+    if spread:
+        out[u"spread"] = [{u"uid": u"%s" % u, u"code": u"%s" % (getattr(p, "project_code", u"") or u""),
+                           u"samples": n} for u, p, n in spread]
+    return out
 
 
 def build_unresolved_marker(batch_id, method_id, matrix, reason,
@@ -220,8 +250,16 @@ def freeze_resolved_criteria(portal, ws, batch, method_id, matrix):
                 portal, batch, method_id, matrix)
             # a prior failed/unresolved attempt is carried forward so a
             # successful retry does not erase it
+            try:
+                project = project_used(ws, batch)
+            except Exception as exc:                        # noqa: BLE001
+                # a project lookup that fails never spoils a good freeze:
+                # the record says the project is unknown
+                logger.error("freeze_resolved_criteria: %s -- project not read: %s", ws_id, exc)
+                project = {u"unknown": True}
             payload = build_snapshot_payload(batch_id, method_id, matrix, rows,
-                                              superseded=prior_marker)
+                                              superseded=prior_marker,
+                                              project=project)
         except Exception as exc:
             logger.error(
                 "freeze_resolved_criteria: %s -- resolving criteria raised: %s",

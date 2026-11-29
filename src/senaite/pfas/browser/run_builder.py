@@ -61,6 +61,7 @@ RUN_MANIFEST_KEY = u"senaite.pfas.run_manifest"
 
 # QC made at extraction (the extraction batch's members); the rest of a run
 # template's tokens are instrument QC (CAL / ICV / CCV / CCB) the run adds
+from senaite.pfas import extraction_batch
 from senaite.pfas.extraction_batch import QC_ROLES as _QC_ROLES
 EXTRACTION_QC = frozenset(r.upper() for r in _QC_ROLES)
 
@@ -364,13 +365,6 @@ class PFASRunBuilderView(ViewHelpers, BrowserView):
         b = get_batch(self._portal(), bid)
         return extraction_batch.home(b) if b is not None else None
 
-    def _client(self, b):
-        """The client Batch of an extraction batch (its prep log and project)."""
-        from senaite.pfas import extraction_batch
-        if b is not None and extraction_batch.is_worksheet(b):
-            return extraction_batch.linked_batch(b)
-        return b
-
     def _members(self, b):
         from senaite.pfas import extraction_batch
         return extraction_batch.load(b) if b is not None and extraction_batch.is_worksheet(b) else []
@@ -586,7 +580,8 @@ class PFASRunBuilderView(ViewHelpers, BrowserView):
         """The batch's dilution settings: its method's, with its project's
         overrides."""
         from senaite.pfas import method_profile_sections as mps
-        b = batch or self._batch()
+        # the project link is on the client Batch, not the worksheet
+        b = extraction_batch.linked_batch(batch or self._batch())
         try:
             from senaite.pfas.project_specs import profile_for_batch
             return mps.dilution_settings(profile_for_batch(self._portal(), b, self.batch_method(b)))
@@ -655,6 +650,9 @@ class PFASRunBuilderView(ViewHelpers, BrowserView):
         try:
             from senaite.pfas import ruleset
             from senaite.pfas import project_ref
+            # `batch` may be the worksheet; the project link is on its
+            # client Batch (extraction_batch.linked_batch)
+            batch = extraction_batch.linked_batch(batch)
             matrix = u""
             if batch is not None:
                 try:
@@ -1877,7 +1875,7 @@ class PFASRunBuilderView(ViewHelpers, BrowserView):
         with open(tmp, "wb") as out:
             out.write(data if isinstance(data, bytes) else data.encode("utf-8"))
         os.rename(tmp, path)
-        cb = self._client(self._batch(batch_id))
+        cb = extraction_batch.linked_batch(self._batch(batch_id))
         parts = [u"worksheet {0}".format(record["batch_id"]) if record.get("batch_id")
                  else u"no single worksheet"]
         if cb is not None:
@@ -1915,7 +1913,7 @@ class PFASRunBuilderView(ViewHelpers, BrowserView):
                 names[u"%s" % st.get("order")] = st.get("name") or u""
         # the extraction batch is the worksheet; its client Batch names
         # the project, the prep log and the client
-        cb = self._client(b)
+        cb = extraction_batch.linked_batch(b)
         client = cb.getClient() if cb is not None and hasattr(cb, "getClient") else None
         ws_id = b.getId() if extraction_batch.is_worksheet(b) else self._batch_worksheet_id(b)
         matrix = _batch_matrix(self._portal(), cb) if cb is not None else u""

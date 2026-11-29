@@ -1125,7 +1125,9 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
         """The batch's dilution settings: its method's, with its project's
         overrides."""
         from senaite.pfas import method_profile_sections as mps
-        b = self._get_batch()
+        from senaite.pfas import extraction_batch
+        # the project link is on the worksheet's client Batch
+        b = extraction_batch.linked_batch(self._get_batch())
         try:
             from senaite.pfas.project_specs import profile_for_batch
             return mps.dilution_settings(profile_for_batch(self._portal(), b, self._method_id()))

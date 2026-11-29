@@ -903,16 +903,65 @@ def samples_on(ws):
         return samples_of(ws)
 
 
-def linked_batch(ws):
-    """The client Batch most of the worksheet's samples belong to, or None."""
+def _batch_order(batch):
+    """Sort key for equal counts: the Batch created first, then its id."""
+    try:
+        made = u"%s" % batch.created().ISO8601()
+    except Exception:                                       # noqa: BLE001
+        made = u""
+    try:
+        bid = u"%s" % batch.getId()
+    except Exception:                                       # noqa: BLE001
+        bid = u""
+    return (made, bid)
+
+
+def batches_of(ws):
+    """[(client Batch, number of the worksheet's SAMPLES in it)], the most
+    samples first; equal counts: the Batch created first, then by id, so a
+    tie is always settled the same way."""
     counts = {}
     for s in samples_on(ws) if is_worksheet(ws) else []:
         b = s.getBatch() if hasattr(s, "getBatch") else None
         if b is not None:
             counts[b.UID()] = (counts.get(b.UID(), (0, b))[0] + 1, b)
-    if not counts:
-        return None
-    return sorted(counts.values(), key=lambda c: -c[0])[0][1]
+    return [(b, n) for n, b in sorted(counts.values(), key=lambda c: (-c[0],) + _batch_order(c[1]))]
+
+
+def linked_batch(obj):
+    """THE client Batch of a worksheet or a client Batch (the project, the
+    prep log and the client are read from it): a client Batch is itself; a
+    worksheet's is the Batch most of its samples belong to (a tie: see
+    batches_of); None when it has none."""
+    if obj is None or not is_worksheet(obj):
+        return obj
+    found = batches_of(obj)
+    return found[0][0] if found else None
+
+
+def project_spread(ws):
+    """[(project UID, project, samples)] the worksheet's samples span, most
+    samples first, when they belong to more than one project, else []. The
+    first is the project the worksheet is judged by."""
+    from senaite.pfas import project_ref
+    portal = None
+    try:
+        from bika.lims import api
+        portal = api.get_portal()
+    except Exception:                                       # noqa: BLE001
+        pass
+    by_uid, order = {}, []
+    for b, n in batches_of(ws):
+        uid = project_ref.get_project_uid(b)
+        if not uid:
+            continue
+        if uid not in by_uid:
+            by_uid[uid] = [project_ref.get_project(portal, b), 0]
+            order.append(uid)
+        by_uid[uid][1] += n
+    if len(order) < 2:
+        return []
+    return [(u, by_uid[u][0], by_uid[u][1]) for u in order]
 
 
 # ── the record in force ───────────────────────────────────────────────────

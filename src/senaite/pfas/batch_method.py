@@ -84,7 +84,7 @@ def sources(batch, home=None):
     from senaite.pfas.core_fields import samples_of
     from senaite.pfas.method_bridge import profile_id_for_method
     is_ws = extraction_batch.is_worksheet(batch)
-    client_batch = extraction_batch.linked_batch(batch) if is_ws else batch
+    client_batch = extraction_batch.linked_batch(batch)
     home = batch if is_ws else (home if home is not None else extraction_batch.home(batch))
     out = {}
     methods = set()

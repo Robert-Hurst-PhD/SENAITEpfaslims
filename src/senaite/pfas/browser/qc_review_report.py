@@ -37,6 +37,7 @@ from senaite.pfas.browser.view_helpers import ViewHelpers
 from Products.Five.browser.pagetemplatefile import ViewPageTemplateFile
 from zope.annotation.interfaces import IAnnotations
 
+from senaite.pfas import extraction_batch
 from senaite.pfas import print_doc
 from senaite.pfas.browser.formutil import flatten_form
 
@@ -177,7 +178,7 @@ class PFASQCReviewReportView(ViewHelpers, BrowserView):
         worksheet = self.worksheet()
         if review is None:
             return {}
-        batch = review._linked_batch(worksheet)
+        batch = extraction_batch.linked_batch(worksheet)
         matrix = review._batch_matrix()
         method_id = review.batch_method()
         out = {
