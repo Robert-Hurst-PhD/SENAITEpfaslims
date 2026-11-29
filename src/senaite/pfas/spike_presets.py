@@ -231,6 +231,70 @@ def label(level, amount, unit):
     return level or worth
 
 
+def lot_key(keyword_of, keyword_for=None):
+    """The one reading of a spike lot's entry name as a compound: its
+    keyword by any spelling the library knows (`keyword_of`: a keyword, a
+    display name, an alias, a published-method name), else by the name map
+    (`keyword_for`), else the name itself. Every lot path reads names
+    through it: the scope, the spike's value, the extraction batch's count."""
+    kf = keyword_for or (lambda n: n)
+
+    def key(name):
+        return keyword_of(name) or kf(name) or name
+    return key
+
+
+def peak_base(name):
+    """The analyte an isomer peak's name ("br-PFOS", "lr-PFOS") is a part
+    of, as named ("PFOS"); None for a name that is no peak."""
+    from senaite.pfas.isomers import is_peak_name
+    return name[3:] if is_peak_name(name) else None
+
+
+def lot_scope(names, panel, keyword_of, keyword_for=None):
+    """(inside, outside, unknown): a spike lot's entry names sorted by what
+    they are to a method. Inside: an analyte of its panel (`panel`, the
+    method x matrix's analytes and their isomer peaks, isomers.with_peaks),
+    or an isomer peak of one, read through lot_key. Outside: a compound the
+    library knows (`keyword_of(name)` gives its keyword) that the panel does
+    not hold: the lot names only the compounds the method uses, so it is
+    ignored for the method's spikes. Unknown: a name the library does not
+    know (a misspelling): it may be a panel analyte, so it holds the
+    release as a gap, never ignored."""
+    key = lot_key(keyword_of, keyword_for)
+    panel_kw = set()
+    for a in panel or ():
+        panel_kw.update((a, key(a)))
+    inside, outside, unknown = [], [], []
+    for n in sorted(names or ()):
+        base = peak_base(n)
+        if n in panel_kw or key(n) in panel_kw or (base and (base in panel_kw or key(base) in panel_kw)):
+            inside.append(n)
+        elif keyword_of(n):
+            outside.append(n)
+        else:
+            unknown.append(n)
+    return inside, outside, unknown
+
+
+def lot_option_text(label, scope):
+    """A spike lot as the extraction batch offers it to a method: its name,
+    then how many of the method's compounds it holds and how many outside
+    entries are ignored ("DEMO mix DEMO-SPK-1 · 24 of the method's
+    compounds, 3 outside ignored"); a name the library does not know is
+    counted apart, and a lot whose concentrations cannot be read says so.
+    `scope` is lot_scope's (inside, outside, unknown), or None."""
+    if scope is None:
+        return u"%s \u00b7 concentrations not entered" % label
+    inside, outside, unknown = scope
+    bits = [u"%d of the method's compounds" % len(inside)]
+    if outside:
+        bits.append(u"%d outside ignored" % len(outside))
+    if unknown:
+        bits.append(u"%d not a known compound" % len(unknown))
+    return u"%s \u00b7 %s" % (label, u", ".join(bits))
+
+
 def lfsm_of(spikes, lfsms, lfsmd):
     """(the LFSM an LFSMD duplicates or None, the LFSMs it could be): the
     one its record names (lfsm_of), else the one LFSM of its own parent;

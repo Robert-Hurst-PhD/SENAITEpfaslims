@@ -464,10 +464,12 @@ def backup(conn, version):
     part = dest + u".part"
     try:
         if os.path.exists(dest):
-            aside = u"%s.%s" % (dest, time.strftime("%Y%m%dT%H%M%S"))
+            # a file-name stamp (local clock), not a time shown to anyone
+            stamp = u"%04d%02d%02dT%02d%02d%02d" % tuple(time.localtime()[:6])
+            aside = u"%s.%s" % (dest, stamp)
             n = 1
             while os.path.exists(aside):
-                aside = u"%s.%s-%d" % (dest, time.strftime("%Y%m%dT%H%M%S"), n)
+                aside = u"%s.%s-%d" % (dest, stamp, n)
                 n += 1
             os.rename(dest, aside)
         _copy_into(conn, path, part)

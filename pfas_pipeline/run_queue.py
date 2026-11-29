@@ -518,7 +518,7 @@ class RunQueue:
         # summed analyte only.
         _components = set()
         _sums = {}                    # reported keyword -> its components
-        from .method_profiles import get_isomer_summation
+        from .method_profiles import _profile_data_cache, get_isomer_summation
         for pair in (get_isomer_summation(_method) or []):
             if not pair.get("enabled", True):
                 continue
@@ -527,8 +527,8 @@ class RunQueue:
             for name in [pair.get("linear")] + list(pair.get("branched_list") or []):
                 if name:
                     _components.add(name)
-                if name and name not in _analytes:
-                    _analytes = list(_analytes) + [name]
+        # the panel and its isomer peaks, as the spike lot's scope reads it
+        _analytes = _load_addon("isomers").with_peaks(_analytes, _profile_data_cache.get(_method, {}))
         # a summed analyte's spike is its parts' (spike_amount)
         self.batch.spike_sums = dict(_sums)
 

@@ -75,6 +75,17 @@ def peak_names(profile):
     return out
 
 
+def with_peaks(analytes, profile):
+    """The method x matrix's analytes and every isomer peak the method's
+    isomers sum (each once, after them): the run's panel, which judges a
+    summed analyte by its peaks; the spike lot's scope reads the same."""
+    out = list(analytes or ())
+    for peak in sorted(peak_names(profile or {})):
+        if peak not in out:
+            out.append(peak)
+    return out
+
+
 def peaks_of(profile, keyword):
     """The analyte's isomer peaks, linear first: each is integrated and
     quantified as its own analyte; [] for an analyte without isomers."""

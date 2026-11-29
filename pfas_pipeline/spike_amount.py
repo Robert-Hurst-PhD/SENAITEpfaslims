@@ -66,14 +66,15 @@ def _parts_value(conc, parts, whole):
     the lot names every part with a value, on one basis; [None, basis] (a
     spike that cannot be worked out) when it names only some, or one
     without a value; None when it names none. A part is matched by its
-    name, or by keyword where its keyword is not the summed analyte's."""
-    from .analyte_alias import keyword_for
+    name, or by keyword (lot_key) where its keyword is not the summed
+    analyte's."""
+    key = _lot_key()
     found = []
     for part in parts:
         hit = _named(conc, part)
-        if hit is None and (keyword_for(part) or part) != whole:
-            want = keyword_for(part) or part
-            hit = next((v for n, v in conc.items() if (keyword_for(n) or n) == want), None)
+        if hit is None and key(part) != whole:
+            want = key(part)
+            hit = next((v for n, v in conc.items() if key(n) == want), None)
         found.append(hit)
     named = [f for f in found if f is not None]
     if not named:
@@ -86,43 +87,60 @@ def _parts_value(conc, parts, whole):
     return [sum(values), basis]
 
 
+def _lot_key():
+    """spike_presets.lot_key over the worker's library: the one reading of a
+    lot entry's name as a compound."""
+    from .analyte_alias import keyword_for, keyword_of
+    return load("spike_presets").lot_key(keyword_of, keyword_for)
+
+
 def _lot_value(entry, analyte, sums=None):
     """(ng/mL, basis) of `analyte` in the entry's lot: its entry under its
     own name; a summed analyte (`sums`, {keyword: [parts]}) with none, its
-    parts' where the lot names any (_parts_value); else matched by
-    keyword."""
+    parts' where the lot names any (_parts_value); else its entry under any
+    spelling the library knows it by (lot_key), never an isomer peak's;
+    else, where the lot names only an isomer peak of it and the method does
+    not sum it, a spike that cannot be worked out ([None, basis]): partly
+    held, never Not spiked."""
     conc = (entry or {}).get("lot_conc") or {}
     own = _named(conc, analyte)
     if own is not None:
         return own
-    from .analyte_alias import keyword_for
-    want = keyword_for(analyte) or analyte
+    key = _lot_key()
+    presets = load("spike_presets")
+    want = key(analyte)
     parts = (sums or {}).get(want) or (sums or {}).get(analyte)
     if parts:
         summed = _parts_value(conc, parts, want)
         if summed is not None:
             return summed
-    # its entry under another spelling the library names it by
     for name, value in conc.items():
-        if (keyword_for(name) or name) == want:
+        if presets.peak_base(name) is None and key(name) == want:
             return value
+    peaks = [v for n, v in conc.items() if presets.peak_base(n) is not None
+             and (presets.peak_base(n) == analyte or key(presets.peak_base(n)) == want)]
+    if peaks:
+        return [None, peaks[0][1] if len(peaks[0]) > 1 else ""]
     return None
 
 
 def lot_unmatched(batch, injection, panel):
     """The spike lot's entries (each analyte it names, a value read or not)
-    that match no analyte of `panel` by keyword, sorted."""
-    from .analyte_alias import keyword_for
+    that are no compound the library knows and no analyte of `panel`,
+    sorted (spike_presets.lot_scope's unknown). A known compound outside
+    the panel is the method's to ignore: the lot names only the compounds
+    the method uses."""
+    from .analyte_alias import keyword_for, keyword_of
     entry = ((getattr(batch, "spikes", None) or {}).get(injection)) or {}
-    known = set((keyword_for(a) or a) for a in panel or ())
-    return sorted(n for n in (entry.get("lot_conc") or {}) if (keyword_for(n) or n) not in known)
+    return load("spike_presets").lot_scope(entry.get("lot_conc") or {}, panel, keyword_of, keyword_for)[2]
 
 
 def unmatched_text(batch, injection, analyte, panel):
     """Why `analyte` cannot be judged by its spike lot, else "": the lot is
     named but cannot be read, or it names no entry for the analyte while it
-    names entries that match no analyte (an unaliased spelling may be it).
-    The run files it as a gap."""
+    names entries that are no compound the library knows (a misspelling may
+    be it). The run files it as a gap; a known compound outside the method
+    is ignored."""
     entry = ((getattr(batch, "spikes", None) or {}).get(injection)) or {}
     if entry.get("lot_unread"):
         return ("its spike lot %s cannot be read: enter the lot's concentrations in the inventory"
@@ -132,17 +150,18 @@ def unmatched_text(batch, injection, analyte, panel):
     names = lot_unmatched(batch, injection, panel)
     if not names:
         return ""
-    return ("its spike lot names %s, which match%s no analyte of the method: give the lot's entry the "
-            "analyte's name or an alias" % (", ".join(names), "" if len(names) > 1 else "es"))
+    return ("its spike lot names %s, which %s no compound the library knows: give the lot's entry the "
+            "analyte's name or an alias" % (", ".join(names), "are" if len(names) > 1 else "is"))
 
 
 def lot_lacks(batch, injection, analyte, panel):
     """Whether the injection's spike lot is known (the extraction log names
     what it holds), names no entry for `analyte`, and every entry it names
-    is an analyte of `panel`: then the analyte was not in the standard
-    added, so it was not spiked. A lot entry that matches no analyte (an
-    unaliased spelling) never makes another analyte unspiked: the run
-    files a gap naming it (lot_unmatched)."""
+    is a compound the library knows (a panel analyte, or one outside the
+    method, which is ignored): then the analyte was not in the standard
+    added, so it was not spiked. A lot entry the library does not know (a
+    misspelling) never makes another analyte unspiked: the run files a gap
+    naming it (lot_unmatched)."""
     entry = ((getattr(batch, "spikes", None) or {}).get(injection)) or {}
     return (bool(entry.get("lot_conc")) and _lot_value(entry, analyte, getattr(batch, "spike_sums", None)) is None
             and not lot_unmatched(batch, injection, panel))

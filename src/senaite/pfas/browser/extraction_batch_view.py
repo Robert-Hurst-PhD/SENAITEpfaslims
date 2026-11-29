@@ -273,10 +273,44 @@ class PFASExtractionBatchView(ViewHelpers, BrowserView):
                 or (l.get("kind") == REAGENT and l.get("category") == CATEGORY_REFERENCE))]
         return self._spike_lots
 
+    def _lot_scope(self, number):
+        """The lot's entries sorted for this method (spike_presets.lot_scope),
+        None when its concentrations cannot be read."""
+        if not hasattr(self, "_lot_values"):
+            from senaite.pfas.browser.batch_api import spike_lot_values
+            from senaite.pfas import compound_library, compound_library_store
+            portal = getToolByName(self.context, "portal_url").getPortalObject()
+            self._lot_values = spike_lot_values(portal)
+            try:
+                library = compound_library_store.library()
+                n2k = compound_library.name_to_keyword(library)
+                self._keyword_of = lambda name: compound_library.keyword_of(library, name, n2k)
+                self._keyword_for = lambda name: n2k.get(name, name)
+            except Exception:                                # noqa: BLE001
+                self._keyword_of, self._keyword_for = (lambda name: None), None
+            try:
+                # the run's panel: the method x matrix's analytes and their isomer peaks
+                from senaite.pfas import isomers
+                from senaite.pfas.method_profile_store import get_included_analytes
+                self._panel = (isomers.with_peaks(get_included_analytes(portal, self.method_id(), self.matrix()),
+                                                  self.profile()) if self.method_id() else [])
+            except Exception:                                # noqa: BLE001
+                self._panel = []
+        from senaite.pfas import spike_presets
+        conc = self._lot_values(number)
+        # the run's own scope (spike_presets.lot_scope through lot_key)
+        return None if conc is None else spike_presets.lot_scope(conc, self._panel, self._keyword_of,
+                                                                   getattr(self, "_keyword_for", None))
+
     def spike_lot_options(self, m):
-        """[(lot number, label)]: the usable spike lots, and the member's own
-        lot even once it no longer is (a save must not drop it)."""
-        out = [(l["lot_number"], u"%s %s" % (l.get("name") or u"", l["lot_number"]))
+        """[(lot number, label)]: the usable spike lots, each saying how many
+        of the method's compounds it holds and how many outside entries are
+        ignored (spike lots name only the method's compounds), and the
+        member's own lot even once it no longer is (a save must not drop
+        it)."""
+        from senaite.pfas import spike_presets
+        out = [(l["lot_number"], spike_presets.lot_option_text(
+                    u"%s %s" % (l.get("name") or u"", l["lot_number"]), self._lot_scope(l["lot_number"])))
                for l in self.spike_lots()]
         own = (m.get("spike_lot") or u"").strip()
         if own and own not in [k for k, _l in out]:
