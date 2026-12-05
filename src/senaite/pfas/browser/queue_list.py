@@ -73,6 +73,9 @@ class QueueList(object):
         holding none, else Start extraction or Continue in the guide; None
         once the extraction is finished (the row's number opens it)."""
         from senaite.pfas.bench_queue import EMPTY, IN_PROGRESS, NOT_STARTED
+        # a page drawn view-only offers no next step: the number opens the record
+        if getattr(self, "read_only", lambda: False)():
+            return None
         if r.get("state") == EMPTY:
             return {"label": u"Add samples", "url": u"%s/@@pfas-worksheet-samples" % r.get("url")}
         label = {NOT_STARTED: u"Start extraction", IN_PROGRESS: u"Continue"}.get(r.get("state"))

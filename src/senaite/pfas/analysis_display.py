@@ -14,6 +14,8 @@ more Precision alone would show more digits than the certificate. Core's
 analysis listings (sample view, worksheet) therefore show the result as the
 certificate states it, rounded by the lab's rule (PFASResultListingAdapter).
 
+    worksheet_rows(ws)            the extraction record's samples rows in force
+    sample_volume_figures(sample) the figures of the sample's volume, or None
     apply(analysis)               set Unit / Precision; True when changed
     on_analysis_changed(...)      IObjectModifiedEvent / IAfterTransitionEvent
 Python 2.7.
@@ -33,6 +35,68 @@ def precision_for(result, sig_figs, rule):
     if text is None:
         return None
     return len(text.split(".", 1)[1]) if "." in text else 0
+
+
+def worksheet_rows(ws):
+    """The samples rows of a worksheet's extraction record, as
+    dilution_ref.get_sample_amounts reads them (active, rekeyed to each
+    sample's name, an amount copied wrongly read as amended) and whole:
+    the amount, its figures, how it was measured and the bottle masses.
+    Each Sample member's row is under the sample's own id, not the injection
+    name the LIMS issued (report_format.rows_by_sample)."""
+    import json
+    from zope.annotation.interfaces import IAnnotations
+    from senaite.pfas import dilution_ref, extraction_batch
+    from senaite.pfas.logbook_schema import active_rows
+    try:
+        data = json.loads(IAnnotations(ws).get(dilution_ref.LOGBOOK_KEY) or u"{}")
+    except (TypeError, ValueError):
+        return []
+    rows = extraction_batch.rekey_rows(active_rows(data.get(dilution_ref.SAMPLES_FIELD)),
+                                       extraction_batch.load(ws))
+    from senaite.pfas import report_format
+    return report_format.rows_by_sample(extraction_batch.samples_in_force(ws, rows),
+                                        extraction_batch.members_in_force(ws))
+
+
+def lazy_rows(ws):
+    """A reader of the worksheet's samples rows that reads them once, on
+    first use, and gives none when they cannot be read: a result is then
+    held to the method's figures alone."""
+    held = []
+
+    def rows():
+        if not held:
+            try:
+                held.append(worksheet_rows(ws))
+            except Exception:                               # noqa: BLE001
+                logger.warning("samples rows not read", exc_info=True)
+                held.append([])
+        return held[0]
+    return rows
+
+
+def sample_volume_figures(sample, cache=None):
+    """The significant figures of the sample's volume (report_format.
+    volume_figures) from its worksheet's samples row; None for a sample with
+    no worksheet or no row that holds them. `cache`: {worksheet uid: rows}
+    kept by a caller that asks for many samples."""
+    from senaite.pfas import report_format
+    cache = {} if cache is None else cache
+    try:
+        for analysis in sample.getAnalyses(full_objects=True):
+            ws = analysis.getWorksheet()
+            if ws is None:
+                continue
+            key = ws.UID()
+            if key not in cache:
+                cache[key] = worksheet_rows(ws)
+            found = report_format.volume_figures(cache[key], sample.getId())
+            if found is not None:
+                return found
+    except Exception:                                       # noqa: BLE001
+        logger.warning("volume figures not read for %s", sample, exc_info=True)
+    return None
 
 
 def _profile_for(analysis):
@@ -68,7 +132,7 @@ def apply(analysis):
         return False
     matrix = canonical_matrix(profile, analysis.getRequest().getSampleTypeTitle())
     unit = (profile.get("unit_map") or {}).get(matrix) or u""
-    fmt = report_format.resolve(profile, matrix)
+    fmt = report_format.resolve(profile, matrix, volume_figures=sample_volume_figures(analysis.getRequest()))
     precision = precision_for(analysis.getResult(), int(fmt.get("coa_sig_figs") or 3),
                               fmt.get("coa_rounding") or rounding.DEFAULT_RULE)
     before = (analysis.getUnit() or u"", analysis.getPrecision())
@@ -144,6 +208,7 @@ class PFASResultListingAdapter(object):
     def __init__(self, listing, context):
         self.listing, self.context = listing, context
         self._by_sample = {}
+        self._rows = {}
 
     def before_render(self):
         pass
@@ -159,7 +224,8 @@ class PFASResultListingAdapter(object):
             if not profile:
                 self._by_sample[key] = None
             else:
-                fmt = report_format.resolve(profile, canonical_matrix(profile, sample.getSampleTypeTitle()))
+                fmt = report_format.resolve(profile, canonical_matrix(profile, sample.getSampleTypeTitle()),
+                                            volume_figures=sample_volume_figures(sample, self._rows))
                 self._by_sample[key] = (int(fmt.get("coa_sig_figs") or 3),
                                         fmt.get("coa_rounding") or rounding.DEFAULT_RULE)
         return self._by_sample[key]

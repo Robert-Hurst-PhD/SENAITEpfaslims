@@ -28,10 +28,15 @@ class PFASTourView(ViewHelpers, BrowserView):
 
     def __call__(self):
         flatten_form(self.request)
-        if not tour.visible_to(self._roles()):
+        if not self.may_open():
             from zExceptions import Unauthorized
             raise Unauthorized("The tour is for laboratory staff.")
         return self.template()
+
+    def may_open(self):
+        """The roles the tour is shown to (tour.visible_to). Help draws its
+        link only when this holds."""
+        return tour.visible_to(self._roles())
 
     def _portal(self):
         return getToolByName(self.context, "portal_url").getPortalObject()

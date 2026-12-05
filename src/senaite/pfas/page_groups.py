@@ -61,6 +61,7 @@ GROUPS = [
     {"id": "extraction", "label": "Extraction", "tabs": [
         ("pfas-homogenisation", "Homogenisation", STAFF),
         ("pfas-extraction-guide", "Extraction Guide", STAFF),
+        ("pfas-extraction-forms", "Extraction Forms", STAFF),
         ("pfas-run-builder", "Run Builder", STAFF),
     ]},
     {"id": "equipment", "label": "Equipment", "tabs": [
@@ -132,6 +133,7 @@ ALSO = {
     "pfas-method-profiles": ["pfas-method-profile-edit", "pfas-method-wizard"],
     "pfas-reagents": ["pfas-lot-usage", "pfas-assigned-levels"],
     "pfas-report-template": ["pfas-report-template-preview"],
+    "pfas-extraction-forms": ["pfas-extraction-form"],
 }
 
 # Pages that ARE their row's own page under another address (the landing of
@@ -613,7 +615,7 @@ ICONS = {
     "pfas-reagents": "ico-reagents", "pfas-materials": "ico-storage",
     "pfas-prep-standards": "ico-prep-standards", "pfas-recipes": "ico-book-open",
     "pfas-lot-extensions": "ico-calendar-plus", "pfas-homogenisation": "ico-homogenise",
-    "pfas-extraction-guide": "ico-guide", "pfas-run-builder": "ico-sequence",
+    "pfas-extraction-guide": "ico-guide", "pfas-extraction-forms": "ico-form", "pfas-run-builder": "ico-sequence",
     "batch-records": "ico-batch-record", "controlled-documents": "ico-regulatory",
     "deviations": "ico-deviation",
     # Equipment and instruments

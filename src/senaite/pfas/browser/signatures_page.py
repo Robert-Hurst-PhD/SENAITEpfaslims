@@ -66,10 +66,10 @@ STALE_AFTER = ledger.WORKER_SILENT_AFTER
 
 KIND_LABELS = (("preparation", "Preparation record"), ("batch_record", "Batch record"),
                ("certificate", "Certificate"), ("lot_extension", "Lot extension"),
-               ("coc_receipt", "CoC receipt"))
+               ("coc_receipt", "CoC receipt"), ("extraction_form", "Extraction form"))
 KIND_PLURALS = (("preparation", "preparation records"), ("batch_record", "batch records"),
                 ("certificate", "certificates"), ("lot_extension", "lot extensions"),
-                ("coc_receipt", "CoC receipts"))
+                ("coc_receipt", "CoC receipts"), ("extraction_form", "extraction forms"))
 STATE_LABELS = (("sealed", "Sealed"), ("unsealed", "Unsealed"), ("superseded", "Superseded"),
                 ("withdrawn", "Withdrawn"), ("orphan", "Orphan"))
 CSV_COLUMNS = ("seq", "signed_at", "kind", "record_id", "revision", "meaning", "signer",
@@ -277,9 +277,31 @@ def _find_coc_receipts(portal, ids):
     return out
 
 
+def _find_extraction_forms(portal, ids):
+    """Each issued revision the ledger names ("<form id>/<rev>"): the seqs its
+    entry's signature cache holds for that revision, and the designer at it."""
+    from six.moves.urllib.parse import quote
+    from senaite.pfas import extraction_forms as ef
+    purl = portal.absolute_url()
+    out = {}
+    for rid in ids:
+        try:
+            form_id, rev = ef.split_record_id(rid)
+        except ValueError:
+            continue
+        method_id = ef.method_for_form(portal, form_id)
+        entry = ef.read_entry(portal, method_id) if method_id else None
+        if entry is None or rev not in (entry.get("revs") or []):
+            continue
+        out[rid] = {"seqs": _seqs((entry.get("signatures") or {}).get(u"%d" % rev)),
+                    "url": "%s/@@pfas-extraction-form?form=%s&rev=%d" % (
+                        purl, quote(_u(form_id).encode("utf-8")), rev)}
+    return out
+
+
 FINDERS = {"preparation": _find_preparations, "batch_record": _find_batch_records,
            "certificate": _find_certificates, "lot_extension": _find_lot_extensions,
-           "coc_receipt": _find_coc_receipts}
+           "coc_receipt": _find_coc_receipts, "extraction_form": _find_extraction_forms}
 
 
 def find_records(rows, portal, finders=None, failed=None):
@@ -305,6 +327,17 @@ def find_records(rows, portal, finders=None, failed=None):
                 failed.append(kind)
         for rid, rec in found.items():
             out[(kind, rid)] = rec
+    return out
+
+
+def _scan_extraction_forms(portal):
+    """Every issued revision of every form, and the seqs its entry's
+    signature cache holds."""
+    from senaite.pfas import extraction_forms as ef
+    out = {}
+    for entry in ef.entries(portal):
+        for rev in entry.get("revs") or []:
+            out[ef.record_id(entry["id"], rev)] = _seqs((entry.get("signatures") or {}).get(u"%d" % rev))
     return out
 
 
@@ -363,7 +396,7 @@ def _scan_coc_receipts(portal):
 
 SCANNERS = {"preparation": _scan_preparations, "batch_record": _scan_batch_records,
             "certificate": _scan_certificates, "lot_extension": _scan_lot_extensions,
-            "coc_receipt": _scan_coc_receipts}
+            "coc_receipt": _scan_coc_receipts, "extraction_form": _scan_extraction_forms}
 
 
 def scan_records(portal, scanners=None, failed=None):
@@ -438,7 +471,8 @@ def build_items(rows, marks, found, orphan_seqs, shown):
             "seq": r["seq"], "signed_at": _u(e.get("signed_at")), "kind": _u(e.get("kind")),
             "record_id": _u(e.get("record_id")), "revision": shown_revision(e),
             "meaning": _u(e.get("meaning")), "signer": _u(signer.get("userid")),
-            "fullname": _u(signer.get("fullname")), "record_hash": _u(e.get("record_hash")),
+            "fullname": _u(signer.get("fullname")), "credential_label": credential_label(e.get("credential")),
+            "record_hash": _u(e.get("record_hash")),
             "state": state, "sealed_at": _u(r.get("sealed_at")), "cert": _u(r.get("seal_cert")),
             "flags": flags, "url": rec.get("url") or "",
             "certificate_seal": (rec.get("seal") or "") if e.get("kind") == "certificate" else "",
@@ -460,6 +494,15 @@ def build_items(rows, marks, found, orphan_seqs, shown):
 def _lab_day(stamp):
     from senaite.pfas import lab_time
     return lab_time.lab_date(stamp, "utc")
+
+
+def credential_label(kind):
+    """What the signer confirmed with, as the table says it: a typed
+    credential by its name, an issue signed by the open session as
+    "Signed in session"; empty for a row that records none."""
+    if kind == signing.SESSION:
+        return signing.SESSION_WORDS
+    return {"password": u"Password", "pin": u"PIN"}.get(kind, u"")
 
 
 def select(items, kind=None, signer=None, meaning=None, day_from=None, day_to=None,
@@ -774,15 +817,21 @@ class PFASSignaturesView(GateMixin, BrowserView):
     failed_kinds = ()
     _whole = False
 
+    def may_open(self):
+        """The manager's ledger; the read-only inspector reads it by GET
+        (perms.may_read_config). Help draws its link only when this holds."""
+        from senaite.pfas.browser.perms import may_read_config
+        return may_read_config(self.context, self.request)
+
     def __call__(self):
         from senaite.pfas.browser.formutil import flatten_form
         from senaite.pfas.browser.perms import deny_gated_action, disable_csrf
-        from senaite.pfas.browser.perms import may_read_config, refuse
+        from senaite.pfas.browser.perms import refuse
         flatten_form(self.request)
         self.message = None
         form = self.request.form
         # the manager's ledger; the read-only inspector reads it by GET
-        if not may_read_config(self.context, self.request):
+        if not self.may_open():
             return refuse(self.request, "Forbidden")
         if self.request.method == "POST":
             action = form.get("action", "")

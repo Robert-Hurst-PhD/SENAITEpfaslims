@@ -287,6 +287,57 @@ class Facts(object):
     def rows_in_force(self):
         return self._once("rows_in_force", lambda: ea.samples_in_force(self.rows(), self.state()))
 
+    def row_members(self):
+        """{extraction row key: the id of the member in force it belongs to}: a row is keyed
+        (extraction_batch.rekey_rows) by its member's injection name, else a name the member
+        answers to, else a sample's own ID, matched in that order. A member has at most one row
+        (the first by that order); a further row answering to the same member, a row keyed by a
+        name or a sample ID two members answer to, or a row no member answers to, is left out
+        (an orphan row, listed by its own ID)."""
+        def read():
+            members = self.in_force()
+            keys = [r.get("sample_id") for r in self.rows_in_force() if r.get("sample_id")]
+            out, taken = {}, set()
+            # an injection name is one member's; a name or a sample ID two members answer to
+            # belongs to neither for sure, so its row is listed by its own ID
+            for match, unique in ((lambda m, sid: m.get("injection") == sid, False),
+                                  (lambda m, sid: sid in (m.get("aliases") or []), True),
+                                  (lambda m, sid: m.get("role") == "Sample" and sid in (m.get("sample_id"), m.get("client_sid")), True)):
+                for sid in keys:
+                    if sid in out:
+                        continue
+                    hit = [m for m in members if match(m, sid)]
+                    if unique and len(hit) != 1:
+                        continue
+                    hit = [m for m in hit if m.get("id") not in taken]
+                    if hit:
+                        out[sid] = hit[0].get("id")
+                        taken.add(hit[0].get("id"))
+            return out
+        return self._once("row_members", read)
+
+    def row_of(self, member):
+        """The member's extraction row in force (its amount and final volume), or None."""
+        mid = (member or {}).get("id")
+        sid = dict((v, k) for k, v in self.row_members().items()).get(mid)
+        return dict((r.get("sample_id"), r) for r in self.rows_in_force()).get(sid) if sid else None
+
+    def orphan_rows(self):
+        """The extraction rows in force no member answers to: listed by their own ID."""
+        known = self.row_members()
+        return [r for r in self.rows_in_force() if r.get("sample_id") and r.get("sample_id") not in known]
+
+    def amend_target(self, target, field):
+        """What an Amend post names: ("sample", row key) for an amount or a final volume (the
+        member's row, or a row named directly as "sample:<key>"), else ("member", member id)."""
+        target = _text(target)
+        if target.startswith("sample:"):
+            return "sample", target[len("sample:"):]
+        if field in ea.SAMPLE_FIELDS:
+            row = self.row_of(self.member(target))
+            return "sample", (row.get("sample_id") if row else target)
+        return "member", target
+
     def session(self):
         from senaite.pfas.browser.extraction_guide import _load_session
         return self._once("session", lambda: _load_session(self.ws) or {})
@@ -294,9 +345,29 @@ class Facts(object):
     def finalised(self):
         return bool(self.session().get("finalized"))
 
+    def study_run(self):
+        """The worksheet's study run record (study_runs), or None."""
+        from senaite.pfas import study_runs
+        return self._once("study_run", lambda: study_runs.load_run(self.ws))
+
     def review_state(self):
-        from bika.lims import api
-        return self._once("review_state", lambda: api.get_review_status(self.ws))
+        """The worksheet's review state every correction reads (both pages
+        and each handler). A study run's worksheet holds no analyses, and
+        core never submits or verifies an empty worksheet: its review is the
+        Data Review checklist (study_runs.checklist_review_state)."""
+        def read():
+            from bika.lims import api
+            from senaite.pfas import study_runs
+            state = api.get_review_status(self.ws)
+            # a rejected worksheet stays rejected, whatever its checklist says
+            if self.study_run() is None or state == ea.REJECTED:
+                return state
+            try:
+                analyses = bool(self.ws.getAnalyses() or [])
+            except Exception:                               # noqa: BLE001
+                analyses = False
+            return study_runs.checklist_review_state(state, analyses, study_runs.checklist_of(self.ws))
+        return self._once("review_state", read)
 
     def batch_view(self):
         def read():
@@ -321,14 +392,17 @@ class Facts(object):
                           qc_types=bv.add_roles(), spike_lots=spike_lot_numbers(bv.spike_lots()))
 
     def dialog(self):
-        """What the Amend window offers each member and sample row: {key:
-        {label, fields: {field: {label, now, offered [[value, label]],
-        number, rejudged}}}}; only the fields with something to offer."""
+        """What the Amend window offers each sample and QC ID: {key: {label,
+        fields: {field: {label, now, offered [[value, label]], number,
+        rejudged}}}}; only the fields with something to offer. A member's
+        amount and final volume (its extraction row) are its own fields; a
+        row no member answers to is listed by its ID ("sample:<key>")."""
         out = {}
         labels = dict((m.get("id"), m.get("injection") or m.get("id")) for m in self.in_force())
         for m in self.in_force():
             fields = {}
-            for field in ea.MEMBER_FIELDS:
+            # a withheld member's facts are not amended (ea.amend refuses): only its row's amount
+            for field in (() if m.get("withheld") else ea.MEMBER_FIELDS):
                 values = self.offered(field, m)
                 if not values:
                     continue
@@ -344,18 +418,23 @@ class Facts(object):
                     now = labels.get(now) or now
                 fields[field] = {"label": ea.FIELD_LABELS[field], "now": _text(now) or "Not recorded",
                                  "offered": pairs, "number": False, "rejudged": ea.rejudged(field, m)}
+            row = self.row_of(m)
+            if row is not None:
+                fields.update(self._amount_fields(row))
             if fields:
                 out[m.get("id")] = {"label": "%s · %s" % (labels.get(m.get("id")), m.get("role")),
                                     "fields": fields}
-        for r in self.rows_in_force():
-            sid = r.get("sample_id")
-            if not sid:
-                continue
-            out["sample:" + sid] = {"label": "%s · extracted amount" % sid, "fields": dict(
-                (field, {"label": ea.FIELD_LABELS[field], "now": _text(r.get(field)) or "Not recorded",
-                         "offered": [], "number": True, "rejudged": ea.rejudged(field, {})})
-                for field in ea.SAMPLE_FIELDS)}
+        for r in self.orphan_rows():
+            out["sample:" + r.get("sample_id")] = {"label": r.get("sample_id"), "fields": self._amount_fields(r)}
         return out
+
+    @staticmethod
+    def _amount_fields(row):
+        """An extraction row's amount and final volume, as Amend offers them: typed numbers."""
+        return dict((field, {"label": ea.FIELD_LABELS[field], "now": _text(row.get(field)) or "Not recorded",
+                             "unit": _text(ea.row_unit(row, field)),
+                             "offered": [], "number": True, "rejudged": ea.rejudged(field, {})})
+                    for field in ea.SAMPLE_FIELDS)
 
     def dialog_json(self):
         """dialog() as the window's script reads it."""
@@ -402,8 +481,11 @@ class PFASExtractionCorrectionsView(BrowserView):
 
     def __call__(self):
         from senaite.pfas.browser.formutil import flatten_form
-        from senaite.pfas.browser.perms import refuse
+        from senaite.pfas.browser.perms import refuse, refuse_reader_post
         flatten_form(self.request)
+        refused = refuse_reader_post(self.context, self.request)
+        if refused is not None:
+            return refused
         if self.request.method != "POST":
             return self._back(error="")
         try:
@@ -586,9 +668,12 @@ class PFASExtractionCorrectionsView(BrowserView):
         facts = Facts(ws, self.request)
         who, when, ws_state, kind = self._who(), _now(), facts.review_state(), self._kind()
         target, field = _text(f.get("member")), _text(f.get("field"))
-        if target.startswith("sample:") or field in ea.SAMPLE_FIELDS:
+        # an amount or a final volume is the sample's row: named by the sample or QC ID chosen
+        # (its member's row), or, as before, by the row itself ("sample:<key>")
+        kind_of, key = facts.amend_target(target, field)
+        if kind_of == "sample":
             problem, state, entry = ea.amend_sample(
-                facts.state(), facts.rows(), target[len("sample:"):] if target.startswith("sample:") else target,
+                facts.state(), facts.rows(), key,
                 field, f.get("to"), f.get("reason"), who, when, ws_state, self._can_record(), kind,
                 facts.finalised(), is_manager=self._is_manager(), name=self._fullname())
         else:
@@ -662,7 +747,7 @@ class PFASExtractionCorrectionsView(BrowserView):
         problem, state, entry = ea.send_back(
             facts.state(), f.get("to"), f.get("stage"), f.get("reason"), who, when, ws_state,
             self._is_analyst() or self._is_manager(), self._kind(), self._is_manager(),
-            finalised=facts.finalised())
+            finalised=facts.finalised(), study=facts.study_run() is not None)
         if problem:
             return self._refuse(problem)
         try:

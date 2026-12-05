@@ -318,8 +318,10 @@
     .pfas-content-area textarea {
       line-height: 1.5; resize: vertical;
     }
-    /* the chosen value stops before the arrow instead of running under it */
-    .pfas-content-area select:not([multiple]):not([size]) { padding-right: 28px; text-overflow: ellipsis; }
+    /* the chosen value stops before the arrow instead of running under it; a select draws
+       its text at the browser's own line height, centred in its height, so no vertical
+       padding takes room from it (at the compact 32 px, 8 px cut "ng/L" to "na/L") */
+    .pfas-content-area select:not([multiple]):not([size]) { padding-top: 0; padding-bottom: 0; padding-right: 28px; text-overflow: ellipsis; }
     .pfas-content-area input:focus,
     .pfas-content-area select:focus,
     .pfas-content-area textarea:focus {
@@ -356,11 +358,17 @@
        wide record never pushes columns off the page. Widths come from <col>. */
     .pfas-table-form { table-layout: fixed; }
     .pfas-table.pfas-table-form th { white-space: normal; }   /* fixed columns: headings wrap */
-    .pfas-table.pfas-table-form td { padding: 6px 6px; }
+    .pfas-table.pfas-table-form td:where(:not(.row-plus-cell)) { padding: 6px 6px; }   /* the dots cell keeps the shared rule's: none; :where keeps this rule's weight */
     /* a heading's words start where the box under it starts */
     .pfas-table.pfas-table-form th { padding-left: 6px; padding-right: 6px; }
     .pfas-table-form input:not([type=checkbox]), .pfas-table-form select,
     .pfas-table-form textarea { width: 100%; }
+    /* a date box in a cell (pfas-components.js initDate) is never squeezed by its column:
+       its text area (7em) holds the YYYY-MM-DD hint, the widest thing it shows, in its own
+       font, beside its own 10 px padding and 1 px border (22 px); the box keeps the control
+       height and the calendar button stays beside it */
+    .pfas-table td > .pfas-date-wrap > .pfas-date-text.is-date { box-sizing: border-box; padding-left: 10px; padding-right: 10px;
+      width: calc(7em + 22px); min-width: calc(7em + 22px); flex: none; }
     .pfas-table td { padding: 12px; border-bottom: 1px solid var(--s-border); vertical-align: middle; }
     /* Row actions: the same controls in the same place on every row; what
        changes a record's state sits under More. */
@@ -382,7 +390,7 @@
     /* A row's actions: one round "+" in a slim unlabelled cell at the row
        end, shown on row hover and keyboard focus (always on a touch screen);
        the row opens by the button holding its number, in its first cell */
-    .row-plus-cell { width: 52px; padding-left: 4px; padding-right: 4px; text-align: center; }
+    .row-plus-cell { text-align: center; }
     .row-plus-cell details.row-more { display: inline-block; }
     details.row-more > summary.row-plus { width: 32px; height: 32px; padding: 0; display: inline-grid; place-items: center;
         border-radius: var(--radius-pill); border: 1px solid var(--accent-text); background: var(--accent-text);
@@ -436,7 +444,8 @@
                            white-space: nowrap; cursor: pointer; }
   .lot-table tr.lot-changed td, .lot-table tr.lot-new td, .lot-table tr.lot-gone td { background: var(--s-info-lt); }
   .lot-table tr.lot-changed td:first-child, .lot-table tr.lot-new td:first-child,
-  .lot-table tr.lot-gone td:first-child { box-shadow: inset 3px 0 0 var(--s-info); font-weight: 600; }
+  .lot-table tr.lot-gone td:first-child { --cell-stripe: inset 3px 0 0 var(--s-info); --stripe-w: 3px;
+    box-shadow: var(--cell-stripe), var(--cell-edge, 0 0 transparent); font-weight: 600; }   /* the stripe a focused row keeps (pfas-components.css) */
   .lot-table.diff-only tr.lot-same { display: none; }
   .lot-table { margin-bottom: var(--sp-5); }
   .lot-tag { font-size: var(--fs-xs); color: var(--s-info-text); }
@@ -461,10 +470,12 @@
   .qv-letters .qv-cite { margin-right: 2px; }
   /* the run's pairs: the one whose table is shown */
   tbody tr.is-current > td { background: var(--accent-soft); }
-  tbody tr.is-current > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  tbody tr.is-current > td:first-child { --cell-stripe: inset 3px 0 0 var(--accent); --stripe-w: 3px;
+    box-shadow: var(--cell-stripe), var(--cell-edge, 0 0 transparent); }   /* the stripe a focused row keeps (pfas-components.css) */
   /* a wide table in its own sideways scroll, its first column kept in place */
-  .qv-sticky th:first-child, .qv-sticky td:first-child {
-    position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: inset -1px 0 0 var(--line); }
+  .qv-sticky th:first-child, .qv-sticky td:first-child {   /* its divider is its --cell-edge, kept under a stripe or a focus ring */
+    position: sticky; left: 0; z-index: 1; background: var(--surface);
+    --cell-edge: inset -1px 0 0 var(--line); box-shadow: var(--cell-stripe, 0 0 transparent), var(--cell-edge); }
   .qv-table th .pfas-type, .dr-card-title .pfas-type, .dr-pair-meta .pfas-type { margin-right: 4px; }
   .qv-group { margin: var(--sp-4) 0 var(--sp-5); }
   .qv-group-title { font-size: var(--fs-lg); margin: 0 0 var(--sp-2); }
@@ -599,6 +610,9 @@
     .help-facts dt { font-size: var(--fs-sm); color: var(--s-secondary); font-weight: 600; }
     .help-facts dd { margin: 0; }
     .help-facts dd a.btn-sm { margin: 0 6px 4px 0; }
+    /* a page the viewer may not open: its name as plain text */
+    .help-facts dd .help-where { display: inline-block; margin: 0 12px 4px 0; }
+    .help-seg-text { color: var(--s-secondary); cursor: default; }
     .help-effects { margin: 0; padding-left: 18px; }
     .help-list { margin-top: 8px; max-width: 900px; }
     /* a form shown read-only to a role that cannot save it */

@@ -116,7 +116,28 @@ UNREADABLE_LABEL = "Could not be read"
 _SEP = "·"
 
 
-def title(ws_id, method_title, revision):
+FORM_KEY = "form"
+
+
+def _with_form(body, record):
+    """Bind the pinned extraction form only when the record names one: a
+    record started before forms hashes as it always did. Never in HASHED,
+    which would put a null in every old record."""
+    form = (record or {}).get(FORM_KEY)
+    if form:
+        body[FORM_KEY] = form
+    return body
+
+
+def _form_words(form):
+    """"EF-DEMO rev 3" for a pin, else nothing."""
+    if not isinstance(form, dict) or not form:
+        return u""
+    from senaite.pfas import form_definition
+    return form_definition.revision_words(form.get("id"), form.get("rev"))
+
+
+def title(ws_id, method_title, revision, form_words=u""):
     """"WS-329 · EPA 1633A r4.1"; a revision stored as an integer predates
     major.sub and reads "r3.0" (method_revisions.revision_text); no
     revision, no "r"; no method, the worksheet alone. The title is printed,
@@ -127,6 +148,8 @@ def title(ws_id, method_title, revision):
     if revision is not None:
         from senaite.pfas.method_revisions import revision_text
         out += " r" + revision_text(revision)
+    if form_words:
+        out += " %s %s" % (_SEP, form_words)
     return out
 
 
@@ -216,7 +239,7 @@ def joined(values):
 
 def assemble(ws_id, method_title, revision, receipt, members, stages_review, loaded, run, review,
              session=None, manifest=None, review_state="", method_id="", matrix="", client="",
-             identity=None, amendments=None, send_back=None):
+             identity=None, amendments=None, send_back=None, form=None):
     """The record of one worksheet. `session`, the extraction session, says
     whether the extraction is started and finalised, and which stages are
     recorded; `manifest`, the run manifest, whether the run is built;
@@ -231,11 +254,13 @@ def assemble(ws_id, method_title, revision, receipt, members, stages_review, loa
     it in the revision's, each only when there are any; the members part
     stays the members as finalised.
     `send_back`, Verify's send backs (review_send_back.record_part): a part
-    only when there are any, in the reviewer's hash."""
+    only when there are any, in the reviewer's hash.
+    `form`, the extraction form pin of the session's plan (stage_plan.form_of):
+    set only when given, and then bound by all three hashes."""
     stages = _stage_rows(stages_review)
     record = {
         "worksheet": ws_id or "",
-        "title": title(ws_id, method_title, revision),
+        "title": title(ws_id, method_title, revision, _form_words(form)),
         "method": method_title or "",
         "method_id": method_id or "",
         "revision": revision,
@@ -268,6 +293,8 @@ def assemble(ws_id, method_title, revision, receipt, members, stages_review, loa
         record["parts"][AMENDMENTS_PART] = before
     if after:
         record["parts"][AFTER_RELEASE_PART] = after
+    if form:
+        record[FORM_KEY] = form
     record["amendment_log"] = log["log"]
     record["record_revision"] = ea.revision(log)
     record["revision_words"] = revision_words(record["record_revision"])
@@ -283,7 +310,7 @@ def record_hash(record):
     cannot hold raises: the hash never stands for a guess at it."""
     record = record or {}
     parts = record.get("parts") or {}
-    body = dict((k, record.get(k)) for k in HASHED)
+    body = _with_form(dict((k, record.get(k)) for k in HASHED), record)
     body["parts"] = dict((k, parts.get(k)) for k in HASHED_PARTS)
     # the identity corrections bind the reviewer only when there are any: a
     # record with none hashes as it always did
@@ -298,7 +325,7 @@ def record_hash(record):
 
 
 def _body_of(record):
-    return dict((k, (record or {}).get(k)) for k in HASHED)
+    return _with_form(dict((k, (record or {}).get(k)) for k in HASHED), record)
 
 
 def revision_hash(record):
@@ -333,7 +360,7 @@ def extraction_hash(record):
     if isinstance(parts.get("members"), list):
         parts["members"] = [dict((k, v) for k, v in m.items() if k not in MEMBER_REVIEW_KEYS)
                             if isinstance(m, dict) else m for m in parts["members"]]
-    body = dict((k, record.get(k)) for k in HASHED)
+    body = _with_form(dict((k, record.get(k)) for k in HASHED), record)
     body["parts"] = dict((k, parts.get(k)) for k in EXTRACTION_PARTS)
     return canonical.sha256_of(body)
 

@@ -1454,6 +1454,13 @@ class RunQueue:
             by_inj.setdefault(row.injection_name, []).append(row)
         _bmatrix = self.batch.matrix or ""
 
+        def _volume_figures(inj):
+            # the figures of the sample's volume (the samples rows the
+            # worker received): the judged value is capped to them, as the
+            # certificate is
+            from .method_profiles import sample_volume_figures
+            return sample_volume_figures(getattr(self.batch, "sample_amounts", None), inj)
+
         def _row(inj, analyte):
             return _summed_row(by_inj.get(inj, []), analyte, _sums)
 
@@ -1592,7 +1599,9 @@ class RunQueue:
                                 analyte, _unit(row), rl_unit)))
                         continue
                     # the blank result as reported: rounded; at the limit
-                    # its own row's switch says
+                    # its own row's switch says. No volume figures are passed:
+                    # a blank has no sample volume and is judged at the
+                    # method figures.
                     flag = blank_check(analyte, inj,
                                        profile.judged_conc(reported_conc(row), _bmatrix), rl,
                                        rule.max_conc_x_rl, rl_unit, role,
@@ -1764,7 +1773,8 @@ class RunQueue:
                         continue          # spiked / limited as its summed analyte
                     row = _row(inj, analyte)
                     # the result as reported: rounded
-                    conc = profile.judged_conc(reported_conc(row), _bmatrix) if row is not None else None
+                    conc = (profile.judged_conc(reported_conc(row), _bmatrix, _volume_figures(inj))
+                            if row is not None else None)
                     if conc is None or conc <= 0:
                         continue
                     _rl, mdl, unit = profile.reporting_limits(analyte, _bmatrix, getattr(self.batch, "acid_basis", None))
@@ -1821,7 +1831,8 @@ class RunQueue:
                     c1, c2 = reported_conc(r1), reported_conc(r2)
                     # detected at the RL as REPORTED (rounded); the RPD itself
                     # comes from the unrounded values and is judged rounded
-                    j1, j2 = profile.judged_conc(c1, _bmatrix), profile.judged_conc(c2, _bmatrix)
+                    j1 = profile.judged_conc(c1, _bmatrix, _volume_figures(parent))
+                    j2 = profile.judged_conc(c2, _bmatrix, _volume_figures(inj))
                     d1 = j1 is not None and j1 >= rl
                     d2 = j2 is not None and j2 >= rl
                     flag = None

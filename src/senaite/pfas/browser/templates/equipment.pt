@@ -8,7 +8,7 @@
   <metal:fill fill-slot="header-title">Equipment</metal:fill>
   <tal:r metal:fill-slot="header-right">
     <a class="btn-sm btn-secondary" tal:attributes="href string:${view/portal_url}/@@pfas-equipment-types">Equipment types</a>
-    <a class="btn-sm btn-primary" tal:attributes="href view/add_url">+ New equipment</a>
+    <a class="btn-sm btn-primary" tal:condition="python:view.may_open_url(view.add_url())" tal:attributes="href view/add_url">+ New equipment</a>
   </tal:r>
 
   <div metal:fill-slot="content">
@@ -37,12 +37,12 @@
               <div class="cf-hint" tal:condition="r/serial_number" tal:content="r/serial_number">123</div>
               <span class="badge badge-archived" tal:condition="not:r/active">inactive</span></td>
           <td><span tal:replace="r/type_title">Balance</span>
-              <div class="cf-hint" tal:content="r/kind_label">Balance, analytical</div></td>
+              <div class="cf-hint" tal:content="r/kind_label"></div></td>
           <td tal:content="r/location">Prep room</td>
           <td tal:define="i r/due/internal">
             <tal:i condition="i">
               <div tal:content="python:'last %s' % (i['last'] or 'none')">last 2026-09-01</div>
-              <div class="cf-hint" tal:condition="i/due" tal:content="string:due ${i/due}">due 2026-12-01</div>
+              <div class="cf-hint" tal:condition="i/due" tal:content="string:due ${i/due}"></div>
             </tal:i>
             <tal:n condition="not:i">
               <span class="cf-hint">No frequency: set on its type</span>

@@ -64,15 +64,15 @@
                                 (u'Start a draft from the starting layout', 'form', u'dt-starter-%s' % r['id'],
                                  {'note': u'Nothing prints from it until it is issued'})
                                  if not r['placeholder'] and can and r['has_starter'] and not r['archived'] else None,
-                                (u'Revisions', 'event', u'dt-revisions') if not r['placeholder'] and r.get('history') else None,
+                                (u'Revisions', 'event', u'dt-revisions', {'read': True}) if not r['placeholder'] and r.get('history') else None,
                                 (u'Restore', 'form', u'dt-archive-%s' % r['id']) if not r['placeholder'] and can and r['archived'] else None,
                                 (u'Archive', 'form', u'dt-archive-%s' % r['id'], {'danger': True}) if not r['placeholder'] and can and not r['archived'] else None)">
           <td><strong tal:content="r/title">Vial label</strong>
-            <div class="cf-hint dt-problem" tal:repeat="p r/problems" tal:content="p">lot (2) is not a label data field</div>
+            <div class="cf-hint dt-problem" tal:repeat="p r/problems" tal:content="p"></div>
             <div class="cf-hint dt-problem" tal:condition="r/issued_problems">
               The issued revision no longer fits and will not print:
               <tal:p repeat="p r/issued_problems"><span tal:replace="p">x</span> </tal:p></div>
-            <div class="cf-hint" tal:repeat="t r/optional_missing" tal:content="t">Optional table not placed: Signatures</div></td>
+            <div class="cf-hint" tal:repeat="t r/optional_missing" tal:content="t"></div></td>
           <td tal:content="r/kind">Labels</td>
           <td tal:content="r/size">2" x 1"</td>
           <td>

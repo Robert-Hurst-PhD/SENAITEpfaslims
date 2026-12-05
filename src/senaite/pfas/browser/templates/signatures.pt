@@ -18,7 +18,7 @@
 
     <!-- the seal worker as its last head line says -->
     <div class="section-group-hdr">Seal worker</div>
-    <table class="pfas-table" tal:define="h view/health">
+    <table class="pfas-table is-kv" tal:define="h view/health">
       <tbody>
         <tr><th>Seal key</th>
           <td tal:condition="python:h['key_ok'] is True">Ready</td>
@@ -39,7 +39,10 @@
         <input type="hidden" name="action" value="check_chain" />
         <input type="hidden" tal:repeat="f view/hidden_filters"
                tal:attributes="name python:f[0]; value python:f[1]" />
-        <button type="submit" class="btn btn-primary">Check chain</button>
+        <button type="submit" class="btn-sm btn-primary" id="sg-verify"
+                title="Checks that no signature row has been changed or removed since it was written."
+                aria-describedby="sg-verify-why">Check signature log</button>
+        <span id="sg-verify-why" class="sr-only">Checks that no signature row has been changed or removed since it was written.</span>
       </form>
       <a class="btn-sm btn-secondary" tal:attributes="href view/csv_url">Export CSV</a>
       <a class="btn-sm btn-secondary" tal:attributes="href view/records_url">Export records</a>
@@ -98,21 +101,22 @@
           <td class="pfas-mono" tal:content="r/seq">12</td>
           <td class="cell-nowrap" tal:content="r/shown_at">2026-11-06 09:30</td>
           <td><strong tal:content="r/record_id">DEMO-PREP-1</strong>
-            <div class="form-note" tal:content="r/kind_label">Preparation record</div></td>
+            <div class="form-note" tal:content="r/kind_label"></div></td>
           <td><span tal:replace="r/meaning_label">Prepared by</span>
-            <div class="form-note" tal:condition="r/withdraws" tal:content="string:Withdraws row ${r/withdraws}">Withdraws row 3</div>
-            <div class="form-note" tal:condition="r/supersedes" tal:content="string:Replaces row ${r/supersedes}">Replaces row 2</div>
-            <div class="form-note" tal:condition="r/note" tal:content="r/note">wrong lot</div></td>
+            <div class="form-note" tal:condition="r/withdraws" tal:content="string:Withdraws row ${r/withdraws}"></div>
+            <div class="form-note" tal:condition="r/supersedes" tal:content="string:Replaces row ${r/supersedes}"></div>
+            <div class="form-note" tal:condition="r/note" tal:content="r/note"></div></td>
           <td><span tal:replace="r/fullname">AN1 DEMO</span>
-            <div class="form-note" tal:content="r/signer">an1</div></td>
+            <div class="form-note" tal:content="r/signer">an1</div>
+            <div class="form-note" tal:condition="r/credential_label" tal:content="r/credential_label"></div></td>
           <tal:c replace="nothing">a state only when it is not Sealed; the seal's time only
             when it came late; a certificate's own seal only while it is not sealed</tal:c>
           <td><tal:m tal:condition="python:r['state'] != 'sealed'" tal:define="ic context/@@pfas-icons"
                     tal:replace="structure python:ic.tip({'unsealed': 'sig-wait', 'orphan': 'warn', 'superseded': 'doc-superseded', 'withdrawn': 'sig-withdrawn'}.get(r['state'], 'sig-withdrawn'), r['state_label'])" />
-            <div class="form-note" tal:condition="r/marked_by" tal:content="string:By row ${r/marked_by}">By row 7</div>
-            <div class="form-note" tal:condition="r/seal_line" tal:content="r/seal_line">Sealed</div>
+            <div class="form-note" tal:condition="r/marked_by" tal:content="string:By row ${r/marked_by}"></div>
+            <div class="form-note" tal:condition="r/seal_line" tal:content="r/seal_line"></div>
             <div class="form-note" tal:condition="r/certificate_flag"
-                 tal:content="string:Certificate: ${r/certificate_flag}">Certificate: Seal pending</div></td>
+                 tal:content="string:Certificate: ${r/certificate_flag}"></div></td>
         </tr>
       </tbody>
     </table>

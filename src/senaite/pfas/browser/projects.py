@@ -39,6 +39,7 @@ from senaite.pfas.browser.view_helpers import ViewHelpers
 from Products.Five.browser.pagetemplatefile import ViewPageTemplateFile
 
 from senaite.pfas.browser.formutil import flatten_form
+from senaite.pfas.browser.perms import ReaderMixin
 from senaite.pfas.browser.perms import require_manager
 from senaite.pfas.holding_time import date_to_iso as _date_to_str, parse_date as _str_to_date
 from senaite.pfas.content.project import STATUS_ACTIVE, STATUS_CLOSED
@@ -266,12 +267,16 @@ def _list_projects(portal):
 
 # ── View ──────────────────────────────────────────────────────────────────────
 
-class PFASProjectsView(ViewHelpers, BrowserView):
+class PFASProjectsView(ReaderMixin, ViewHelpers, BrowserView):
     """Projects management -- list, create, edit."""
 
     template = ViewPageTemplateFile("templates/projects.pt")
 
     def __call__(self):
+        # a reader (perms.reads_only) posts nothing here, before any handler
+        refused = self.refused_reader()
+        if refused is not None:
+            return refused
         flatten_form(self.request)
         action = self.request.form.get("action", "")
         if self.request.method == "POST":
@@ -294,7 +299,7 @@ class PFASProjectsView(ViewHelpers, BrowserView):
         return "{0}/@@pfas-projects".format(self._portal().absolute_url())
 
     def can_manage(self):
-        return require_manager(self.context, self.request)
+        return require_manager(self.context, self.request) and not self.read_only()
 
     def ok_msg(self):
         return self.request.form.get("ok", "").replace("+", " ")

@@ -495,7 +495,7 @@
                       tal:attributes="value python:o[0]; selected python:'selected' if rf['layout'] == o[0] else None"></option>
             </select>
             <span class="pfas-hint" id="layout-hint"
-                  tal:content="python:ch['layout_hints'].get(rf['layout'], u'')">One header row; a row per injection and compound.</span>
+                  tal:content="python:ch['layout_hints'].get(rf['layout'], u'')"></span>
           </label>
           <label class="pfas-form-field">
             <span class="is-from-line">Delimiter <span class="badge badge-opened" data-from="delimiter" hidden="hidden">from the file</span></span>
@@ -704,6 +704,8 @@
             <input type="hidden" name="action" value="save_export" />
             <input type="hidden" name="instrument_uid" tal:attributes="value x/uid" />
             <input type="hidden" name="columns" class="inj-columns" tal:attributes="value x/columns_text" />
+            <!-- a reader (perms.reads_only) reads the list's columns, every box locked -->
+            <fieldset class="pfas-ro" tal:attributes="disabled python:'disabled' if view.read_only() else None">
             <div class="inj-head">
               <label>Software
                 <select name="software" class="pfas-select inj-software">
@@ -742,7 +744,8 @@
             <select class="inj-source-proto" hidden="hidden" aria-hidden="true" tabindex="-1">
               <option tal:repeat="o view/EXPORT_SOURCES" tal:content="python:o[1]" tal:attributes="value python:o[0]">Injection name</option>
             </select>
-            <div class="form-actions">
+            </fieldset>
+            <div class="form-actions" tal:condition="not:view/read_only">
               <button type="button" class="btn btn-secondary inj-add">+ Add column</button>
               <button class="btn btn-primary" type="submit" tal:condition="view/can_configure">Save</button>
             </div>
@@ -836,7 +839,7 @@
         </div>
       </div>
       </tal:f>
-      <p tal:condition="not:rows" class="pfas-hint" tal:content="python:u'No retired layouts.' if showing == 'retired' else u'No saved layouts yet.'">No saved layouts yet.</p>
+      <p tal:condition="not:rows" class="pfas-hint" tal:content="python:u'No retired layouts.' if showing == 'retired' else u'No saved layouts yet.'"></p>
       </tal:rows>
       <!-- the audit trail, folded: the 20 most recent changes -->
       <details class="pfas-fold" tal:define="log view/studio_audit" tal:condition="log">

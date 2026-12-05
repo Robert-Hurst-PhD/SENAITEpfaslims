@@ -123,6 +123,7 @@
        the form holds a change not saved (pfas-components.js); the form's other actions go in the
        "more" slot, after Save. Fill the page's action-bar slot with it. -->
   <tal:defs tal:condition="nothing"><div class="pfas-action-bar" metal:define-macro="save-bar"
+     tal:condition="not:context/@@pfas-macros/reader"
      tal:define="sb_label sb_label|string:Save; sb_name sb_name|nothing; sb_value sb_value|nothing;
                  sb_class sb_class|string:btn btn-primary"><span
      class="form-note pfas-unsaved" role="status" tal:attributes="data-unsaved-for sb_form"></span><button
@@ -137,7 +138,8 @@
        choice is a link to the page showing it; mc_value (the value chosen)
        and mc_label (its accessible name). A form field also defines mc_id
        and mc_name (the select the form posts; no mc_name: the field is read
-       by the page's script only); optional mc_submit (True: a choice submits
+       by the page's script only); a choice with "disabled" true is shown and cannot
+       be picked; optional mc_submit (True: a choice submits
        the form). -->
   <tal:defs tal:condition="nothing"><tal:mc metal:define-macro="method-choice"
      tal:define="mc_name mc_name|nothing; mc_id mc_id|nothing; mc_submit mc_submit|nothing;
@@ -149,7 +151,8 @@
      class="pfas-select" tal:condition="not:mc_links"
      tal:attributes="id mc_id; name mc_name; aria-label mc_label;
                      onchange python:'this.form.submit()' if mc_submit else None"><option tal:repeat="c mc_choices"
-     tal:attributes="value c/value; selected python:'selected' if c['value'] == mc_value else None"
+     tal:attributes="value c/value; selected python:'selected' if c['value'] == mc_value else None;
+                     disabled python:'disabled' if c.get('disabled') else None"
      tal:content="c/label">EPA 537.1 Drinking Water</option></select></tal:mc></tal:defs>
 
   <!-- A status that can need attention: define attn_label (the status),
@@ -373,7 +376,9 @@
          the page and not over it (a section's "?" opens it, pfas-components.js) -->
     <div class="pfas-content-row">
     <main class="pfas-content-area" id="pfas-content-area" tabindex="-1"
+          tal:define="pfas_reader context/@@pfas-macros/reader|nothing"
           tal:attributes="data-readonly python:'data-readonly' if pfas_ro else None;
+                          data-reader python:'data-reader' if pfas_reader else None;
                           class python:'pfas-content-area is-readonly' if pfas_ro else 'pfas-content-area'">
       <tal:body metal:define-slot="content">
         <div class="page-body">

@@ -223,6 +223,14 @@ class PFASMacrosView(ViewHelpers, BrowserView):
         from senaite.pfas.browser.badges import IDLE_SECONDS
         return str(IDLE_SECONDS)
 
+    def reader(self):
+        """A reader (perms.reads_only: the inspector's role, a guest
+        account): the save bar is not drawn for them."""
+        if not hasattr(self, "_reader"):
+            from senaite.pfas.browser.perms import reads_only
+            self._reader = reads_only(self.context)
+        return self._reader
+
     def user_actions(self):
         """The user menu: Plone's `user` actions, as core's personal bar shows
         them (Site Setup for managers, My Organization for client contacts,
@@ -235,15 +243,24 @@ class PFASMacrosView(ViewHelpers, BrowserView):
         bar.update()
         acts = [{"id": a.get("id"), "title": a.get("title"), "url": a.get("href")}
                 for a in bar.user_actions or []]
+        # a shared guest account is offered no page that changes its own
+        # details (perms.GUEST_REFUSED_VIEWS: the wall refuses them)
+        from senaite.pfas.browser.perms import is_guest_account, GUEST_REFUSED_VIEWS
+        if is_guest_account():
+            acts = [a for a in acts
+                    if not any(n in (a.get("url") or u"") for n in GUEST_REFUSED_VIEWS)]
         out = []
         for a in acts or []:
             aid = (a.get("id") or u"").replace(u"personaltools-", u"")
             if aid == u"logout":
                 purl = getToolByName(self.context, "portal_url")()
-                # every signed-in person's own signature, badge and
-                # permissions, just before Log out
-                out.append({"id": u"pfas-profile", "title": u"Profile & signature",
-                            "url": u"%s/@@pfas-my-profile" % purl, "icon": u"sig-wait"})
+                # every signed-in lab person's own signature, badge and
+                # permissions, just before Log out (a client is refused the
+                # page: not offered it)
+                from senaite.pfas.browser.perms import is_staff
+                if is_staff(self.context):
+                    out.append({"id": u"pfas-profile", "title": u"Profile & signature",
+                                "url": u"%s/@@pfas-my-profile" % purl, "icon": u"sig-wait"})
                 if self.terminal():
                     out.append({"id": u"pfas-switch", "title": u"Switch user (scan badge)",
                                 "url": u"%s/@@pfas-badge-signin" % purl, "icon": u"badge"})
@@ -252,6 +269,9 @@ class PFASMacrosView(ViewHelpers, BrowserView):
         return out
 
     def create_items(self):
+        # a reader (perms.reads_only) creates nothing
+        if self.reader():
+            return []
         roles = set(self.user_roles())
         base = self.portal_url()
         return [{"label": label, "url": u"%s/%s" % (base, path)}

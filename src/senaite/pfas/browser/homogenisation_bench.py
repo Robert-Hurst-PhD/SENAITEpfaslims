@@ -19,7 +19,7 @@ from Products.Five.browser.pagetemplatefile import ViewPageTemplateFile
 
 from senaite.pfas import homogenisation as hg
 from senaite.pfas.browser.formutil import flatten_form
-from senaite.pfas.browser.perms import GateMixin
+from senaite.pfas.browser.perms import GateMixin, ReaderMixin
 from senaite.pfas.browser.view_helpers import ViewHelpers
 
 logger = logging.getLogger("senaite.pfas.homogenisation")
@@ -31,11 +31,14 @@ def _now():
     return datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%S")
 
 
-class PFASHomogenisationView(ViewHelpers, GateMixin, BrowserView):
+class PFASHomogenisationView(ReaderMixin, ViewHelpers, GateMixin, BrowserView):
     template = ViewPageTemplateFile("templates/homogenisation_bench.pt")
 
     def __call__(self):
         flatten_form(self.request)
+        refused = self.refused_reader()          # a reader (perms.reads_only) records nothing
+        if refused is not None:
+            return refused
         self.errors, self.done = [], []
         if self.request.method == "POST" and self.request.form.get("action") == "record":
             self._record()

@@ -145,15 +145,19 @@ def format_result(raw, rl=None, nd_format="lt_rl", n=3, rule=_rounding.DEFAULT_R
     return {"text": sig_figs(text, n, rule), "qualifiers": tail, "detected": True}
 
 
-def format_params(settings):
+def format_params(settings, volume_figures=None):
     """(nd_format, n, rule) the certificate prints with, from its print
-    settings merged with the method x matrix report format."""
+    settings merged with the method x matrix report format. `volume_figures`,
+    the figures of the sample's volume: a result carries no more."""
     nd_format = (settings or {}).get("coa_nd_format") or "lt_rl"
     rule = (settings or {}).get("coa_rounding") or _rounding.DEFAULT_RULE
     try:
         n = int((settings or {}).get("coa_sig_figs") or 3)
     except (TypeError, ValueError):
         n = 3
+    if volume_figures is not None:
+        from senaite.pfas import amount_checks
+        n = amount_checks.figures_cap(n, volume_figures)
     return nd_format, n, rule
 
 
@@ -163,9 +167,10 @@ def between_format(settings):
     return value if value in BETWEEN_FORMATS else "j"
 
 
-def format_for_settings(raw, rl, settings, mdl=None, fold=None, above=None):
-    """format_result under exactly the certificate's settings."""
-    nd_format, n, rule = format_params(settings)
+def format_for_settings(raw, rl, settings, mdl=None, fold=None, above=None, volume_figures=None):
+    """format_result under exactly the certificate's settings, held to the
+    figures of the sample's volume when given."""
+    nd_format, n, rule = format_params(settings, volume_figures)
     return format_result(raw, rl, nd_format, n, rule, mdl=mdl,
                          between=between_format(settings), fold=fold, above=above)
 

@@ -38,11 +38,13 @@
             <div class="pfas-form-field is-full pfas-rows" data-rows="data-rows" tal:define="rm context/@@pfas-row-menu">
               <label>Sub-types
                 <tal:h define="hid string:sample-subtypes"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></label>
+              <!-- read-only for anyone who may not save it; the label and its Help stay live -->
+              <fieldset class="pfas-ro" tal:attributes="disabled python:None if view.can_edit() else 'disabled'">
               <table class="pfas-table" data-col-resize="sample-subtypes-2">
                 <thead><tr><th>Sub-type</th><th>Method profiles</th><th>Regulatory limits</th></tr></thead>
                 <tbody data-row-list="data-row-list">
                   <tr data-row="data-row" tal:repeat="r e/rows"
-                      tal:attributes="data-row-actions python:rm.actions((u'Remove', 'event', 'remove-row', {'danger': True}))">
+                      tal:attributes="data-row-actions python:rm.actions((u'Remove', 'event', 'remove-row', {'danger': True})) if view.can_edit() else None">
                     <td tal:define="i repeat/r/index">
                       <input type="hidden" tal:attributes="name string:st.${i}.id; value r/id" />
                       <input type="text" class="pfas-input" aria-label="Sub-type" tal:attributes="name string:st.${i}.name; value r/name" /></td>
@@ -67,7 +69,8 @@
                   <td>&#8212;</td>
                 </tr>
               </template>
-              <button type="button" class="btn-sm btn-secondary pfas-add-row" data-row-add="data-row-add">+ Add sub-type</button>
+              <button type="button" class="btn-sm btn-secondary pfas-add-row" data-row-add="data-row-add" tal:condition="view/can_edit">+ Add sub-type</button>
+              </fieldset>
             </div>
             <div class="pfas-form-field is-full">
               <label tal:content="string:Method profiles that analyse ${e/title}">Method profiles that analyse Meat / Muscle</label>

@@ -61,7 +61,9 @@ ITEM_FIELDS = ("sensor_id", "temp_min", "temp_max", "humidity_min", "humidity_ma
                # an SPE manifold's ports, offered where an extraction records them
                "spe_ports_json",
                # an analytical instrument's raw data folder (raw_share.py)
-               "raw_folder")
+               "raw_folder",
+               # the units the item measures in (the lab's measurement_units list)
+               "measures_in_json")
 STATUS_LABEL = {"ok": u"OK", "due_soon": u"Due soon", "overdue": u"Overdue",
                 "missing": u"No record", "not_set": u"Not set"}
 STATUS_CLS = {"ok": "badge-active", "due_soon": "badge-quarantine", "overdue": "badge-expired",
@@ -185,6 +187,7 @@ def unit_for(inst):
         unit[k] = item.get(k)
     if unit.get("study_tolerance") is None:
         unit["study_tolerance"] = db.STUDY_TOLERANCE_DEFAULT
+    unit["measures_in"] = et.measures_in(unit.get("measures_in_json"))
     return unit
 
 
@@ -316,6 +319,9 @@ def offered_in_worksheets(brain_or_obj):
 
 
 # ── views ────────────────────────────────────────────────────────────────────
+
+from senaite.pfas.pool_state import pool_state  # noqa: E402,F401  (the picker reads it from here)
+
 
 class PFASEquipmentView(ViewHelpers, BrowserView):
     """Every instrument, grouped by type, with what is due."""
@@ -490,6 +496,12 @@ class PFASEquipmentSettingsView(ViewHelpers, GateMixin, BrowserView):
     def unit(self):
         return unit_for(self.inst)
 
+    def may_edit_in_senaite(self):
+        """Whether the viewer may open the item's SENAITE edit form
+        (page_access: a reader never, anyone else where they may change it)."""
+        from senaite.pfas.browser.page_access import may_open_url
+        return may_open_url(api.get_portal(), self.unit()["url"] + "/base_edit")
+
     def weight_points(self):
         u = self.unit()
         try:
@@ -551,6 +563,13 @@ class PFASEquipmentSettingsView(ViewHelpers, GateMixin, BrowserView):
             data["spe_ports_json"] = json.dumps(ports) if ports else None
         else:
             data["spe_ports_json"] = u.get("spe_ports_json")
+        # the units it measures in (kept when not on the form)
+        if "measures_in" in f:
+            allowed = set(k for k, _l in self.measures_in_choices())
+            chosen = [x for x in et.measures_in(f.get("measures_in")) if x in allowed or x in u["measures_in"]]
+            data["measures_in_json"] = json.dumps(chosen) if chosen else None
+        else:
+            data["measures_in_json"] = u.get("measures_in_json")
         # an analytical instrument's raw data folder (kept when not on the form)
         if u["unit_type"] == "analytical" and "raw_folder" in f:
             from senaite.pfas import raw_share
@@ -583,6 +602,22 @@ class PFASEquipmentSettingsView(ViewHelpers, GateMixin, BrowserView):
         correction option)."""
         u = self.unit()
         return bool(u) and db._requires_correction(u) and db._model(u) == db.tc.MULTI
+
+    def measures_in_choices(self):
+        """[(unit, unit)]: the lab's measurement units (Vocabularies), and the
+        item's own when the lab has since withdrawn one."""
+        from senaite.pfas import vocab_store as vs
+        out = vs.choices(vs.get(api.get_portal()), "measurement_units")
+        for x in self.unit().get("measures_in") or []:
+            if x not in [k for k, _l in out]:
+                out.append((x, x))
+        return out
+
+    def measures_in_options(self):
+        return json.dumps([[k, l] for k, l in self.measures_in_choices()])
+
+    def measures_in_text(self):
+        return u", ".join(self.unit().get("measures_in") or [])
 
     def spe_ports_text(self):
         return u", ".join(et.spe_ports(self.unit().get("spe_ports_json")))

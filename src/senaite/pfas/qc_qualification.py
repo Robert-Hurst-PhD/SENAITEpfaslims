@@ -346,6 +346,10 @@ FAILURE_TYPES = [
     # a result above the calibration range reported from no dilution, the
     # reviewer's reason recorded: "> the top of the range" (coa_format E_CODE)
     ("above_range",  u"Above the calibration range",         QUALIFY, u"E"),
+    # a sample whose primary and secondary chlorine checks were both Positive
+    # (chlorine_qualified): every result of it; the code is the lab's to
+    # set, none is shipped, and a result is held while it is unset
+    ("matrix_not_acceptable", u"Matrix not acceptable",      QUALIFY, u""),
 ]
 REPORTING_RULES = ("between_mdl_rl", "dilution", "not_quantified", "above_range")
 
@@ -430,6 +434,51 @@ MARK_HELD_UNSET = u"{analyte}: {code} has no reporting setting: set it in QC Qua
 MARK_HELD_UNREAD = u"{analyte}: the {label} qualifier could not be read"
 # the analyses could not be read, so no result is known to be unmarked
 MARKS_UNREAD = u"The results' qualifier marks could not be read"
+
+
+def chlorine_qualified(log, injections):
+    """True when any of the sample's `injections` has both chlorine checks
+    Positive in the extraction record's member values (`log["member_values"]`)."""
+    from senaite.pfas.member_checks import POSITIVE
+    values = (log or {}).get("member_values") or {}
+    for name in injections or []:
+        mine = values.get(name) or {}
+        if mine.get("chlorine_primary") == POSITIVE and mine.get("chlorine_secondary") == POSITIVE:
+            return True
+    return False
+
+
+MATRIX_KEY = "matrix_not_acceptable"
+MATRIX_REASON = u"Primary and secondary chlorine checks both Positive"
+
+
+def matrix_not_acceptable(samples, log, read_qualifier, code_of, all_analytes=u"*"):
+    """(rows, holds) for the samples that took the matrix-not-acceptable
+    qualifier, `samples` = [(sample id, [its injection names])]. Fails closed,
+    as marked_qualifiers does: a qualified sample is given the library
+    entry's code and wording on every result, and otherwise held by the
+    release gate with why (the entry set to block, with no code or wording
+    yet, or not read). A sample no check qualified, and a record with none
+    qualified, hold nothing."""
+    label = FAILURE_LABELS[MATRIX_KEY]
+    hit = [sid for sid, injections in samples or [] if chlorine_qualified(log, injections)]
+    if not hit:
+        return [], []
+    try:
+        qual = read_qualifier(MATRIX_KEY)
+    except Exception:                                       # noqa: BLE001
+        logger.exception("qualifier %s could not be read", MATRIX_KEY)
+        return [], [MARK_HELD_UNREAD.format(analyte=s, label=label) for s in hit]
+    if qual is None:
+        return [], [MARK_HELD_BLOCK.format(analyte=s, label=label) for s in hit]
+    if qual.get("needs_config") or not (qual.get("code") or u"").strip():
+        try:
+            code = (code_of(MATRIX_KEY) or u"").strip()
+        except Exception:                                   # noqa: BLE001
+            code = u""
+        return [], [MARK_HELD_UNSET.format(analyte=s, code=code or label) for s in hit]
+    return [{"qc_type": u"Matrix", "applies_to": s, "analyte": all_analytes, "reason": MATRIX_REASON,
+             "code": qual.get("code") or u"", "statement": qual.get("statement") or u""} for s in hit], []
 
 
 def marked_analytes(items, mark):

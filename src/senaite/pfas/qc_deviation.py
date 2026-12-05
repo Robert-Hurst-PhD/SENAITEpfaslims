@@ -27,6 +27,7 @@ from __future__ import absolute_import
 import copy
 import json
 import logging
+import re
 
 from zope.annotation.interfaces import IAnnotations
 
@@ -55,13 +56,60 @@ def save_registry(portal, data):
     IAnnotations(portal)[ANN_REGISTRY_KEY] = json.dumps(data)
 
 
-def _next_id(registry):
+# the highest number each "<prefix>-<year>" has issued, kept apart from the
+# registry: a record removed from the registry never gives its number back
+HIGH_WATER_KEY = u"senaite.pfas.deviations.high_water"
+
+
+def next_id(registry, prefix, year, marks=None):
+    """<prefix>-<year>-<seq>: one above the highest number of the registry
+    and of the high-water mark, never a count (a removed record would make a
+    count issue a number again, and then a kept one twice)."""
+    head = u"{0}-{1}".format(prefix, year)
+    seq = int((marks or {}).get(head) or 0)
+    for e in registry or []:
+        dev_id = u"%s" % (e.get("dev_id") or u"")
+        if dev_id.startswith(head + u"-"):
+            try:
+                seq = max(seq, int(dev_id[len(head) + 1:]))
+            except ValueError:
+                pass
+    return u"{0}-{1:03d}".format(head, seq + 1)
+
+
+# "<prefix>-<year>" and its number, in ASCII digits only (a digit such as
+# a superscript passes isdigit() and fails int())
+_ID_TAIL = re.compile(r"^(.+)-([0-9]+)$")
+
+
+def raised_marks(marks, registry):
+    """The high-water marks with every id of `registry` counted in."""
+    out = dict(marks or {})
+    for e in registry or []:
+        m = _ID_TAIL.match(u"%s" % (e.get("dev_id") or u""))
+        if m:
+            out[m.group(1)] = max(int(out.get(m.group(1)) or 0), int(m.group(2)))
+    return out
+
+
+def high_water(portal):
+    """The persisted marks ({} when none, or without a site)."""
+    if portal is None:
+        return {}
+    raw = IAnnotations(portal).get(HIGH_WATER_KEY)
+    return json.loads(raw) if raw else {}
+
+
+def record_high_water(portal, registry):
+    """Count `registry`'s ids into the persisted marks: done before records
+    are removed from the registry, so their numbers are never issued again."""
+    IAnnotations(portal)[HIGH_WATER_KEY] = json.dumps(raised_marks(high_water(portal), registry),
+                                                      sort_keys=True)
+
+
+def _next_id(registry, marks=None):
     from senaite.pfas import lab_time
-    year = lab_time.today().year
-    prefix = "DEV-{0}-".format(year)
-    seq = len([e for e in registry
-               if str(e.get("dev_id", "")).startswith(prefix)]) + 1
-    return "{0}{1:03d}".format(prefix, seq)
+    return next_id(registry, u"DEV", lab_time.today().year, marks)
 
 
 # A deviation filed for an unset criterion is one per criterion: the
@@ -222,11 +270,11 @@ def _retry_notice(portal, dev, worksheet_id, gaps):
     return True
 
 
-def _record(registry, worksheets, gaps, filed_by, signature, today, missing=False):
+def _record(registry, worksheets, gaps, filed_by, signature, today, missing=False, marks=None):
     """A new open record of unset criteria (or of a worksheet's missing
     data), its id the registry's next; not yet in the registry."""
     record = {
-        "dev_id":      _next_id(registry),
+        "dev_id":      _next_id(registry, marks),
         "type":        "deviation",
         "filed_by":    filed_by,
         "filed_at":    today,
@@ -269,7 +317,7 @@ def _checks(gaps):
 def _new_record(portal, registry, worksheet_id, gaps, filed_by, signature, missing=False):
     from senaite.pfas import lab_time
     record = _record(registry, [worksheet_id], gaps, filed_by, signature,
-                     lab_time.today().isoformat(), missing)
+                     lab_time.today().isoformat(), missing, marks=high_water(portal))
     logger.warning("Raised %s for %s on %s", record["dev_id"],
                    "missing QC data" if missing else "unconfigured QC criteria", worksheet_id)
     # Whether the QAO was actually reached is part of the record. A
@@ -527,7 +575,7 @@ def _earliest(values):
     return min(values) if values else u""
 
 
-def dedupe(registry, method_of, by, at, today):
+def dedupe(registry, method_of, by, at, today, marks=None):
     """One deviation per unset criterion, for the open records filed one
     per worksheet before. Returns (registry', report); `registry` itself is
     not changed.
@@ -595,7 +643,8 @@ def dedupe(registry, method_of, by, at, today):
             report["extended"].append({"dev_id": dev["dev_id"], "signature": sig,
                                        "worksheets": list(listed), "replaces": replaces})
         else:
-            dev = _record(registry, g["sheets"], g["gaps"], MIGRATED_BY, sig, today, is_missing)
+            dev = _record(registry, g["sheets"], g["gaps"], MIGRATED_BY, sig, today, is_missing,
+                          marks=marks)
             dev["description"] = u"{0}\n\n{1}".format(dev["description"], note)
             dev["event_date"] = _earliest(d.get("event_date") for d in g["sources"]) or today
             dev["affected_date_from"] = _earliest(

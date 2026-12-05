@@ -9,6 +9,14 @@ list -- the plan -- taken when the session starts:
     session["plan"] = {"method_id", "revision", "fingerprint", "taken_at",
                        "stages": [the method's extraction stages, as they were]}
 
+A plan taken under an issued extraction form revision also pins it:
+
+    plan["form"] = {"id", "rev", "fingerprint", "plan_fingerprint"}
+    plan["locks"], plan["channel_stages"]
+
+"plan_fingerprint" binds the stage copy, the locks and the channel map as
+taken. A plan taken with no revision issued has none of these keys.
+
 "revision" is the method revision's label ("4.1", method_revisions.label);
 a plan taken before major.sub holds an integer, kept as it is (a batch
 record's hash binds it) and read as "N.0".
@@ -39,6 +47,74 @@ def take(profile, method_id, revision=None, fingerprint=u"", taken_at=u""):
     return {"method_id": method_id or u"", "revision": revision,
             "fingerprint": fingerprint or u"", "taken_at": taken_at or u"",
             "stages": copy.deepcopy(_ordered((profile or {}).get("extraction_stages")))}
+
+
+def take_form(method_id, revision, fingerprint, taken_at, form_id, form_rev, form_fingerprint,
+              stages, locks, channel_stages):
+    """A plan pinned to an issued form revision. `stages` are the revision's
+    stages already merged with the method's facts; all three are copied."""
+    plan = {"method_id": method_id or u"", "revision": revision,
+            "fingerprint": fingerprint or u"", "taken_at": taken_at or u"",
+            "stages": copy.deepcopy(_ordered(stages)),
+            "locks": copy.deepcopy(list(locks or [])),
+            "channel_stages": copy.deepcopy(dict(channel_stages or {}))}
+    plan["form"] = {"id": form_id, "rev": form_rev, "fingerprint": form_fingerprint,
+                    "plan_fingerprint": plan_fingerprint(plan)}
+    return plan
+
+
+def plan_fingerprint(plan):
+    """sha256 hex over the stage copy, the locks and the channel map."""
+    from senaite.pfas.esig import canonical
+    plan = plan or {}
+    return canonical.sha256_of({"stages": plan.get("stages"), "locks": plan.get("locks"),
+                                "channel_stages": plan.get("channel_stages")})
+
+
+NO_ISSUED_FORM = u"No issued form"
+PIN_MISMATCH = u"The stage copy of this extraction does not match its pin."
+
+
+def form_of(session):
+    """The form pin of a session's plan, or None."""
+    form = ((session or {}).get(PLAN) or {}).get("form")
+    return form if isinstance(form, dict) else None
+
+
+def pin_problem(session):
+    """u"" when the plan matches its pin or has none; else the words."""
+    form = form_of(session)
+    if form is None:
+        return u""
+    if form.get("plan_fingerprint") != plan_fingerprint(session[PLAN]):
+        return PIN_MISMATCH
+    return u""
+
+
+def locks_of(session):
+    """The locks the plan was taken with, or None for an unpinned plan."""
+    if form_of(session) is None:
+        return None
+    locks = session[PLAN].get("locks")
+    return locks if isinstance(locks, list) else None
+
+
+def channel_stage(session, order):
+    """The stage id a channel's stage position maps to in a pinned plan."""
+    if form_of(session) is None:
+        return None
+    return (session[PLAN].get("channel_stages") or {}).get(u"%s" % order)
+
+
+def channel_stages_for(stages, channels):
+    """{u"<order>": stage_id} for the stage positions the channels name."""
+    by_order = dict((s.get("order"), s.get("id")) for s in _ordered(stages) if s.get("id"))
+    out = {}
+    for c in channels or []:
+        order = (c or {}).get("stage")
+        if order in by_order:
+            out[u"%s" % order] = by_order[order]
+    return out
 
 
 def has_plan(session):
@@ -78,6 +154,32 @@ def revision_words(session):
     if has_plan(session) and not plan.get("backfilled"):
         return NOT_ISSUED
     return NOT_RECORDED
+
+
+def form_words(session):
+    """The form a record names: "EF-DEMO rev 3" for a pinned plan, "No issued
+    form" for a plan taken with none, "Not recorded" otherwise."""
+    form = form_of(session)
+    if form is not None:
+        from senaite.pfas import form_definition
+        return form_definition.revision_words(form.get("id"), form.get("rev"))
+    plan = (session or {}).get(PLAN) or {}
+    if has_plan(session) and not plan.get("backfilled"):
+        return NO_ISSUED_FORM
+    return NOT_RECORDED
+
+
+def form_drift(session, revision_in_force):
+    """The notice that a later revision was issued since the start, or u""."""
+    form = form_of(session)
+    if form is None or not isinstance(revision_in_force, dict):
+        return u""
+    rev = revision_in_force.get("rev")
+    if rev is None or rev == form.get("rev") or not isinstance(rev, int) or not isinstance(form.get("rev"), int) or rev < form["rev"]:
+        return u""
+    from senaite.pfas import form_definition
+    return u"%s was issued since this extraction started: it keeps rev %s." % (
+        form_definition.revision_words(form.get("id"), rev), form.get("rev"))
 
 
 def ensure(session, profile, method_id, revision=None, fingerprint=u"", taken_at=u""):

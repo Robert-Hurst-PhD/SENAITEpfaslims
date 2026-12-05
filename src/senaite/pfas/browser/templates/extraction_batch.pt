@@ -38,9 +38,20 @@
     <section class="bench-block">
       <h2 class="bench-h">2. QC</h2>
       <p class="bench-sub">The method asks for: <strong tal:define="ti context/@@pfas-type-icons"
-          tal:content="structure python:ti.cells(view.plan_text())">MB 1</strong>.
-        <tal:z define="size view/size_text" condition="size">Worksheet size: <span tal:replace="size">9 of 20 samples</span>.</tal:z>
-        <tal:s condition="view/shortfall">Missing: <span tal:replace="python:', '.join('%s %d' % (r, n) for r, n in sorted(view.shortfall().items()))">LFSM 1</span>.</tal:s></p>
+          tal:content="structure python:ti.cells(view.plan_text())"></strong>.
+        <tal:z define="size view/size_text" condition="size">Worksheet size: <span tal:replace="size"></span>.</tal:z>
+        <tal:s condition="view/shortfall">Missing: <span tal:replace="python:', '.join('%s %d' % (r, n) for r, n in sorted(view.shortfall().items()))"></span>.</tal:s></p>
+      <p class="bench-sub" tal:define="pj view/project_button" tal:condition="pj"><a class="btn-sm btn-secondary"
+          tal:attributes="href pj/url" tal:content="python:u'Project %s' % pj['label']"></a></p>
+      <table class="pfas-table" data-col-resize="extraction-batch-qc" tal:condition="view/qc_rows"
+             tal:define="ti context/@@pfas-type-icons; ic context/@@pfas-icons">
+        <thead><tr><th>QC</th><th>Count</th><th>Source</th></tr></thead>
+        <tbody><tr tal:repeat="q view/qc_rows">
+          <td tal:content="structure python:ti.cell(q['role'], q['title'])">Method blank</td>
+          <td tal:content="q/count">1</td>
+          <td tal:content="structure python:ic.tip('src-changed', u'Changed by the project') if q['source'] == 'project' else ic.tip('src-method', u'From the method')"></td>
+        </tr></tbody>
+      </table>
       <form method="post" tal:condition="python:edit and view.shortfall()"
             tal:attributes="action string:${context/absolute_url}/@@pfas-extraction-batch">
         <input type="hidden" name="action" value="populate" />
@@ -59,20 +70,21 @@
       <form method="post" id="eb-qc-form" tal:attributes="action string:${context/absolute_url}/@@pfas-extraction-batch">
         <input type="hidden" name="action" value="save" />
         <input tal:replace="structure context/@@authenticator/authenticator" />
-        <table class="pfas-table" data-col-resize="extraction-batch-2">
-          <thead><tr><th>Injection name</th><th>QC</th><th>Made from</th><th>Level or lot</th><th>Added</th><th>Spike lot</th><th>Volume (&#181;L)</th></tr></thead>
+        <table class="pfas-table pfas-table-form is-name-rest is-sticky-ends" data-col-resize="extraction-batch-2">
+          <thead><tr><th>Injection name</th><th>QC</th><th>Made from</th><th>Level or lot</th><th class="is-fit">Subtracted</th><th>Added</th><th>Spike lot</th><th>Volume (&#181;L)</th><th>Source</th></tr></thead>
           <tbody tal:define="rm context/@@pfas-row-menu; ti context/@@pfas-type-icons"><tr tal:repeat="m view/qc_members"
-              tal:attributes="data-row-actions python:rm.actions((u'Remove', 'form', 'eb-qc-form', {'danger': True, 'values': {'remove': m['id']}}) if edit else None)">
+              tal:attributes="data-row-actions python:rm.actions((u'Subtract this blank', 'form', 'eb-qc-form', {'values': {'subtract_mb': m['id']}}) if may and m['role'] == 'MB' and not m.get('subtract') else None,
+                                                                  (u'Remove', 'form', 'eb-qc-form', {'danger': True, 'values': {'remove': m['id']}}) if edit else None)">
             <td tal:content="m/injection">WS-1-LFSM1</td>
             <td tal:content="structure python:ti.cell(m['role'], view.role_title(m['role']))">Matrix spike (LFSM)</td>
             <td>
               <span tal:condition="python:not edit and view.needs_parent(m)" tal:content="python:view.member_name(m.get('parent'))">DW-0001</span>
-              <select tal:condition="python:edit and view.needs_parent(m)" tal:attributes="name string:${m/id}.parent">
+              <select class="eb-parent-pick pfas-pick" data-pick-show="always" tal:condition="python:edit and view.needs_parent(m)" tal:attributes="name string:${m/id}.parent">
                 <option value="">Choose a sample&#8230;</option>
                 <option tal:repeat="s view/sample_members" tal:attributes="value s/id; selected python:'selected' if s['id'] == m.get('parent') else None" tal:content="s/injection">DW-0001</option>
               </select>
               <span tal:condition="python:not edit and m['role'] == 'LFSMD'" tal:content="python:view.member_name(m.get('lfsm_of'))">WS-1-LFSM1</span>
-              <select tal:condition="python:edit and m['role'] == 'LFSMD'" tal:attributes="name string:${m/id}.lfsm_of">
+              <select class="eb-lfsm-pick pfas-pick" data-pick-show="always" tal:condition="python:edit and m['role'] == 'LFSMD'" tal:attributes="name string:${m/id}.lfsm_of">
                 <option value="">Duplicate of&#8230;</option>
                 <option tal:repeat="l view/lfsm_members" tal:attributes="value l/id; selected python:'selected' if l['id'] == m.get('lfsm_of') else None" tal:content="l/injection">WS-1-LFSM1</option>
               </select>
@@ -80,40 +92,50 @@
             </td>
             <td>
               <span tal:condition="python:(not edit or not presets) and view.spiked(m) and m['role'] != 'LFSMD'" tal:content="python:m.get('level') or '—'">Mid</span>
-              <select tal:condition="python:edit and presets and view.spiked(m) and m['role'] != 'LFSMD'" tal:attributes="name string:${m/id}.level">
+              <select class="eb-level-pick pfas-pick" data-pick-show="always" tal:condition="python:edit and presets and view.spiked(m) and m['role'] != 'LFSMD'" tal:attributes="name string:${m/id}.level">
                 <option value="">Preset spike&#8230;</option>
                 <option tal:repeat="lv python:view.levels_for(m)" tal:attributes="value python:lv[0]; selected python:'selected' if lv[0] == m.get('level') else None"
                         tal:content="python:view.preset_option(lv)">Mid, 40 ng/L</option>
               </select>
               <span tal:condition="python:m['role'] == 'LFSMD'" tal:content="python:m.get('level') or '—'">Mid</span>
               <span tal:condition="python:not edit and m['role'] == 'MxB'" tal:content="python:view.lot_name(m)">DEMO milk QC-1</span>
-              <select tal:condition="python:edit and m['role'] == 'MxB'" tal:attributes="name string:${m/id}.lot">
+              <select class="eb-lot-pick pfas-pick" data-pick-show="always" tal:condition="python:edit and m['role'] == 'MxB'" tal:attributes="name string:${m/id}.lot">
                 <option value="">Blank-matrix lot&#8230;</option>
-                <option tal:repeat="l python:view.lot_options(m)" tal:attributes="value l/uid; selected python:'selected' if l['uid'] == m.get('lot') else None"
-                        tal:content="string:${l/name} ${l/lot_number}">DEMO milk QC-1</option>
-              </select>
-              <label tal:condition="python:m['role'] == 'MB'">
-                <input type="radio" name="subtract_mb"
-                       tal:attributes="value m/id; checked python:'checked' if m.get('subtract') else None; disabled python:None if may else 'disabled'" />
-                Subtract</label>
-              <span tal:condition="python:not view.spiked(m) and m['role'] not in ('MxB', 'MB')">&#8212;</span>
+                <option tal:repeat="l python:view.lot_options(m)" tal:attributes="value l/uid; selected python:'selected' if l['uid'] == m.get('lot') else None; data-show l/lot_number"
+                        tal:content="string:${l/lot_number} ${l/name}">QC-1 DEMO milk</option>
+              </select><span class="eb-lot-no pfas-pick-value" tal:define="no python:view.lot_number_of(m) if edit and m['role'] == 'MxB' else ''"
+                    tal:condition="no" tal:content="no">QC-1</span>
+              <span tal:condition="python:not view.spiked(m) and m['role'] != 'MxB'">&#8212;</span>
             </td>
-            <td>
+            <td class="is-fit">
+              <!-- the subtraction blank is chosen from its row's menu (Subtract this blank); the
+                   chosen one shows the tick and posts its id with every Save -->
+              <tal:mb tal:condition="python:m['role'] == 'MB'" tal:define="ic context/@@pfas-icons">
+                <span class="eb-subtract" tal:condition="python:m.get('subtract')"
+                      tal:content="structure python:ic.tip('pass', u'Subtracted')"></span>
+                <input type="hidden" name="subtract_mb" tal:condition="python:m.get('subtract') and may" tal:attributes="value m/id" />
+                <span tal:condition="python:not m.get('subtract')">&#8212;</span>
+              </tal:mb>
+            </td>
+            <!-- a typed amount: the unit is its label, said once (no hint in the box); the cell
+                 editor's window names it in its title (data-label) -->
+            <td tal:attributes="data-label python:'Added (%s)' % unit if unit else None">
               <span tal:condition="python:(not edit or presets) and view.spiked(m) and m['role'] != 'LFSMD'" tal:content="python:('%s %s' % (m['amount'], m.get('unit') or '')).strip() if m.get('amount') else '—'">160 ng/L</span>
               <span tal:condition="python:edit and not presets and view.spiked(m) and m['role'] != 'LFSMD'"><input
                      type="number" min="1" step="1" inputmode="numeric" pattern="[0-9]*"
-                     tal:attributes="name string:${m/id}.amount; value m/amount; aria-label string:Amount spiked, ${unit}; placeholder python:unit or 'unit not set'" /> <span
-                     tal:content="unit">ng/L</span></span>
+                     tal:attributes="name string:${m/id}.amount; value m/amount; aria-label python:'Amount spiked, ' + unit if unit else 'Amount spiked'; placeholder python:None if unit else 'unit not set'" /> <span
+                     class="pfas-unit" tal:condition="unit" tal:content="unit">ng/L</span></span>
               <span tal:condition="python:m['role'] == 'LFSMD'" tal:content="python:('%s %s' % (m['amount'], m.get('unit') or '')) if m.get('amount') else 'its LFSM'">its LFSM</span>
             </td>
             <td>
               <span tal:condition="python:not edit and view.records_spike(m)" tal:define="ic context/@@pfas-icons; v python:m.get('spike_lot')"><tal:v tal:condition="v" tal:replace="v">50</tal:v><span
                 class="pfas-not-recorded" tal:condition="not:v"><tal:m tal:replace="structure python:ic.svg('warn', hidden=True)" />Not recorded</span></span>
-              <select tal:condition="python:edit and view.records_spike(m)" tal:attributes="name string:${m/id}.spike_lot">
+              <select class="eb-spike-lot-pick pfas-pick" data-pick-show="always" tal:condition="python:edit and view.records_spike(m)" tal:attributes="name string:${m/id}.spike_lot">
                 <option value="">Spike lot&#8230;</option>
-                <option tal:repeat="l python:view.spike_lot_options(m)" tal:attributes="value python:l[0]; selected python:'selected' if l[0] == m.get('spike_lot') else None"
-                        tal:content="python:l[1]">DEMO spike mix DEMO-PS-SPK-1</option>
-              </select>
+                <option tal:repeat="l python:view.spike_lot_options(m)" tal:attributes="value python:l[0]; selected python:'selected' if l[0] == m.get('spike_lot') else None; data-show python:l[0]"
+                        tal:content="python:l[1]">DEMO-PS-SPK-1 DEMO spike mix</option>
+              </select><span class="eb-lot-no pfas-pick-value" tal:condition="python:edit and view.records_spike(m) and m.get('spike_lot')"
+                    tal:content="python:m.get('spike_lot')">DEMO-PS-SPK-1</span>
               <span tal:condition="python:view.follows_lfsm(m)" tal:content="python:view.follows_lfsm(m)[0]">Its LFSM: DEMO-PS-SPK-1</span>
               <span tal:condition="python:not view.records_spike(m) and not view.follows_lfsm(m)" tal:define="ic context/@@pfas-icons"><span class="pfas-not-recorded" tal:condition="python:view.spiked(m)"><tal:m
                 tal:replace="structure python:ic.svg('warn', hidden=True)" />Not recorded</span><tal:d tal:condition="python:not view.spiked(m)">—</tal:d></span>
@@ -122,11 +144,13 @@
               <span tal:condition="python:not edit and view.records_spike(m)" tal:define="ic context/@@pfas-icons; v python:m.get('spike_volume_ul')"><tal:v tal:condition="v" tal:replace="v">50</tal:v><span
                 class="pfas-not-recorded" tal:condition="not:v"><tal:m tal:replace="structure python:ic.svg('warn', hidden=True)" />Not recorded</span></span>
               <input type="number" min="0" step="any" tal:condition="python:edit and view.records_spike(m)"
-                     tal:attributes="name string:${m/id}.spike_volume_ul; value m/spike_volume_ul" />
+                     tal:attributes="name string:${m/id}.spike_volume_ul; value python:view.spike_volume_text(m)" />
               <span tal:condition="python:view.follows_lfsm(m)" tal:content="python:view.follows_lfsm(m)[1]">Its LFSM: 50</span>
               <span tal:condition="python:not view.records_spike(m) and not view.follows_lfsm(m)" tal:define="ic context/@@pfas-icons"><span class="pfas-not-recorded" tal:condition="python:view.spiked(m)"><tal:m
                 tal:replace="structure python:ic.svg('warn', hidden=True)" />Not recorded</span><tal:d tal:condition="python:not view.spiked(m)">—</tal:d></span>
             </td>
+            <td tal:define="src python:view.spike_source(m); ic context/@@pfas-icons"><tal:i condition="src"
+                tal:replace="structure python:ic.tip('src-changed', u'Changed from the method') if src == 'changed' else ic.tip('src-method', u'From the method')" /><tal:d condition="not:src">&#8212;</tal:d></td>
           </tr></tbody>
         </table>
         <button class="btn-sm btn-primary" type="submit" tal:condition="python:edit or (may and [m for m in view.qc_members() if m['role'] == 'MB'])">Save</button>

@@ -41,8 +41,8 @@
     </div>
     <span class="pfas-filter-help"><tal:h define="hid string:edd-profiles"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></span>
     <span class="pfas-filterbar-spacer"></span>
-    <button type="button" class="btn btn-secondary" data-modal-open="edd-upload">Upload lookup tables</button>
-    <a class="btn btn-secondary" tal:attributes="href string:${view/portal_url}/@@pfas-edd-batches">EDD downloads</a>
+    <button type="button" class="btn btn-secondary" data-modal-open="edd-upload" tal:condition="not:view/read_only">Upload lookup tables</button>
+    <a class="btn btn-secondary" tal:condition="not:view/read_only" tal:attributes="href string:${view/portal_url}/@@pfas-edd-batches">EDD downloads</a>
   </form>
 
   <!-- a new profile: from an agency's lookup tables, a copy, or empty -->
@@ -77,7 +77,7 @@
     </div>
   </div>
   <!-- the selected profile's value lists, refreshed from the agency's file -->
-  <div class="pfas-modal" id="edd-upload">
+  <div class="pfas-modal" id="edd-upload" tal:condition="not:view/read_only">
     <div class="pfas-modal-box is-md" role="dialog" aria-modal="true" aria-labelledby="edd-upload-title">
       <h2 id="edd-upload-title">Upload lookup tables</h2>
       <form method="post" enctype="multipart/form-data" tal:attributes="action string:${view/portal_url}/@@pfas-edd-config">
@@ -396,7 +396,7 @@
       <table class="pfas-table" data-col-resize="edd-config-8" tal:define="rm context/@@pfas-row-menu">
         <thead><tr><th tal:content="python:mp[2]">Ours</th><th>Code</th><th>Description</th></tr></thead>
         <tbody>
-          <tr tal:repeat="r python:mp[3] + [{}]"
+          <tr tal:repeat="r python:mp[3] + ([] if view.read_only() else [{}])"
               tal:attributes="data-row-actions python:rm.actions((u'Remove row', 'event', 'remove-row', {'danger': True}))">
             <td><input type="text" class="cm-our" tal:attributes="value python:r.get(mp[1], '')" /></td>
             <td><select class="cm-code">
@@ -408,7 +408,7 @@
           </tr>
         </tbody>
       </table>
-      <button class="btn-sm btn-secondary" type="button" onclick="eddAddRow(this)">+ Add row</button>
+      <button class="btn-sm btn-secondary" type="button" onclick="eddAddRow(this)" tal:condition="not:view/read_only">+ Add row</button>
     </form>
   </section>
   </tal:maps>

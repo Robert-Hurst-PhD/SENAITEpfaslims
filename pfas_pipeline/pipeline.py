@@ -476,7 +476,13 @@ def build_summary(batch: Batch) -> list[SummaryResult]:
     from .method_profiles import get_labelled_roles as _labelled_roles
     _std_roles = _labelled_roles(_method)
 
-    def _bloq(conc, qualifier, reported_name, row_rl=None, fold=None):
+    def _vol_figs(sample):
+        # the figures of the sample's volume, from the samples rows the
+        # worker received: the certificate caps the judged value to them
+        from .method_profiles import sample_volume_figures
+        return sample_volume_figures(getattr(batch, "sample_amounts", None), sample)
+
+    def _bloq(conc, qualifier, reported_name, row_rl=None, fold=None, sample=None):
         """The qualifier a numeric result reads: below quantitation is
         decided by the reporting limit the certificate prints, for a single
         analyte and a summed isomer alike -- the method's RL for the
@@ -493,7 +499,7 @@ def build_summary(batch: Batch) -> list[SummaryResult]:
             if not qualifier and rl is not None and conc < rl:
                 return QUALIFIER_BLOQ
             return qualifier
-        judged = _conf_profile.judged_conc(conc, _matrix)
+        judged = _conf_profile.judged_conc(conc, _matrix, _vol_figs(sample))
         return QUALIFIER_BLOQ if judged is not None and judged < rl else ""
     # ...and the lab's switch for whether to prompt at all. The OBLIGATION is
     # method text; the PROMPT is optional, because PFBA can be confirmed by
@@ -614,7 +620,7 @@ def build_summary(batch: Batch) -> list[SummaryResult]:
             return None, QUALIFIER_LOD, blank
         rls = [getattr(compounds.get(n), "reporting_limit", None) for n in names if n]
         rl = next((r for r in rls if r is not None), None)
-        return left, _bloq(left, qualifier, reported_name, rl, fold), blank
+        return left, _bloq(left, qualifier, reported_name, rl, fold, sample_name), blank
 
     def _sum_isomer_pair(pair, compounds, sample_name):
         """Return (result, qualifier, flags) for an lr+br isomer pair."""
@@ -686,7 +692,7 @@ def build_summary(batch: Batch) -> list[SummaryResult]:
         else:
             # the SUM against the reported analyte's printed RL, never one
             # isomer's own limit
-            qualifier_out = _bloq(total, "", rep, reporting_limit)
+            qualifier_out = _bloq(total, "", rep, reporting_limit, sample=sample_name)
         for irow in rows:
             if irow is None:
                 continue
@@ -742,7 +748,7 @@ def build_summary(batch: Batch) -> list[SummaryResult]:
                             # it is the trigger for using the dilution.
                             qualifier = QUALIFIER_ALOQ
                         else:
-                            qualifier = _bloq(conc, "", analyte, row.reporting_limit)
+                            qualifier = _bloq(conc, "", analyte, row.reporting_limit, sample=sample_name)
                         if analyte in _non_iso:
                             flags.append(QUALIFIER_NC)
                         linked_is = _quantifying_is(analyte, row)
@@ -806,7 +812,7 @@ def build_summary(batch: Batch) -> list[SummaryResult]:
                 if source_injection != sample_name:
                     # the diluted result against the RL times its fold, as
                     # the certificate prints it
-                    qualifier = _bloq(result, qualifier, reported_name, fold=dil_factor)
+                    qualifier = _bloq(result, qualifier, reported_name, fold=dil_factor, sample=sample_name)
                 # a qualifier the analyst deleted on the dilution that
                 # supplies the value confirms nothing, as on a neat injection
                 members = [reported_name] + ([iso_pair.get("linear")] + list(
@@ -1043,6 +1049,19 @@ def withhold(member_map, spike_map):
     members = dict((k, v) for k, v in (member_map or {}).items() if k not in held)
     spikes = dict((k, v) for k, v in (spike_map or {}).items() if k not in held)
     return members, spikes, held
+
+
+def alias_reinjection_amounts(sample_amounts, member_map, present):
+    """The logged amounts with each re-injection (among the rows) answering to
+    the amounts of the injection it replaces: batch_api keys them by the
+    original, the worker looks up the name it finds on the row. An amount
+    logged under the re-injection's own name wins."""
+    out = dict(sample_amounts or {})
+    for k, v in (member_map or {}).items():
+        orig = (v or {}).get("replaces")
+        if orig and k in present and k not in out and orig in out:
+            out[k] = out[orig]
+    return out
 
 
 def follow_aliases(spike_map, member_map, present):
@@ -1385,6 +1404,7 @@ def run_pipeline(
         # a parent or LFSM an amendment renamed ran under its issued name
         spike_map = follow_aliases(spike_map, member_map, present)
         logged_amounts = prep.pop("_samples", {}) or {}
+        logged_amounts = alias_reinjection_amounts(logged_amounts, member_map, present)
         dilution_map = prep
         if spike_map:
             logger.info("Extraction pedigree records %d matrix spike(s): %s",
@@ -1516,7 +1536,8 @@ def run_pipeline(
     standard_tokens(batch.injections)
     # a quadratic's sample below its lowest calibrator has a number only at
     # or above the MDL, decided before the QC engine judges the numbers
-    raw_below_mdl(batch.injections, method_id, matrix, batch.acid_basis)
+    raw_below_mdl(batch.injections, method_id, matrix, batch.acid_basis,
+                  sample_amounts=sample_amounts)
     queue = RunQueue(batch, review_plan, method_id=method_id)
     queue.auto_evaluate()
     # the run against its plan: each difference holds release until a
@@ -2099,7 +2120,7 @@ def instrument_gave_no_number(row):
                 and not (getattr(row, "derived_from", "") or "").startswith("raw:"))
 
 
-def raw_below_mdl(rows, method_id, matrix, acid_basis=None):
+def raw_below_mdl(rows, method_id, matrix, acid_basis=None, sample_amounts=None):
     """A raw run's native in a sample below its quadratic's lowest
     calibrator (the record's below, raw_run) has a number only at or above
     the MDL: its reading on the rising branch between zero and that
@@ -2148,7 +2169,9 @@ def raw_below_mdl(rows, method_id, matrix, acid_basis=None):
             # never judged across units, as the MDL check is not
             verdict = quant_fit.BELOW_OTHER_UNIT
         else:
-            judged = profile.judged_conc(value, matrix)
+            from .method_profiles import sample_volume_figures
+            judged = profile.judged_conc(value, matrix, sample_volume_figures(
+                sample_amounts, r.injection_name))
             verdict = (quant_fit.BELOW_AT_MDL if judged is not None and judged >= mdl
                        else quant_fit.BELOW_UNDER_MDL)
         quant["below_mdl"] = verdict

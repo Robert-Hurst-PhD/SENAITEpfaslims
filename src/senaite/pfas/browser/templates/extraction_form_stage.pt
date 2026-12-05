@@ -1,0 +1,14 @@
+<div id="ef-stage-fragment"
+     xmlns="http://www.w3.org/1999/xhtml"
+     xmlns:tal="http://xml.zope.org/namespaces/tal"
+     xmlns:metal="http://xml.zope.org/namespaces/metal"
+     tal:define="view_data options/view_data; compact options/compact | nothing"
+     tal:attributes="class python:'ef-stage-fragment ef-compact' if compact else 'ef-stage-fragment'">
+  <!-- The stage as the shared renderer draws it in design mode: the header, then the body.
+       The designer posts the draft to render_stage and swaps this element in. -->
+  <!-- a reader (perms.reads_only) is shown a preview: every control in it disabled -->
+  <fieldset class="ef-lockset" disabled="disabled" tal:omit-tag="not:options/locked|nothing">
+  <metal:h use-macro="view/stage_macros/stage-header" />
+  <metal:s use-macro="view/stage_macros/stage" />
+  </fieldset>
+</div>

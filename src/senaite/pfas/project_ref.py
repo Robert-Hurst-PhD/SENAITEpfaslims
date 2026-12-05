@@ -145,6 +145,17 @@ def get_project(portal, batch):
     return _get_by_uid(portal, uid)
 
 
+def button(portal_url, project):
+    """The button that opens a worksheet's project: {"label": the project's
+    code, "url": its specs page}, or None when there is no project. The
+    page names a project by its folder id."""
+    if project is None:
+        return None
+    label = getattr(project, "project_code", u"") or getattr(project, "title", u"") or u""
+    return {"label": label,
+            "url": u"%s/@@pfas-project-specs?uid=%s" % (portal_url, project.getId())}
+
+
 # ── The client's standing project ────────────────────────────────────────────
 #
 # One project per client may be standing. A batch created for that client

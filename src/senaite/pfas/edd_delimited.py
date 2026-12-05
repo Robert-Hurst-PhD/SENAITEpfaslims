@@ -94,6 +94,13 @@ SOURCES = (
     ("result.qualifiers", u"Result: qualifiers (each mapped, joined)"),
     ("result.reportable", u"Result: reported / superseded"),
     ("result.prep_date", u"Result: prepared (extraction finished)"),
+    ("result.prep_amount", u"Result: amount taken for extraction"),
+    ("result.prep_amount_unit", u"Result: unit of the amount taken"),
+    ("result.final_volume", u"Result: final volume"),
+    ("result.final_volume_unit", u"Result: unit of the final volume"),
+    ("result.prep_measured_by", u"Result: how the amount was measured"),
+    ("result.prep_bottle_full_g", u"Result: full bottle (g)"),
+    ("result.prep_bottle_empty_g", u"Result: empty bottle (g)"),
     ("qc.measured", u"QC: measured concentration"),
     ("qc.recovery", u"QC: recovery (%)"),
     ("qc.recovery_low", u"QC: recovery lower limit (%)"),
@@ -222,7 +229,8 @@ def _context(facts, profile, sample=None, result=None):
                   "run_date", "judged_at", "worksheet"):
             ctx[u"analysis.%s" % k] = result.get(k)
         for k in ("value", "detected", "unit", "rl", "mdl", "dilution_factor", "qualifiers", "reportable",
-                  "prep_date"):
+                  "prep_date", "prep_amount", "prep_amount_unit", "final_volume", "final_volume_unit",
+                  "prep_measured_by", "prep_bottle_full_g", "prep_bottle_empty_g"):
             ctx[u"result.%s" % k] = result.get(k)
         _flat(u"qc", result.get("qc"), ctx)
     return ctx

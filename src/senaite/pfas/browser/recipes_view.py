@@ -24,17 +24,22 @@ from Products.Five.browser.pagetemplatefile import ViewPageTemplateFile
 from senaite.pfas import recipe_calc as rc
 from senaite.pfas import recipes as rs
 from senaite.pfas.browser.formutil import flatten_form
+from senaite.pfas.browser.perms import ReaderMixin
 from senaite.pfas.browser.perms import refuse, require_manager
 from senaite.pfas.browser.view_helpers import LabTime
 
 logger = logging.getLogger("senaite.pfas.browser.recipes_view")
 
 
-class PFASRecipesView(LabTime, BrowserView):
+class PFASRecipesView(ReaderMixin, LabTime, BrowserView):
 
     template = ViewPageTemplateFile("templates/recipes.pt")
 
     def __call__(self):
+        # a reader (perms.reads_only) posts nothing here, before any handler
+        refused = self.refused_reader()
+        if refused is not None:
+            return refused
         flatten_form(self.request)
         if self.request.method == "POST":
             if not require_manager(self.context, self.request):
@@ -96,7 +101,7 @@ class PFASRecipesView(LabTime, BrowserView):
         return out
 
     def can_edit(self):
-        return require_manager(self.context, self.request)
+        return require_manager(self.context, self.request) and not self.read_only()
 
     def is_print(self):
         return bool(self.request.form.get("print"))

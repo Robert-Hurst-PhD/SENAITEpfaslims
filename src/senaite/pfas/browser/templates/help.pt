@@ -9,8 +9,9 @@
   <tal:t metal:fill-slot="tabs">
     <div class="pfas-seg-bar">
     <nav class="pfas-seg pfas-seg-strip" aria-label="Help sections" tal:define="at view/active_tab">
-      <a class="pfas-seg-item" tal:repeat="t view/tabs" tal:attributes="href t/url;
-           aria-selected python:'true' if t['slug'] == at else 'false'"><span tal:replace="t/title"></span></a>
+      <tal:t repeat="t view/tabs"><a class="pfas-seg-item" tal:condition="t/open" tal:attributes="href t/url;
+           aria-selected python:'true' if t['slug'] == at else 'false'"><span tal:replace="t/title"></span></a><span
+           class="pfas-seg-item help-seg-text" aria-disabled="true" tal:condition="not:t/open" tal:content="t/title"></span></tal:t>
     </nav>
     </div>
   </tal:t>

@@ -274,6 +274,42 @@ CSS = """\
 .qcr .appendix th { letter-spacing: 0; }
 svg.pfas-type { color: #000000; }
 svg.pfas-type.is-na { color: #000000; opacity: 0.35; }
+.pd .pd-form { font-size: 9pt; line-height: 1.4; }
+.pd .pd-form th, .pd .pd-form td { font-size: 8pt; line-height: 1.35; }
+.pd .pd-form .pd-t-large { font-size: 10.5pt; }
+.pd .pd-form .pd-t-large th, .pd .pd-form .pd-t-large td { font-size: 9.5pt; }
+.pd .pd-form .pd-t-larger { font-size: 12pt; }
+.pd .pd-form .pd-t-larger th, .pd .pd-form .pd-t-larger td { font-size: 11pt; }
+.pd .pd-stage { page-break-before: always; }
+.pd .pd-fixed { table-layout: fixed; }
+.pd .pd-fixed th, .pd .pd-fixed td { word-wrap: break-word; overflow-wrap: break-word; }
+.pd .pd-samples td { height: 18px; }
+.pd .pd-issue { font-weight: 700; margin: 0 0 8px; }
+.pd .pd-media img { max-width: 60mm; max-height: 45mm; }
+.pd .pd-q { margin: 0 0 6px; }
+.pd .pd-q-label { font-weight: 700; margin: 0 0 2px; }
+.pd .pd-box-line { border: 1px solid #263532; border-radius: 3px; height: 18px; }
+.pd .pd-box-tall { height: 54px; width: 100%; }
+.pd .pd-opt { display: inline-block; margin-right: 12px; }
+.pd .pd-tick { font-size: 11pt; }
+.pd .pd-q-sm { width: 28mm; }
+.pd .pd-q-md { width: 46mm; }
+.pd .pd-q-lg { width: 66mm; }
+.pd .pd-q-full { width: 100%; }
+.pd .pd-lock-img { width: 10px; height: 10px; vertical-align: -1px; }
+.pd .pd-lock-word { font-size: 9.4px; font-weight: 700; margin-left: 2px; }
+.pd .pd-w5 { width: 5%; }
+.pd .pd-w10 { width: 10%; }
+.pd .pd-w15 { width: 15%; }
+.pd .pd-w20 { width: 20%; }
+.pd .pd-w25 { width: 25%; }
+.pd .pd-w30 { width: 30%; }
+.pd .pd-w35 { width: 35%; }
+.pd .pd-w40 { width: 40%; }
+.pd .pd-w45 { width: 45%; }
+.pd .pd-w50 { width: 50%; }
+.pd .pd-w55 { width: 55%; }
+.pd .pd-w60 { width: 60%; }
 """
 
 # the light set's plain colours, for documents drawn by pdfme (which

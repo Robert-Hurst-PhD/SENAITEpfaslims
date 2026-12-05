@@ -229,7 +229,7 @@ def keepable(results):
     return sorted(kw for kw, r in (results or {}).items() if isinstance(r, dict) and r.get("may_keep_existing"))
 
 
-def settle(applied, profile, matrix, keep=(), keepable=()):
+def settle(applied, profile, matrix, keep=(), keepable=(), volume_figures=None):
     """What approving an MDL study writes to the method profile, from what
     it calculated (`applied` {keyword: {"mdl": value}}):
 
@@ -243,7 +243,8 @@ def settle(applied, profile, matrix, keep=(), keepable=()):
 
     {"applied", "kept": [keyword], "raised": {keyword: [RL before, RL]},
     "error": why nothing may be written, or ""}. A value other than an MDL
-    (an MRL's RL) is written as it is."""
+    (an MRL's RL) is written as it is. `volume_figures` is left None: an MDL
+    belongs to the method, not to one sample's volume."""
     from senaite.pfas import calibration_levels, report_format, rounding
     keep = sorted(set(k for k in keep or () if k))
     refused = [k for k in keep if k not in (keepable or ())]
@@ -251,7 +252,7 @@ def settle(applied, profile, matrix, keep=(), keepable=()):
         return {"applied": {}, "kept": [], "raised": {},
                 "error": u"Keep existing is allowed only where the new MDL is within 0.5 to 2 times "
                          u"the one in force and under 3 %% of blanks are above it: not for %s." % u", ".join(refused)}
-    fmt = report_format.resolve(profile, matrix)
+    fmt = report_format.resolve(profile, matrix, volume_figures=volume_figures)
     try:
         n = int(fmt.get("coa_sig_figs") or 3)
     except (TypeError, ValueError):

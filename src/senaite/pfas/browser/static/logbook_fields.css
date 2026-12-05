@@ -33,6 +33,7 @@
 .lb-input-sm { width: 110px; }
 .lb-input-md { width: 180px; }
 .lb-input-lg { width: 260px; }
+.lb-input-full { width: 100%; }
 .lb-textarea { width: 100%; min-height: 70px; resize: vertical; }
 
 /* ── defaulted lot hint ──────────────────────────────────────────────────── */

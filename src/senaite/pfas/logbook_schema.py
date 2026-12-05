@@ -82,7 +82,7 @@ OPTION_PARAM = "_opt_%s_%d"
 
 # Table columns are coerced to these three by the renderer.
 COLUMN_TYPES = ("text", "date", "number")
-WIDTHS = ("sm", "md", "lg")
+WIDTHS = ("sm", "md", "lg", "full")
 
 # Field names become POST parameter names and dict keys.
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")

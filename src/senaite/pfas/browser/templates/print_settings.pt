@@ -93,7 +93,7 @@
         <textarea id="qs-int" name="coa_qs_internal" rows="3" tal:content="ps/coa_qs_internal"
                   tal:attributes="data-tokens view/qam_tokens_json">text</textarea></div>
       <p class="pfas-hint" tal:define="qam view/lab_qam">
-        <tal:q condition="qam">Laboratory QAM: <strong tal:content="python:u'%s %s' % (qam['id'], qam['title'])">QAM-001 Quality Manual</strong></tal:q>
+        <tal:q condition="qam">Laboratory QAM: <strong tal:content="python:u'%s %s' % (qam['id'], qam['title'])"></strong></tal:q>
         <tal:q condition="not:qam">No controlled document is marked as the laboratory&#8217;s QAM.</tal:q>
         <a class="btn-sm btn-secondary" tal:attributes="href string:${view/portal_url}/@@pfas-sop">Controlled Documents</a></p>
       <div class="pfas-banner is-warn" tal:condition="view/qam_missing">The statement names the QAM; certificates print &#8220;QAM not on file&#8221; until one is marked.</div>

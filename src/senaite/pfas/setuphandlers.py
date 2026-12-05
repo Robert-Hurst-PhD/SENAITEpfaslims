@@ -236,6 +236,15 @@ def setup_handler(context):
     except Exception as exc:
         logger.error("EDD matrix codes not updated: %s", exc)
 
+    # ── Equipment: balances read in g, pipettes in uL, once ──────────────
+    try:
+        from senaite.pfas.migrations import equipment_measures_in
+        named = equipment_measures_in.run(portal)
+        if named:
+            logger.info("Equipment given its units: %d items", len(named))
+    except Exception as exc:
+        logger.error("Equipment units not set: %s", exc)
+
     # ── Reagent lots: where each expiry came from, recorded once ─────────
     _migrate_expiry_source(portal)
 
@@ -655,6 +664,16 @@ def post_install(context):
             logger.info("Curve fit named on: %s", ", ".join(named))
     except Exception as exc:
         logger.error("Curve fit not named: %s", exc)
+
+    # ── Extraction forms: plan-less sessions, draft forms, the hold's date ─
+    try:
+        from senaite.pfas.migrations import extraction_forms_rev1
+        switched = extraction_forms_rev1.run(portal)
+        if switched["backfilled"] or switched["drafts"]:
+            logger.info("Extraction forms: %d sessions given a plan, %d drafts made, %d left",
+                        len(switched["backfilled"]), len(switched["drafts"]), len(switched["left"]))
+    except Exception as exc:
+        logger.error("Extraction forms switch-over failed: %s", exc)
 
     # ── Reagent lots: where each expiry came from, recorded once ─────────
     _migrate_expiry_source(portal)

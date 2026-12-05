@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html metal:use-macro="context/@@pfas-macros/macros/page"
+      xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:tal="http://xml.zope.org/namespaces/tal"
+      xmlns:metal="http://xml.zope.org/namespaces/metal">
+<head>
+  <title metal:fill-slot="title">Extraction Form</title>
+  <tal:styles metal:fill-slot="head-extra">
+  <link rel="stylesheet" tal:attributes="href string:${view/portal_url}/++resource++senaite.pfas/logbook_fields.css?v=${context/@@pfas-macros/asset_version}" />
+  <link rel="stylesheet" tal:attributes="href string:${view/portal_url}/++resource++senaite.pfas/extraction-stage.css?v=${context/@@pfas-macros/asset_version}" />
+  </tal:styles>
+</head>
+<body>
+  <tal:t metal:fill-slot="header-title">Extraction Form</tal:t>
+
+  <!-- the sub-bar: preview width, matrix, design marks, the PDF, Save draft and the menu -->
+  <tal:r metal:fill-slot="header-right" tal:define="st view/state">
+    <a class="btn-sm btn-secondary btn-back" tal:attributes="href view/list_url">Extraction Forms</a>
+    <tal:bar condition="python: not st.get('error') and not st.get('no_form')">
+      <div class="pfas-seg pfas-seg-sm is-fit" role="group" aria-label="Preview width" data-quiet="data-quiet">
+        <button type="button" class="pfas-seg-item" data-preview="desktop" data-value="desktop" aria-pressed="true">Desktop</button>
+        <button type="button" class="pfas-seg-item" data-preview="tablet-l" data-value="tablet-l" aria-pressed="false">Tablet landscape</button>
+        <button type="button" class="pfas-seg-item" data-preview="tablet-p" data-value="tablet-p" aria-pressed="false">Tablet portrait</button>
+      </div>
+      <select class="pfas-select is-fit" id="ef-matrix" aria-label="Matrix" tal:condition="python: len(st['matrices']) > 1">
+        <option tal:repeat="m st/matrices" tal:attributes="value m; selected python:'selected' if m == st['matrix'] else None" tal:content="m">Matrix</option>
+      </select>
+      <label class="pfas-switch" title="Off shows the analyst's view, with no frames or grips">
+        <input type="checkbox" checked="checked" data-design-marks="data-design-marks" /><span class="pfas-switch-track"></span> Design marks</label>
+      <tal:rw condition="not:st/readonly">
+        <button type="button" class="btn-sm btn-secondary" id="ef-preview-pdf" data-pdf-draft="data-pdf-draft"
+                tal:attributes="data-href string:${view/portal_url}/@@pfas-extraction-form-pdf?method_id=${st/method_id}">Preview PDF</button>
+        <button type="button" class="btn-sm btn-primary" id="ef-save-draft">Save draft</button>
+        <!-- the menu: the script lists these in the component menu; the buttons keep the hooks -->
+        <button type="button" class="btn-sm btn-secondary" id="ef-menu-btn" aria-haspopup="menu" aria-expanded="false">More</button>
+        <div id="ef-menu-items" hidden="hidden">
+          <button type="button" data-menu-item="issue" data-modal-open="ef-issue">Issue...</button>
+          <button type="button" data-menu-item="revisions" data-modal-open="ef-revisions" tal:condition="st/newest">Revisions</button>
+          <button type="button" data-menu-item="from-rev" data-modal-open="ef-from-rev" tal:condition="st/newest"
+                  tal:content="python: u'Start a draft from revision %d' % st['newest']">Start a draft from revision 1</button>
+          <button type="button" data-menu-item="start-again" data-modal-open="ef-start-again" tal:condition="st/can_start_again">Start again from the method's stages</button>
+          <button type="button" data-menu-item="discard" data-ef-discard="data-ef-discard">Discard unsaved changes</button>
+        </div>
+      </tal:rw>
+    </tal:bar>
+  </tal:r>
+
+  <!-- the one footer: what is unsaved -->
+  <tal:ab metal:fill-slot="action-bar" tal:define="st view/state">
+    <div class="pfas-action-bar" tal:condition="python: not st.get('error') and not st.get('no_form')">
+      <span class="form-note pfas-unsaved" role="status" data-unsaved-for="form"
+            tal:attributes="data-unsaved-for st/form_id">No unsaved changes</span>
+    </div>
+  </tal:ab>
+
+  <div metal:fill-slot="content">
+   <div id="ef-page" tal:define="st view/state; msg view/message; token context/@@authenticator/token; ic context/@@pfas-icons">
+    <div class="alert alert-success" tal:condition="python: msg[0]" tal:content="python: msg[0]">ok</div>
+    <div class="alert alert-error" tal:condition="python: msg[1]" tal:content="python: msg[1]">error</div>
+
+    <!-- an address that names no method, form or revision: one line and the way back -->
+    <div id="ef-missing" tal:condition="st/error">
+      <p class="bench-sub" tal:content="st/error"></p>
+      <a class="btn-sm btn-secondary" tal:attributes="href view/list_url">Extraction Forms</a>
+    </div>
+
+    <tal:ok condition="not:st/error">
+    <!-- a method with no form: New form -->
+    <div id="ef-new-form" tal:condition="st/no_form">
+      <p class="bench-sub" tal:content="python: u'%s has no extraction form: release is not held for this method.' % st['method']"></p>
+      <form method="post" tal:condition="st/can" tal:attributes="action string:${view/portal_url}/@@pfas-extraction-form">
+        <input type="hidden" name="_authenticator" tal:attributes="value token" />
+        <input type="hidden" name="action" value="new" />
+        <input type="hidden" name="method_id" tal:attributes="value st/method_id" />
+        <button type="submit" class="btn btn-primary">New form</button>
+      </form>
+    </div>
+
+    <tal:form condition="not:st/no_form">
+    <p class="bench-sub"><span tal:content="python: u'%s: %s.' % (st['form_id'], st['state_words'])"></span>
+      <tal:h define="hid string:extraction-form"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
+
+    <!-- the page's data: the saved draft, its stamp, and where each action posts -->
+    <form id="ef-form" method="post" class="pfas-form" tal:attributes="action string:${view/portal_url}/@@pfas-extraction-form"
+          data-ef-form="data-ef-form">
+      <input type="hidden" name="_authenticator" tal:attributes="value token" />
+      <input type="hidden" name="method_id" tal:attributes="value st/method_id" />
+      <input type="hidden" name="stamp" id="ef-stamp" tal:attributes="value st/stamp" />
+      <input type="hidden" name="definition_json" id="ef-definition" tal:attributes="value view/definition_json" />
+    </form>
+
+    <main class="pfas-aside-layout is-three" id="ef-layout" tal:attributes="data-readonly python: 'data-readonly' if st['readonly'] else None;
+                                                                  data-matrix st/matrix; data-stage st/stage; data-caps view/caps_json; data-locked view/locked_json; data-palette view/palette_json; data-equipment-pool view/equipment_pool_json; data-read-kinds view/read_kinds_json">
+      <!-- the stage list, drawn as the guide's: a row each, a grip, a menu -->
+      <aside id="ef-stages" class="ef-stages" aria-label="Stages">
+        <div class="pfas-aside-head"><h3 tal:content="st/method">Method</h3></div>
+        <p class="alert alert-warn" tal:condition="python: st.get('drift')" tal:repeat="w python: st.get('drift') or []" tal:content="w"></p>
+        <button type="button" class="btn-sm btn-secondary" data-ef-again="data-ef-again"
+                tal:condition="python: st.get('drift') and st['can_start_again'] and not st['readonly']"
+                data-modal-open="ef-start-again">Start again from the method's stages</button>
+        <div id="ef-stage-select-host"></div>
+        <ol class="pfas-stepper is-vertical stage-list" id="ef-stage-list">
+          <li tal:repeat="s st/stages" tal:attributes="class python:'is-viewing' if s['selected'] else None; data-stage-row s/id">
+            <span class="grip" aria-hidden="true"></span>
+            <a class="stage-item" tal:attributes="href python:u'%s/@@pfas-extraction-form?method_id=%s&amp;stage=%s' % (view.portal_url(), st['method_id'], s['id'])">
+              <span class="stage-name" tal:content="s/name">Stage</span></a>
+          </li>
+        </ol>
+        <button type="button" class="btn-sm btn-secondary" data-add-stage="data-add-stage" tal:condition="not:st/readonly">
+          <span tal:replace="structure python:ic.svg('add', u'Add stage', hidden=True)"></span> Add stage</button>
+      </aside>
+
+      <!-- the canvas: the selected stage, drawn by the shared macros -->
+      <section id="ef-canvas" class="ef-canvas" aria-label="Stage canvas" tal:attributes="data-method st/method_id">
+        <div tal:replace="structure view/stage_fragment"></div>
+      </section>
+
+      <!-- the tools: what the selection takes; the script shows the section that fits -->
+      <aside id="ef-tools" class="ef-tools" aria-label="Tools">
+        <!-- nothing selected: the form -->
+        <section data-tools-for="form">
+          <div class="pfas-form-field" tal:condition="not:view/reader"><label for="ef-form-id">Form id</label>
+            <input type="text" id="ef-form-id" class="pfas-input" data-tool="form_id" tal:attributes="value st/form_id; disabled python:'disabled' if (st['ever_issued'] or st['readonly']) else None" />
+            <p class="fld-help" tal:condition="st/ever_issued">Fixed once issued.</p></div>
+          <div class="pfas-form-field" tal:condition="view/reader"><span class="pfas-muted">Form id</span> <strong tal:content="st/form_id">EF-DEMO</strong></div>
+          <div class="pfas-form-field"><span class="pfas-muted">Title</span> <strong tal:content="st/title">Extraction form</strong></div>
+          <div class="pfas-form-field"><span class="pfas-muted">Method</span> <strong tal:content="st/method">Method</strong>
+            <a class="btn-sm btn-secondary" tal:attributes="href string:${view/portal_url}/@@pfas-method-profile-edit?method_id=${st/method_id}">Method profile</a></div>
+          <div class="pfas-form-field"><span class="pfas-muted">Text size</span>
+            <div class="pfas-seg pfas-seg-sm" role="group" aria-label="Text size" data-tool="text" data-scope="form">
+              <button type="button" class="pfas-seg-item" data-value="normal">Normal</button>
+              <button type="button" class="pfas-seg-item" data-value="large">Large</button>
+              <button type="button" class="pfas-seg-item" data-value="larger">Larger</button>
+            </div></div>
+          <tal:locks condition="python: 'lock_rows' in st">
+          <h4>Values the results need</h4>
+          <div class="ef-lock-list">
+            <tal:l repeat="l st/lock_rows">
+            <button type="button" class="btn-sm btn-secondary ef-lock" tal:condition="python: l['class'] != 'outside'"
+                    tal:attributes="data-select-lock l/key; data-stage l/stage; data-eid l/eid; disabled python:None if l['eid'] else 'disabled'">
+              <span tal:replace="structure python:ic.tip(l['icon'], l['class_words'])"></span>
+              <span tal:content="l/label">Sample amount</span></button>
+            <div class="ef-lock-outside" tal:condition="python: l['class'] == 'outside'">
+                <span tal:replace="structure python:ic.tip(l['icon'], l['class_words'])"></span>
+                <strong tal:content="l/label">Native spike lot</strong>
+                <span class="pfas-muted" tal:content="l/why">Recorded outside the stages.</span>
+                <tal:h define="hid string:extraction-form"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h>
+            </div>
+            </tal:l>
+          </div>
+          <p class="pfas-muted" tal:condition="st/untagged" tal:content="st/untagged"></p>
+          <p class="pfas-muted" tal:repeat="w python: sorted(set(st['waiting'].values()))" tal:content="w"></p>
+          <h4 tal:condition="st/problems">Fix before issue</h4>
+          <button type="button" class="btn-sm btn-secondary ef-problem" tal:repeat="p st/problems" data-problem="data-problem"
+                  tal:attributes="data-words p" tal:content="p">A refusal</button>
+          <h4 tal:condition="st/warnings">Check before issue</h4>
+          <button type="button" class="btn-sm btn-secondary ef-warning" tal:repeat="w st/warnings" data-warning="data-warning"
+                  tal:attributes="data-words w" tal:content="w">A warning</button>
+          </tal:locks>
+        </section>
+
+        <!-- what a selection shows: for a reader (perms.reads_only) its fields drawn disabled -->
+        <fieldset class="ef-lockset" disabled="disabled" tal:omit-tag="not:view/reader">
+        <!-- a stage -->
+        <section data-tools-for="stage" hidden="hidden">
+          <h4>Stage name and instructions</h4>
+          <div class="pfas-form-field"><label for="ef-stage-name">Name</label>
+            <input type="text" id="ef-stage-name" class="pfas-input" data-tool="stage_name" /></div>
+          <div class="pfas-form-field"><label for="ef-stage-desc">Instruction text</label>
+            <textarea id="ef-stage-desc" class="pfas-textarea" rows="3" data-tool="stage_description"></textarea></div>
+          <div class="pfas-form-field"><span class="pfas-muted">Action image</span>
+            <p class="pfas-muted" id="ef-stage-media"></p></div>
+          <h4>From the method at this stage</h4>
+          <p class="pfas-muted" id="ef-stage-facts">Read only.</p>
+          <a class="btn-sm btn-secondary" tal:attributes="href string:${view/portal_url}/@@pfas-method-profile-edit?method_id=${st/method_id}">Method profile</a>
+        </section>
+
+        <!-- a question -->
+        <section data-tools-for="question" hidden="hidden">
+          <div class="pfas-form-field" data-cap="label"><label for="ef-q-label">Label</label>
+            <input type="text" id="ef-q-label" class="pfas-input" data-tool="label" /></div>
+          <div class="pfas-form-field" data-cap="help"><label for="ef-q-help">Instructions for the analyst</label>
+            <textarea id="ef-q-help" class="pfas-textarea" rows="3" data-tool="help"></textarea></div>
+          <label class="pfas-switch" data-cap="required"><input type="checkbox" data-tool="required" /><span class="pfas-switch-track"></span> Required</label>
+          <div class="pfas-form-field" data-cap="min"><label for="ef-q-min">Min</label>
+            <input type="number" step="any" id="ef-q-min" class="pfas-input" data-tool="min" /></div>
+          <div class="pfas-form-field" data-cap="max"><label for="ef-q-max">Max</label>
+            <input type="number" step="any" id="ef-q-max" class="pfas-input" data-tool="max" /></div>
+          <div class="pfas-form-field" data-cap="pattern"><label for="ef-q-pattern">Pattern</label>
+            <input type="text" id="ef-q-pattern" class="pfas-input" data-tool="pattern" /></div>
+          <div class="pfas-form-field" data-cap="message"><label for="ef-q-message">Message</label>
+            <input type="text" id="ef-q-message" class="pfas-input" data-tool="message" /></div>
+          <div class="pfas-form-field" data-cap="options"><label for="ef-q-options">Options</label>
+            <input type="text" id="ef-q-options" class="pfas-input" data-tool="options" /></div>
+          <div class="pfas-form-field" data-cap="display"><span class="pfas-muted">Display</span>
+            <div class="pfas-seg pfas-seg-sm" role="group" aria-label="Display" data-tool="display">
+              <button type="button" class="pfas-seg-item" data-value="radio">Buttons</button>
+              <button type="button" class="pfas-seg-item" data-value="dropdown">Drop-down</button>
+              <button type="button" class="pfas-seg-item" data-value="checkboxes">Boxes</button>
+            </div></div>
+          <div class="pfas-form-field" data-cap="show_if"><span class="pfas-muted">Show if</span>
+            <span id="ef-q-showif" class="pfas-muted"></span></div>
+          <div class="pfas-form-field" data-cap="width"><span class="pfas-muted">Width</span>
+            <div class="pfas-seg pfas-seg-sm" role="group" aria-label="Width" data-tool="width">
+              <button type="button" class="pfas-seg-item" data-value="sm">Small</button>
+              <button type="button" class="pfas-seg-item" data-value="md">Medium</button>
+              <button type="button" class="pfas-seg-item" data-value="lg">Large</button>
+              <button type="button" class="pfas-seg-item" data-value="full">Full</button>
+            </div></div>
+          <div class="pfas-form-field" data-cap="text"><span class="pfas-muted">Text size</span>
+            <div class="pfas-seg pfas-seg-sm" role="group" aria-label="Text size" data-tool="text" data-scope="element">
+              <button type="button" class="pfas-seg-item" data-value="">Form</button>
+              <button type="button" class="pfas-seg-item" data-value="normal">Normal</button>
+              <button type="button" class="pfas-seg-item" data-value="large">Large</button>
+              <button type="button" class="pfas-seg-item" data-value="larger">Larger</button>
+            </div></div>
+        </section>
+
+        <!-- a bound item: a reagent, consumable, equipment or check -->
+        <section data-tools-for="item" hidden="hidden">
+          <div class="pfas-form-field"><label for="ef-i-label">Label</label>
+            <input type="text" id="ef-i-label" class="pfas-input" data-tool="item_label" /></div>
+          <p class="pfas-muted" id="ef-i-follows"></p>
+          <p class="pfas-muted" id="ef-i-lock"></p>
+        </section>
+
+        <!-- a block -->
+        <section data-tools-for="block" hidden="hidden">
+          <div class="pfas-form-field"><label for="ef-b-heading">Heading</label>
+            <input type="text" id="ef-b-heading" class="pfas-input" data-tool="heading" /></div>
+          <div class="pfas-form-field"><label for="ef-b-help">Instructions for the analyst</label>
+            <textarea id="ef-b-help" class="pfas-textarea" rows="3" data-tool="block_help"></textarea></div>
+          <div class="pfas-form-field"><span class="pfas-muted">Text size</span>
+            <div class="pfas-seg pfas-seg-sm" role="group" aria-label="Text size" data-tool="text" data-scope="block">
+              <button type="button" class="pfas-seg-item" data-value="">Form</button>
+              <button type="button" class="pfas-seg-item" data-value="normal">Normal</button>
+              <button type="button" class="pfas-seg-item" data-value="large">Large</button>
+              <button type="button" class="pfas-seg-item" data-value="larger">Larger</button>
+            </div></div>
+          <div class="pfas-form-field" data-cap="size"><span class="pfas-muted">Table size</span>
+            <div class="pfas-seg pfas-seg-sm" role="group" aria-label="Table size" data-tool="size">
+              <button type="button" class="pfas-seg-item" data-value="fit">Fit</button>
+              <button type="button" class="pfas-seg-item" data-value="full">Full</button>
+            </div></div>
+          <div class="pfas-form-field" data-cap="rows"><span class="pfas-muted">Rows</span>
+            <div class="pfas-seg pfas-seg-sm" role="group" aria-label="Rows" data-tool="rows">
+              <button type="button" class="pfas-seg-item" data-value="normal">Normal</button>
+              <button type="button" class="pfas-seg-item" data-value="tall">Tall</button>
+            </div></div>
+          <div class="pfas-form-field" data-cap="columns"><span class="pfas-muted">Columns</span>
+            <div id="ef-b-columns"></div></div>
+        </section>
+
+        <!-- a per-sample column -->
+        <section data-tools-for="column" hidden="hidden">
+          <div class="pfas-form-field"><label for="ef-c-heading">Heading</label>
+            <input type="text" id="ef-c-heading" class="pfas-input" data-tool="column_heading" /></div>
+          <div class="pfas-form-field" data-cap="readable"><label for="ef-c-readwith">Read with</label>
+            <select id="ef-c-readwith" class="pfas-input" data-tool="read_with"></select></div>
+          <div class="pfas-form-field" data-cap="reading"><label for="ef-c-unit">Unit</label>
+            <input type="text" id="ef-c-unit" class="pfas-input" data-tool="unit" /></div>
+          <div class="pfas-form-field" data-cap="reading"><label for="ef-c-decimals">Decimals</label>
+            <input type="number" min="0" max="4" step="1" id="ef-c-decimals" class="pfas-input" data-tool="decimals" /></div>
+          <div class="pfas-form-field" data-cap="reading"><label for="ef-c-min">Min</label>
+            <input type="number" step="any" id="ef-c-min" class="pfas-input" data-tool="column_min" /></div>
+          <div class="pfas-form-field" data-cap="reading"><label for="ef-c-max">Max</label>
+            <input type="number" step="any" id="ef-c-max" class="pfas-input" data-tool="column_max" /></div>
+          <label class="pfas-switch" data-cap="reading"><input type="checkbox" data-tool="column_required" /><span class="pfas-switch-track"></span> Required</label>
+          <div class="pfas-form-field" data-cap="reading"><span class="pfas-muted">Rows</span>
+            <div class="pfas-seg pfas-seg-sm" role="group" aria-label="Rows" data-tool="column_rows">
+              <button type="button" class="pfas-seg-item" data-value="all">All rows</button>
+              <button type="button" class="pfas-seg-item" data-value="samples">Samples only</button>
+            </div></div>
+          <div class="pfas-form-field"><label for="ef-c-share">Width (per cent, 5 to 60, or Auto)</label>
+            <input type="number" min="5" max="60" step="5" id="ef-c-share" class="pfas-input" data-tool="share" />
+            <button type="button" class="btn-sm btn-secondary" data-tool="share_auto">Auto</button></div>
+          <p class="pfas-muted" id="ef-c-lock"></p>
+        </section>
+
+        <section data-tools-for="sample_id" hidden="hidden"><p class="pfas-muted">Always first.</p></section>
+        <section data-tools-for="part" hidden="hidden"><p class="pfas-muted">Always present.</p></section>
+        </fieldset>
+        <p class="alert alert-error" id="ef-tools-say" role="status" hidden="hidden"></p>
+      </aside>
+    </main>
+
+    <!-- Issue: what this revision changes, the problems and the warnings -->
+    <div class="pfas-modal" id="ef-issue" tal:condition="python: not st['readonly']">
+      <div class="pfas-modal-box">
+        <h2 tal:content="view/issue_title">Issue EF-DEMO rev 1</h2>
+        <form method="post" id="ef-issue-form" tal:attributes="action string:${view/portal_url}/@@pfas-extraction-form">
+          <input type="hidden" name="_authenticator" tal:attributes="value token" />
+          <input type="hidden" name="method_id" tal:attributes="value st/method_id" />
+          <input type="hidden" name="action" value="issue" />
+          <input type="hidden" name="stamp" id="ef-issue-stamp" tal:attributes="value st/stamp" />
+          <h4>This revision changes</h4>
+          <ul class="ef-changes"><li tal:repeat="c st/changes" tal:content="c">A change</li></ul>
+          <label class="mp-issue-label">What this revision changes
+            <input type="text" name="note" required="required" class="pfas-input" /></label>
+          <div tal:condition="st/problems"><h4>Fix before issue</h4>
+            <p class="alert alert-error" tal:repeat="p st/problems" tal:content="p"></p></div>
+          <div tal:define="warns view/issue_warnings" tal:condition="warns"><h4>Check before issue</h4>
+            <p class="alert alert-warn" tal:repeat="w warns" tal:content="w"></p></div>
+          <div class="form-actions is-end">
+            <button type="button" class="btn btn-secondary" data-modal-close="data-modal-close">Cancel</button>
+            <button type="button" class="btn btn-primary" data-modal-open="esig-issue" id="ef-issue-sign"
+                    tal:attributes="disabled python:'disabled' if st['problems'] else None;
+                                    data-problems python:'1' if st['problems'] else None">Issue and sign</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <!-- the sign dialog sits outside the issue dialog: it opens over it -->
+    <tal:sg tal:condition="python: not st['readonly']">
+      <div tal:define="esig python:dict(view.issue_esig(), session=True, title=u'Issue &amp; Sign', button_label=u'Issue &amp; Sign'); button_label esig/button_label; no_note esig/no_note"><metal:d
+          use-macro="context/@@pfas-esig-macros/macros/sign_dialog" /></div>
+    </tal:sg>
+
+    <!-- Revisions, a draft from a revision, start again -->
+    <div class="pfas-modal" id="ef-revisions" tal:condition="python: not st['readonly'] and st['newest']">
+      <div class="pfas-modal-box">
+        <h2 tal:content="python: u'%s: revisions' % st['form_id']">EF-DEMO: revisions</h2>
+        <div class="table-wrap">
+        <table class="pfas-table" data-col-resize="extraction-form-revisions-1">
+          <thead><tr><th>Revision</th><th>Issued</th><th>By</th><th>Note</th><th>Signature</th></tr></thead>
+          <tbody><tr tal:repeat="v view/revisions"
+                     tal:attributes="data-row-open python:u'%s/@@pfas-extraction-form?method_id=%s&amp;rev=%s' % (view.portal_url(), st['method_id'], v['rev'])">
+            <td tal:content="v/words">EF-DEMO rev 1</td>
+            <td tal:content="v/issued">2026-12-01 09:05</td>
+            <td tal:content="v/by">AN1</td>
+            <td tal:content="v/note">Note</td>
+            <td tal:content="v/signature">Signed</td>
+          </tr></tbody>
+        </table>
+        </div>
+        <div class="form-actions is-end"><button type="button" class="btn btn-secondary" data-modal-close="data-modal-close">Close</button></div>
+      </div>
+    </div>
+    <div class="pfas-modal" id="ef-from-rev" tal:condition="python: not st['readonly'] and st['newest']">
+      <div class="pfas-modal-box is-narrow">
+        <h2 tal:content="python: u'Start a draft from revision %d' % st['newest']">Start a draft from revision 1</h2>
+        <form method="post" tal:attributes="action string:${view/portal_url}/@@pfas-extraction-form">
+          <input type="hidden" name="_authenticator" tal:attributes="value token" />
+          <input type="hidden" name="method_id" tal:attributes="value st/method_id" />
+          <input type="hidden" name="action" value="draft_from" />
+          <input type="hidden" name="rev" tal:attributes="value st/newest" />
+          <p class="bench-sub">Replaces your draft.</p>
+          <div class="form-actions is-end">
+            <button type="button" class="btn btn-secondary" data-modal-close="data-modal-close">Cancel</button>
+            <button type="submit" class="btn btn-primary">Start the draft</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <div class="pfas-modal" id="ef-start-again" tal:condition="python: not st['readonly'] and st['can_start_again']">
+      <div class="pfas-modal-box is-narrow">
+        <h2>Start again from the method's stages</h2>
+        <form method="post" tal:attributes="action string:${view/portal_url}/@@pfas-extraction-form">
+          <input type="hidden" name="_authenticator" tal:attributes="value token" />
+          <input type="hidden" name="method_id" tal:attributes="value st/method_id" />
+          <input type="hidden" name="action" value="start_again" />
+          <p class="bench-sub">Your changes are lost.</p>
+          <div class="form-actions is-end">
+            <button type="button" class="btn btn-secondary" data-modal-close="data-modal-close">Cancel</button>
+            <button type="submit" class="btn btn-primary">Start again</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    </tal:form>
+    </tal:ok>
+   </div>
+   <script tal:attributes="src string:${view/portal_url}/++resource++senaite.pfas/vendor/Sortable-1.15.6.min.js"></script>
+   <script tal:attributes="src string:${view/portal_url}/++resource++senaite.pfas/extraction_stage.js?v=${context/@@pfas-macros/asset_version}"></script>
+   <script tal:attributes="src string:${view/portal_url}/++resource++senaite.pfas/extraction_form_designer.js?v=${context/@@pfas-macros/asset_version}"></script>
+  </div>
+</body>
+</html>

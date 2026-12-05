@@ -23,6 +23,7 @@
       <div tal:condition="rec/matrix"><dt>Matrix</dt><dd tal:content="rec/matrix">Drinking Water</dd></div>
       <div tal:condition="rec/client"><dt>Client</dt><dd tal:content="rec/client">DEMO client</dd></div>
       <div tal:condition="rec/revision_words|nothing"><dt>Record</dt><dd tal:content="rec/revision_words">Record rev 1</dd></div>
+      <div tal:condition="rec/form_words|nothing"><dt>Extraction form</dt><dd tal:content="rec/form_words">EF-DEMO rev 3</dd></div>
       <div tal:condition="rec/correction_card/chips|nothing"><dt>Corrections</dt>
         <dd><tal:c repeat="c rec/correction_card/chips"><span class="pfas-tag" tal:content="c">Amended</span> </tal:c></dd></div>
     </dl>
@@ -58,7 +59,7 @@
   <div class="pfas-card" tal:define="lots rec/lot_rows">
     <h3>Lots</h3>
     <p class="pfas-muted" tal:condition="not:lots">No lots recorded.</p>
-    <p class="pfas-muted" tal:condition="lots" tal:content="rec/lot_summary">23 lots recorded.</p>
+    <p class="pfas-muted" tal:condition="lots" tal:content="rec/lot_summary"></p>
     <table class="pfas-table" data-col-resize="batch-records-lots" tal:condition="lots"
            tal:define="ti context/@@pfas-type-icons">
       <thead><tr><th>Where</th><th>Kind</th><th>Name</th><th>Lot</th><th>Quantity</th></tr></thead>
@@ -146,12 +147,14 @@
         <input type="hidden" name="back" value="record" />
         <input type="hidden" name="entry" tal:attributes="value u/id" />
         <h2 tal:content="string:Undo ${u/id}">Undo EA-1</h2>
-        <div class="pfas-meta-row"><span class="pfas-muted">Correction</span>
-          <strong tal:content="u/what">Amended WS-358-LFB1 level</strong></div>
-        <div class="pfas-form-field is-full">
-          <label tal:attributes="for string:ea-undo-reason-${u/id}">Reason</label>
-          <textarea name="reason" rows="3" class="pfas-textarea" required="required"
-                    tal:attributes="id string:ea-undo-reason-${u/id}"></textarea>
+        <div class="pfas-form-row">
+          <div class="pfas-meta-row is-full"><span class="pfas-muted">Correction</span>
+            <strong tal:content="u/what">Amended WS-358-LFB1 level</strong></div>
+          <div class="pfas-form-field is-full">
+            <label tal:attributes="for string:ea-undo-reason-${u/id}">Reason</label>
+            <textarea name="reason" rows="3" class="pfas-textarea" required="required"
+                      tal:attributes="id string:ea-undo-reason-${u/id}"></textarea>
+          </div>
         </div>
         <div class="form-actions is-end">
           <button type="button" class="btn btn-secondary" data-modal-close="data-modal-close">Cancel</button>
@@ -172,44 +175,48 @@
       <input type="hidden" name="action" value="amend" />
       <input type="hidden" name="back" value="record" />
       <h2>Amend <tal:h define="hid string:extraction-corrections"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></h2>
-      <div class="pfas-form-field is-full">
-        <label for="ea-amend-member">Member</label>
-        <select id="ea-amend-member" name="member" required="required">
-          <option value="">Choose a member</option>
-          <option tal:repeat="m co/members" tal:content="m/label"
-                  tal:attributes="value m/value; selected python:'selected' if m['value'] == co['member'] else None;
-                                  disabled python:'disabled' if m['withheld'] else None">WS-358-LFB1 · LFB</option>
-          <optgroup label="Extracted amounts" tal:condition="co/sample_rows">
-            <option tal:repeat="m co/sample_rows" tal:attributes="value m/value" tal:content="m/label">DW-0920 · extracted amount</option>
-          </optgroup>
-        </select>
-      </div>
-      <div class="pfas-form-field is-full">
-        <label>What changes</label>
-        <input type="hidden" id="ea-amend-field" name="field" value="" />
-        <div class="pfas-seg pfas-seg-sm is-fit ea-amend-fields" role="group" aria-label="What changes"
-             data-field="data-field" data-quiet="data-quiet" data-input="ea-amend-field">
-          <button type="button" class="pfas-seg-item" aria-pressed="false" disabled="disabled"
-                  tal:repeat="fd co/fields" tal:attributes="data-value fd/value" tal:content="fd/label">Level</button>
+      <div class="pfas-form-row">
+        <div class="pfas-form-field is-full">
+          <label for="ea-amend-member">Sample ID</label>
+          <select id="ea-amend-member" name="member" required="required">
+            <option value="">Choose a sample ID</option>
+            <option tal:repeat="m co/members" tal:content="m/label"
+                    tal:attributes="value m/value; selected python:'selected' if m['value'] == co['member'] else None;
+                                    disabled python:'disabled' if m['withheld'] else None">WS-358-LFB1 · LFB</option>
+            <option tal:repeat="m co/sample_rows" tal:attributes="value m/value" tal:content="m/label">DW-0999</option>
+          </select>
         </div>
-      </div>
-      <div class="pfas-meta-row"><span class="pfas-muted">Recorded</span>
-        <strong class="ea-amend-now">Choose what changes</strong></div>
-      <div class="pfas-form-field is-full">
-        <label for="ea-amend-pick">Should be</label>
-        <input type="hidden" id="ea-amend-to" name="to" value="" />
-        <div class="pfas-seg pfas-seg-sm is-fit ea-amend-values" role="group" aria-label="Should be" hidden="hidden"
-             data-field="data-field" data-quiet="data-quiet" data-input="ea-amend-to"></div>
-        <select id="ea-amend-pick" class="ea-amend-pick" hidden="hidden"></select>
-        <input type="number" step="any" min="0" class="pfas-num-in ea-amend-number" hidden="hidden" aria-label="Should be" />
-      </div>
-      <div class="pfas-form-field is-full">
-        <label for="ea-amend-reason">Reason</label>
-        <textarea id="ea-amend-reason" name="reason" rows="3" class="pfas-textarea" required="required"></textarea>
-      </div>
-      <div class="pfas-form-field is-full ea-amend-what" hidden="hidden">
-        <label>What will be judged again</label>
-        <ul class="ea-amend-lines"></ul>
+        <!-- shown once a Sample ID is chosen, with only the facts that sample allows -->
+        <div class="pfas-form-field is-full ea-amend-what-field" hidden="hidden">
+          <label>What changes</label>
+          <input type="hidden" id="ea-amend-field" name="field" value="" />
+          <div class="pfas-seg pfas-seg-sm is-fit ea-amend-fields" role="group" aria-label="What changes"
+               data-field="data-field" data-quiet="data-quiet" data-input="ea-amend-field">
+            <button type="button" class="pfas-seg-item" aria-pressed="false" hidden="hidden"
+                    tal:repeat="fd co/fields" tal:attributes="data-value fd/value" tal:content="fd/label">Level</button>
+          </div>
+        </div>
+        <!-- the recorded value of the fact chosen; not drawn before there is one -->
+        <div class="pfas-meta-row is-full ea-amend-now-row" hidden="hidden"><span class="pfas-muted">Recorded</span>
+          <strong class="ea-amend-now"></strong></div>
+        <!-- shown once What changes is chosen: no caption without its control -->
+        <div class="pfas-form-field is-full ea-amend-to-field" hidden="hidden">
+          <label for="ea-amend-pick">Should be</label>
+          <input type="hidden" id="ea-amend-to" name="to" value="" />
+          <div class="pfas-seg pfas-seg-sm is-fit ea-amend-values" role="group" aria-label="Should be" hidden="hidden"
+               data-field="data-field" data-quiet="data-quiet" data-input="ea-amend-to"></div>
+          <select id="ea-amend-pick" class="ea-amend-pick" hidden="hidden"></select>
+          <!-- a typed number is the shared stepper (PFAS.components.num), shown only for a typed number -->
+          <input type="number" step="any" min="0" class="ea-amend-number" aria-label="Should be" />
+        </div>
+        <div class="pfas-form-field is-full">
+          <label for="ea-amend-reason">Reason</label>
+          <textarea id="ea-amend-reason" name="reason" rows="3" class="pfas-textarea" required="required"></textarea>
+        </div>
+        <div class="pfas-form-field is-full ea-amend-what" hidden="hidden">
+          <label>What will be judged again</label>
+          <ul class="pfas-bullets ea-amend-lines"></ul>
+        </div>
       </div>
       <div class="form-actions is-end">
         <button type="button" class="btn btn-secondary" data-modal-close="data-modal-close">Cancel</button>
@@ -233,44 +240,46 @@
       <input type="hidden" name="action" value="reextract" />
       <input type="hidden" name="back" value="record" />
       <h2>Needs re-extraction <tal:h define="hid string:extraction-corrections"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></h2>
-      <div class="pfas-form-field is-full">
-        <label for="ea-re-member">Member</label>
-        <select id="ea-re-member" name="member" required="required">
-          <option value="">Choose a member</option>
-          <tal:m repeat="m co/members"><option tal:condition="not:m/withheld" tal:content="m/label"
-                  tal:attributes="value m/value; selected python:'selected' if m['value'] == co['member'] else None">DW-0921 · Sample</option></tal:m>
-        </select>
-      </div>
-      <div class="pfas-form-field is-full">
-        <label>What went wrong</label>
-        <input type="hidden" id="ea-re-what" name="what" value="" />
-        <div class="pfas-seg pfas-seg-sm is-fit" role="group" aria-label="What went wrong"
-             data-field="data-field" data-quiet="data-quiet" data-input="ea-re-what">
-          <button type="button" class="pfas-seg-item" aria-pressed="false" tal:repeat="o co/what"
-                  tal:attributes="data-value o/value" tal:content="o/label">Surrogate</button>
+      <div class="pfas-form-row">
+        <div class="pfas-form-field is-full">
+          <label for="ea-re-member">Sample ID</label>
+          <select id="ea-re-member" name="member" required="required">
+            <option value="">Choose a sample ID</option>
+            <tal:m repeat="m co/members"><option tal:condition="not:m/withheld" tal:content="m/label"
+                    tal:attributes="value m/value; selected python:'selected' if m['value'] == co['member'] else None">DW-0921 · Sample</option></tal:m>
+          </select>
         </div>
-      </div>
-      <div class="pfas-form-field is-full">
-        <label>Re-extract</label>
-        <input type="hidden" id="ea-re-scope" name="scope" value="" />
-        <div class="pfas-seg pfas-seg-sm is-fit" role="group" aria-label="Re-extract"
-             data-field="data-field" data-quiet="data-quiet" data-input="ea-re-scope">
-          <button type="button" class="pfas-seg-item" aria-pressed="false" tal:repeat="o co/scopes"
-                  tal:attributes="data-value o/value" tal:content="o/label">This sample</button>
+        <div class="pfas-form-field is-full">
+          <label>What went wrong</label>
+          <input type="hidden" id="ea-re-what" name="what" value="" />
+          <div class="pfas-seg pfas-seg-sm is-fit" role="group" aria-label="What went wrong"
+               data-field="data-field" data-quiet="data-quiet" data-input="ea-re-what">
+            <button type="button" class="pfas-seg-item" aria-pressed="false" tal:repeat="o co/what"
+                    tal:attributes="data-value o/value" tal:content="o/label">Surrogate</button>
+          </div>
         </div>
-      </div>
-      <div class="pfas-form-field is-full">
-        <label for="ea-re-left">Sample left</label>
-        <label class="pfas-switch"><input type="checkbox" id="ea-re-left" name="sample_left" value="1" checked="checked" /><span
-            class="pfas-switch-track"></span><span class="pfas-switch-word">Enough for a re-extraction</span></label>
-      </div>
-      <div class="pfas-form-field is-full">
-        <label for="ea-re-reason">Reason</label>
-        <textarea id="ea-re-reason" name="reason" rows="3" class="pfas-textarea" required="required"></textarea>
+        <div class="pfas-form-field is-full">
+          <label>Re-extract</label>
+          <input type="hidden" id="ea-re-scope" name="scope" value="" />
+          <div class="pfas-seg pfas-seg-sm is-fit" role="group" aria-label="Re-extract"
+               data-field="data-field" data-quiet="data-quiet" data-input="ea-re-scope">
+            <button type="button" class="pfas-seg-item" aria-pressed="false" tal:repeat="o co/scopes"
+                    tal:attributes="data-value o/value" tal:content="o/label">This sample</button>
+          </div>
+        </div>
+        <div class="pfas-form-field is-full">
+          <label for="ea-re-left">Sample left</label>
+          <label class="pfas-switch"><input type="checkbox" id="ea-re-left" name="sample_left" value="1" checked="checked" /><span
+              class="pfas-switch-track"></span>Enough for a re-extraction</label>
+        </div>
+        <div class="pfas-form-field is-full">
+          <label for="ea-re-reason">Reason</label>
+          <textarea id="ea-re-reason" name="reason" rows="3" class="pfas-textarea" required="required"></textarea>
+        </div>
       </div>
       <div class="form-actions is-end">
         <button type="button" class="btn btn-secondary" data-modal-close="data-modal-close">Cancel</button>
-        <button type="submit" class="btn btn-danger">Withhold, not undone</button>
+        <button type="submit" class="btn btn-danger">Withhold for re-extraction</button>
       </div>
     </form>
   </div>
@@ -284,38 +293,41 @@
       <input type="hidden" name="action" value="send_back" />
       <input type="hidden" name="back" value="record" />
       <h2>Send back <tal:h define="hid string:extraction-corrections"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></h2>
-      <div class="pfas-form-field is-full">
-        <label>Return to</label>
-        <input type="hidden" id="ea-send-to" name="to" value="" />
-        <div class="pfas-seg pfas-seg-sm is-fit" role="group" aria-label="Return to"
-             data-field="data-field" data-quiet="data-quiet" data-input="ea-send-to">
-          <button type="button" class="pfas-seg-item" aria-pressed="false" tal:repeat="o co/targets"
-                  tal:attributes="data-value o/value" tal:content="o/label">Stages</button>
+      <div class="pfas-form-row">
+        <div class="pfas-form-field is-full">
+          <label>Return to</label>
+          <input type="hidden" id="ea-send-to" name="to" value="" />
+          <div class="pfas-seg pfas-seg-sm is-fit" role="group" aria-label="Return to"
+               data-field="data-field" data-quiet="data-quiet" data-input="ea-send-to">
+            <button type="button" class="pfas-seg-item" aria-pressed="false" tal:repeat="o co/targets"
+                    tal:attributes="data-value o/value" tal:content="o/label">Stages</button>
+          </div>
         </div>
-      </div>
-      <div class="pfas-form-field is-full ea-send-stage" hidden="hidden">
-        <label for="ea-send-stage">From stage</label>
-        <select id="ea-send-stage" name="stage">
-          <option value="">Choose a stage</option>
-          <option tal:repeat="o co/stages" tal:attributes="value o/value" tal:content="o/label">3 · Isotope spike addition</option>
-        </select>
-      </div>
-      <div class="pfas-form-field is-full">
-        <label for="ea-send-reason">Reason</label>
-        <textarea id="ea-send-reason" name="reason" rows="3" class="pfas-textarea" required="required"></textarea>
-      </div>
-      <div class="pfas-form-field is-full">
-        <label>What happens</label>
-        <ul class="ea-send-lines">
-          <li data-to="members" hidden="hidden">The members and labels reopen; the stages are kept.</li>
-          <li data-to="stages" hidden="hidden">The guided extraction reopens from the stage chosen; earlier stages are kept.</li>
-          <li data-to="members stages" hidden="hidden">Finalise again: a new preparer signature replaces the old one, which is kept.</li>
-          <li data-to="run" hidden="hidden">The run is built again in the Run Builder; the extraction stays finalised.</li>
-          <li data-to="import" hidden="hidden">The data is imported again; the extraction and the run are kept.</li>
-          <li>Release waits until the run is built again.</li>
-          <li>Every Data Review sign-off is cleared.</li>
-          <li tal:condition="co/submitted">The submitted results are retracted; their retests return the worksheet to open.</li>
-        </ul>
+        <div class="pfas-form-field is-full ea-send-stage" hidden="hidden">
+          <label for="ea-send-stage">From stage</label>
+          <select id="ea-send-stage" name="stage">
+            <option value="">Choose a stage</option>
+            <option tal:repeat="o co/stages" tal:attributes="value o/value" tal:content="o/label">3 · Isotope spike addition</option>
+          </select>
+        </div>
+        <div class="pfas-form-field is-full">
+          <label for="ea-send-reason">Reason</label>
+          <textarea id="ea-send-reason" name="reason" rows="3" class="pfas-textarea" required="required"></textarea>
+        </div>
+        <!-- what happens is said once the person has chosen where the batch goes back to -->
+        <div class="pfas-form-field is-full ea-send-what" hidden="hidden">
+          <label>What happens</label>
+          <ul class="pfas-bullets ea-send-lines">
+            <li data-to="members" hidden="hidden">The samples, QC and labels reopen; the stages are kept.</li>
+            <li data-to="stages" hidden="hidden">The guided extraction reopens from the stage chosen; earlier stages are kept.</li>
+            <li data-to="members stages" hidden="hidden">Finalise again: a new preparer signature replaces the old one, which is kept.</li>
+            <li data-to="run" hidden="hidden">The run is built again in the Run Builder; the extraction stays finalised.</li>
+            <li data-to="import" hidden="hidden">The data is imported again; the extraction and the run are kept.</li>
+            <li>Release waits until the run is built again.</li>
+            <li>Every Data Review sign-off is cleared.</li>
+            <li tal:condition="co/submitted">The submitted results are retracted; their retests return the worksheet to open.</li>
+          </ul>
+        </div>
       </div>
       <div class="form-actions is-end">
         <button type="button" class="btn btn-secondary" data-modal-close="data-modal-close">Cancel</button>
@@ -339,23 +351,41 @@
           to = form.querySelector('#ea-amend-to'), now = form.querySelector('.ea-amend-now'),
           seg = form.querySelector('.ea-amend-values'), pick = form.querySelector('.ea-amend-pick'),
           num = form.querySelector('.ea-amend-number'), what = form.querySelector('.ea-amend-what'),
+          toField = form.querySelector('.ea-amend-to-field'), whatField = form.querySelector('.ea-amend-what-field'),
+          nowRow = form.querySelector('.ea-amend-now-row'), toLabel = form.querySelector('label[for="ea-amend-pick"]'),
           lines = form.querySelector('.ea-amend-lines'), reason = form.querySelector('textarea[name="reason"]'),
+          /* the shared number stepper around the box; the box alone where it is not loaded */
+          numBox = window.PFAS && window.PFAS.components && window.PFAS.components.num ? window.PFAS.components.num(num).wrap : num,
           submits = form.querySelectorAll('.ea-amend-submit');
       var fieldsOf = function () { return (data[member.value] || {}).fields || {}; };
+      /* the value recorded for the fact chosen, when it is a typed number ('' when none is) */
+      var recorded = '';
       var ready = function () {
-        var ok = !!(member.value && field.value && to.value && reason.value.trim());
+        /* an amendment changes the value: Amend waits until it differs from the recorded one */
+        var changed = !recorded || Number(to.value) !== Number(recorded);
+        var ok = !!(member.value && field.value && to.value && reason.value.trim() && changed);
         Array.prototype.forEach.call(submits, function (b) { b.disabled = !ok; });
       };
       var choices = function () {
         var f = fieldsOf()[field.value];
-        to.value = ''; seg.innerHTML = ''; pick.innerHTML = ''; lines.innerHTML = ''; num.value = '';
-        seg.hidden = pick.hidden = num.hidden = true;
-        now.textContent = f ? f.now : 'Choose what changes';
-        what.hidden = !f;
+        to.value = ''; seg.innerHTML = ''; pick.innerHTML = ''; lines.innerHTML = ''; num.value = ''; recorded = '';
+        seg.hidden = pick.hidden = numBox.hidden = true;
+        /* a typed number says the unit it was recorded in (from its row; none when none is) */
+        var unit = f && f.unit ? f.unit : '';
+        now.textContent = f ? f.now + (unit && f.now !== 'Not recorded' ? ' ' + unit : '') : '';
+        toLabel.textContent = 'Should be' + (unit ? ' (' + unit + ')' : '');
+        num.setAttribute('aria-label', toLabel.textContent);
+        what.hidden = toField.hidden = nowRow.hidden = !f;
         if (f) {
           f.rejudged.forEach(function (t) { var li = document.createElement('li'); li.textContent = t; lines.appendChild(li); });
           if (f.number) {
-            num.hidden = false;
+            /* the stepper starts at the recorded value and steps by its decimals (0.98 by 0.01) */
+            recorded = f.now !== 'Not recorded' ? f.now : '';
+            num.value = to.value = recorded;
+            var numeric = window.PFAS && window.PFAS.numeric;
+            if (numeric && recorded) { num.setAttribute('data-step', String(numeric.stepOf({ value: recorded }))); }
+            else { num.removeAttribute('data-step'); }
+            numBox.hidden = false;
           } else if (f.offered.length <= 6) {
             f.offered.forEach(function (o) {
               var b = document.createElement('button');
@@ -377,10 +407,12 @@
       };
       var fields = function () {
         var fs = fieldsOf();
+        /* only the facts the chosen sample allows are drawn */
         Array.prototype.forEach.call(form.querySelectorAll('.ea-amend-fields .pfas-seg-item'), function (b) {
-          b.disabled = !fs[b.getAttribute('data-value')];
+          b.hidden = !fs[b.getAttribute('data-value')];
           b.setAttribute('aria-pressed', 'false');
         });
+        whatField.hidden = !member.value;
         field.value = '';
         choices();
       };
@@ -394,9 +426,11 @@
     }
     var sendTo = document.getElementById('ea-send-to');
     if (sendTo) {
-      var box = sendTo.closest('form'), stage = box.querySelector('.ea-send-stage');
+      var box = sendTo.closest('form'), stage = box.querySelector('.ea-send-stage'),
+          whatHappens = box.querySelector('.ea-send-what');
       sendTo.addEventListener('change', function () {
         stage.hidden = sendTo.value !== 'stages';
+        whatHappens.hidden = !sendTo.value;
         box.querySelector('#ea-send-stage').required = sendTo.value === 'stages';
         Array.prototype.forEach.call(box.querySelectorAll('.ea-send-lines li[data-to]'), function (li) {
           li.hidden = (' ' + li.getAttribute('data-to') + ' ').indexOf(' ' + sendTo.value + ' ') < 0;

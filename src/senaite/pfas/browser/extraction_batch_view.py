@@ -40,10 +40,19 @@ class PFASExtractionBatchView(ViewHelpers, BrowserView):
     template = ViewPageTemplateFile("templates/extraction_batch.pt")
 
     def __call__(self):
+        from senaite.pfas.browser.perms import refuse_reader_post
         flatten_form(self.request)
+        refused = refuse_reader_post(self.context, self.request)
+        if refused is not None:
+            return refused
         if self.request.method == "POST":
             return self._post()
         return self.template()
+
+    def read_only(self):
+        """The page drawn view-only (the inspector reading it)."""
+        from senaite.pfas.browser.perms import reads_only
+        return reads_only(self.context)
 
     # ── what the page shows ──────────────────────────────────────────────────
 
@@ -52,7 +61,7 @@ class PFASExtractionBatchView(ViewHelpers, BrowserView):
 
     def can_edit(self):
         from senaite.pfas.browser.perms import has_role_at_portal
-        return has_role_at_portal(self.context, EDIT_ROLES)
+        return has_role_at_portal(self.context, EDIT_ROLES) and not self.read_only()
 
     def finalised(self):
         """Whether the extraction is finalised (the session's flag, which a
@@ -156,6 +165,37 @@ class PFASExtractionBatchView(ViewHelpers, BrowserView):
         n = len(self.sample_members())
         return eb.plan_qc(self.profile(), {}, n)
 
+    def method_plan(self):
+        """The QC the method asks for alone, the project's changes not
+        applied: what a count is compared with to say its source."""
+        from senaite.pfas import study_runs
+        if study_runs.load_run(self.context) is not None:
+            return {}
+        from bika.lims import api
+        from senaite.pfas.method_profile_store import get_profile
+        mid = self.method_id()
+        profile = (get_profile(api.get_portal(), mid) or {}) if mid else {}
+        return eb.plan_qc(profile, {}, len(self.sample_members()))
+
+    def sources(self):
+        """{QC type: "method"|"project"}: who set each count of the plan."""
+        return eb.qc_sources(self.method_plan(), self.plan())
+
+    def qc_rows(self):
+        """[{role, title, count, source}] for the QC table of step 2, in the
+        order the QC types are always listed."""
+        plan, sources = self.plan(), self.sources()
+        return [{"role": r, "title": self.role_title(r), "count": plan[r], "source": sources.get(r, u"method")}
+                for r in eb.QC_ROLES if plan.get(r)]
+
+    def project_button(self):
+        """{"label": the project's code, "url"} of the worksheet's project,
+        None when its client Batch names none."""
+        from bika.lims import api
+        from senaite.pfas import project_ref
+        batch = eb.linked_batch(self.context)
+        return project_ref.button(self.portal_url(), project_ref.get_project(api.get_portal(), batch))
+
     def plan_text(self):
         plan = self.plan()
         return u", ".join(u"%s %d" % (r, plan[r]) for r in eb.QC_ROLES if plan.get(r)) or u"none"
@@ -203,18 +243,104 @@ class PFASExtractionBatchView(ViewHelpers, BrowserView):
         return dict(profile.get("extraction_batch") or {},
                     state=limit_states.box_state(profile, "worksheet_size"))
 
-    def size_text(self):
-        """"9 of 20 samples" when the method sets a maximum, else ''."""
-        size = eb.batch_size(self.members(), self.size_limit())
-        if not size:
+    def spike_prefill(self):
+        """The native spike's volume in uL for the batch's matrix, from the
+        method's stages in force; None when the method names none."""
+        if not hasattr(self, "_spike_prefill"):
+            self._spike_prefill = None
+            try:
+                portal = getToolByName(self.context, "portal_url").getPortalObject()
+                from senaite.pfas import extraction_forms, stage_quantities
+                mid = self.method_id()
+                stages = extraction_forms.stages_in_force(portal, mid, self.profile()) if mid else []
+                self._spike_prefill = stage_quantities.native_spike_volume(stages, self.matrix())
+            except Exception:                               # noqa: BLE001
+                logger.warning("native spike volume not read", exc_info=True)
+        return self._spike_prefill
+
+    def spike_volume_text(self, m):
+        """A spike's Volume (uL) as the box starts: its own, else the
+        method's native spike volume while the batch can still be edited."""
+        own = (m.get("spike_volume_ul") or u"").strip()
+        prefill = self.spike_prefill()
+        if own or prefill is None or not self.may_change_members():
+            return own
+        return u"%g" % prefill
+
+    def spike_changes(self):
+        """{injection: the method's volume} the analyst changed, as the
+        extraction record holds them."""
+        if not hasattr(self, "_spike_changes"):
+            from senaite.pfas import extraction_store
+            held = extraction_store.load_table(self.context).get(eb.SPIKE_PREFILL_KEY)
+            self._spike_changes = held if isinstance(held, dict) else {}
+        return self._spike_changes
+
+    def spike_source(self, m):
+        """"changed" for a volume the analyst changed from the method's,
+        "method" for one that is the method's, u"" otherwise."""
+        if not eb.records_spike(m):
             return u""
-        words = u"%d of %d %s" % (size[0], size[1],
-                                  u"members" if self.size_limit().get("count_qc") else u"samples")
-        advisory = eb.size_advisory(self.members(), self.size_limit())
+        if m.get("injection") in self.spike_changes():
+            return u"changed"
+        prefill, own = self.spike_prefill(), (m.get("spike_volume_ul") or u"").strip()
+        try:
+            return u"method" if own and prefill is not None and float(own) == prefill else u""
+        except ValueError:
+            return u""
+
+    def _save_spikes_prefill(self, members, spikes):
+        """Keep, in the extraction record, which saved spike volumes differ
+        from the method's native spike volume (eb.SPIKE_PREFILL_KEY): a
+        changed volume is noted, one back at the method's is cleared. Nothing
+        is asked of the analyst."""
+        prefill = self.spike_prefill()
+        if prefill is None:
+            return
+        from senaite.pfas import extraction_store
+        names = dict((m["id"], m.get("injection")) for m in members)
+        posted = dict((names[k], v[1]) for k, v in spikes.items() if k in names)
+        changes = eb.spike_prefill_changes(posted, prefill)
+        log = dict(extraction_store.load_table(self.context))
+        before = log.get(eb.SPIKE_PREFILL_KEY) if isinstance(log.get(eb.SPIKE_PREFILL_KEY), dict) else {}
+        kept = dict((k, v) for k, v in before.items() if k not in posted)
+        kept.update(changes)
+        if kept != before:
+            log[eb.SPIKE_PREFILL_KEY] = kept
+            extraction_store.save_table(self.context, log)
+            self._spike_changes = kept
+
+    def ports(self):
+        """The ports of the SPE manifold the worksheet was built for
+        (worksheet_manifold), [] for none or one no longer registered."""
+        if not hasattr(self, "_ports"):
+            self._ports = []
+            try:
+                from senaite.pfas import facility_qc as fq
+                from senaite.pfas import worksheet_manifold
+                from senaite.pfas import worksheet_samples as wsm
+                serial = worksheet_manifold.stored(self.context)
+                self._ports = wsm.manifold_ports(fq.list_units() if serial else [], serial)
+            except Exception:                               # noqa: BLE001
+                logger.warning("SPE manifold ports not read", exc_info=True)
+        return self._ports
+
+    def size_text(self):
+        """"9 of 20 samples" when the method sets a maximum, "9 of 8
+        members" when the manifold's ports are the tighter limit, else ''."""
+        limit, ports = self.size_limit(), self.ports()
+        members = self.members()
+        cap = eb.capacity(limit, ports, len([m for m in members if m.get("role") == u"Sample"]),
+                          len([m for m in members if m.get("role") != u"Sample"]))
+        if not cap:
+            return u""
+        words = u"%d of %d %s" % (cap["counted"], cap["top"],
+                                  u"samples" if cap["by"] == u"method" and not limit.get("count_qc") else u"members")
+        advisory = eb.size_advisory(members, limit, ports)
         return words + (u" \u00b7 " + advisory if advisory else u"")
 
     def problems(self):
-        return eb.problems(self.members(), self.size_limit(), self.preset_amounts())
+        return eb.problems(self.members(), self.size_limit(), self.preset_amounts(), self.ports())
 
     def blank_matrix_lots(self):
         """The reference-material lots usable today: what a matrix blank is
@@ -243,6 +369,12 @@ class PFASExtractionBatchView(ViewHelpers, BrowserView):
             held = item_index(portal).get((REAGENT, uid))
             lots.append(held or {"uid": uid, "name": uid, "lot_number": u""})
         return lots
+
+    def lot_number_of(self, m):
+        """A blank-matrix member's chosen lot number, u"" for none: drawn in full under its list."""
+        uid = m.get("lot") or u""
+        hit = [l for l in self.lot_options(m) if l.get("uid") == uid] if uid else []
+        return (hit[0].get("lot_number") or u"") if hit else u""
 
     def member_name(self, mid):
         """A member's injection name by its id, an em dash for none."""
@@ -309,8 +441,9 @@ class PFASExtractionBatchView(ViewHelpers, BrowserView):
         member's own lot even once it no longer is (a save must not drop
         it)."""
         from senaite.pfas import spike_presets
+        # the lot number leads: a list capped to its cell cuts the name, never the number
         out = [(l["lot_number"], spike_presets.lot_option_text(
-                    u"%s %s" % (l.get("name") or u"", l["lot_number"]), self._lot_scope(l["lot_number"])))
+                    (u"%s %s" % (l["lot_number"], l.get("name") or u"")).strip(), self._lot_scope(l["lot_number"])))
                for l in self.spike_lots()]
         own = (m.get("spike_lot") or u"").strip()
         if own and own not in [k for k, _l in out]:
@@ -415,7 +548,9 @@ class PFASExtractionBatchView(ViewHelpers, BrowserView):
         at = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
         if action == "populate":
             members = eb.populate(members, self.plan(), self.context.getId(), who, at)
-            ok = u"QC populated from the method profile"
+            sources = self.sources()
+            ok = (u"QC populated from the project" if u"project" in sources.values()
+                  else u"QC populated from the method profile")
         elif action == "add":
             role = f.get("role") or u""
             if role not in self.add_roles():
@@ -451,7 +586,7 @@ class PFASExtractionBatchView(ViewHelpers, BrowserView):
             eb.save_requests(self.context, requests)
             return self._back(ok=u"%s made as %s" % (req["injection"], req["new_injection"]))
         elif action == "issue_labels":
-            held = eb.problems(members, self.size_limit(), self.preset_amounts())
+            held = eb.problems(members, self.size_limit(), self.preset_amounts(), self.ports())
             if held:
                 return self._back(error=u"Not issued: %s" % held[0])
             state = self.labels_state()
@@ -492,6 +627,7 @@ class PFASExtractionBatchView(ViewHelpers, BrowserView):
             # once finalised a save writes the subtraction blank alone: every
             # member fact stays as the finaliser signed it (finalised_refusal)
             locked = self.finalised()
+            saved_spikes = None
             if not locked:
                 unit = self.unit()
                 presets = self.preset_amounts()
@@ -528,6 +664,7 @@ class PFASExtractionBatchView(ViewHelpers, BrowserView):
                             return self._back(error=u"%s: %s" % (m.get("injection") or key, why))
                         spikes[key] = (f.get(u"%s.spike_lot" % key) or u"", volume)
                 members = eb.set_spikes(members, spikes)
+                saved_spikes = spikes
             # the method blank the run compares with / subtracts
             if f.get("subtract_mb"):
                 before = (eb.subtraction_blank(members) or {}).get("id")
@@ -548,6 +685,8 @@ class PFASExtractionBatchView(ViewHelpers, BrowserView):
             return self._back(ok=ok)
         members = eb.follow_lfsm(members)
         eb.save(self.context, members)
+        if action == "save" and saved_spikes is not None:
+            self._save_spikes_prefill(members, saved_spikes)
         self._record_spike_uses(members, who, at)
         return self._back(ok=ok)
 
@@ -603,7 +742,11 @@ class PFASExtractionLabelsView(LabelPrint, PFASExtractionBatchView):
     label_kind = "extraction_label"
 
     def __call__(self):
+        from senaite.pfas.browser.perms import refuse_reader_post
         flatten_form(self.request)
+        refused = refuse_reader_post(self.context, self.request)
+        if refused is not None:
+            return refused
         if not self.labels_state()["issued"]:
             self.request.response.redirect(u"%s/@@pfas-extraction-batch?error=%s" % (
                 self.context.absolute_url(), u"Issue+the+labels+first."))

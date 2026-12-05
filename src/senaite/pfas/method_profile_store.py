@@ -221,6 +221,11 @@ def _all_included_matrix(keywords, matrices):
 
 # ── Default profiles: the install seeds, edited by a manager in the UI ────────
 
+# Milk is a liquid matrix (per-volume); every other FDA matrix is per-mass.
+_FDA_UNIT_MAP = dict(
+    [(m, "ng/mL" if m == "Milk" else "ng/kg") for m in _FDA_MATRICES]
+)
+
 DEFAULT_PROFILES = {
     "FDA_32PFAS": {
         "method_id": "FDA_32PFAS",
@@ -366,9 +371,7 @@ DEFAULT_PROFILES = {
         "analyte_matrix_inclusion": _fda_analyte_matrix_inclusion(),
         # Milk → ng/mL (liquid matrix, per-volume); all other FDA matrices → ng/kg.
         # Unit is per-matrix and editable via the Method Profile UI.
-        "unit_map": dict(
-            [(m, "ng/mL" if m == "Milk" else "ng/kg") for m in _FDA_MATRICES]
-        ),
+        "unit_map": dict(_FDA_UNIT_MAP),
         # Spike level options for LFSM (and LFB) injections — keyed by matrix.
         # ppt values left as null — the lab enters them via the Method Profile UI.
         "spike_levels": _per_matrix_spike_levels(_FDA_MATRICES),
@@ -394,9 +397,13 @@ DEFAULT_PROFILES = {
                 "id": "weighing",
                 "order": 2,
                 "name": "Sample Weighing & Aliquoting",
-                "description": "Weigh 1 g (±0.02 g) test portion into 50 mL centrifuge tube",
+                "description": "Weigh a 2.0 g test portion into a 50 mL centrifuge tube",
                 "reagent_roles": [],
                 "equipment": ["Analytical Balance"],
+                # the balance weighs the per-mass matrices only
+                "equipment_matrices": {"Analytical Balance": [
+                    m for m in _FDA_MATRICES
+                    if _FDA_UNIT_MAP[m].endswith("/kg")]},
                 "creates_solution": False,
                 "capture_pedigree": False,
                 "captures_samples": "amount",
@@ -769,9 +776,10 @@ DEFAULT_PROFILES = {
             {
                 "id": "ph_adjust",
                 "order": 2,
-                "name": "Sample pH Adjustment",
-                "description": "Adjust pH to 5.5–6.5 with ammonium acetate buffer; measure and log pH",
-                "reagent_roles": ["Ammonium Acetate Buffer (0.1 M)", "Acetic Acid"],
+                "name": "Sample pH verification",
+                "description": "Measure and log each sample's pH",
+                "reagent_roles": [],
+                "member_columns": ["ph", "chlorine"],
                 "equipment": ["pH Meter", "Magnetic Stir Plate"],
                 "creates_solution": False,
                 "capture_pedigree": False,
@@ -796,7 +804,7 @@ DEFAULT_PROFILES = {
                 "name": "SPE Cartridge Conditioning",
                 "description": "Condition cartridge: 5 mL MeOH, then 10 mL reagent water",
                 "reagent_roles": ["Methanol (LC-MS grade)", "Reagent Water"],
-                "equipment": ["SPE Manifold", "Vacuum Pump"],
+                "equipment": ["SPE Manifold"],
                 "creates_solution": False,
                 "capture_pedigree": False,
                 "captures_samples": "",
@@ -808,7 +816,7 @@ DEFAULT_PROFILES = {
                 "name": "Sample Loading",
                 "description": "Load spiked sample at ≤5 mL/min; do not allow cartridge to dry",
                 "reagent_roles": [],
-                "equipment": ["SPE Manifold", "Vacuum Pump"],
+                "equipment": ["SPE Manifold"],
                 "creates_solution": False,
                 "capture_pedigree": False,
                 "captures_samples": "amount",
@@ -821,7 +829,7 @@ DEFAULT_PROFILES = {
                 "name": "Cartridge Drying",
                 "description": "Apply vacuum for 15 min to dry cartridge",
                 "reagent_roles": [],
-                "equipment": ["SPE Manifold", "Vacuum Pump"],
+                "equipment": ["SPE Manifold"],
                 "creates_solution": False,
                 "capture_pedigree": False,
                 "captures_samples": "",
@@ -1260,7 +1268,7 @@ DEFAULT_PROFILES = {
                 "description": "Condition WAX cartridge; load extract; wash; elute with MeOH",
                 "reagent_roles": ["Methanol (LC-MS grade)", "Reagent Water",
                                   "0.3% NH₄OH in MeOH"],
-                "equipment": ["SPE Manifold", "Vacuum Pump"],
+                "equipment": ["SPE Manifold"],
                 "creates_solution": False,
                 "capture_pedigree": False,
                 "captures_samples": "",

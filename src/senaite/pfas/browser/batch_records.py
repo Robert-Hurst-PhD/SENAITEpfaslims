@@ -72,11 +72,21 @@ class PFASBatchRecordsView(ViewHelpers, BrowserView):
     template = ViewPageTemplateFile("templates/batch_records.pt")
 
     def __call__(self):
+        from senaite.pfas.browser.perms import refuse_reader_post
         flatten_form(self.request)
+        refused = refuse_reader_post(self.context, self.request)
+        if refused is not None:
+            return refused
         self._profiles = {}
         if self.request.get("action", "") == "verify_record":
             return self._handle_verify_record()
         return self.template()
+
+    def read_only(self):
+        """The record drawn view-only (the inspector reading it): no
+        correction is offered."""
+        from senaite.pfas.browser.perms import reads_only
+        return reads_only(self.context)
 
     def ok_msg(self):
         return self.request.get("ok", "")
@@ -169,10 +179,13 @@ class PFASBatchRecordsView(ViewHelpers, BrowserView):
 
     def _corrections_card(self, ws, record):
         from senaite.pfas import extraction_amendments as ea
-        from senaite.pfas import lab_time, row_menu
+        from senaite.pfas import lab_time
+        from senaite.pfas.browser.row_menu_gate import for_view as row_menu_for
         from senaite.pfas.browser import extraction_corrections as xc
         facts = xc.Facts(ws, self.request)
-        state, ws_state = facts.state(), record.get("review_state") or u""
+        # the worksheet's review state, read from the worksheet as the corrections' handler reads
+        # it (the record keeps only its own step word, never the worksheet's state)
+        state, ws_state = facts.state(), facts.review_state() or u""
         from senaite.pfas.browser.sample_status import _fullname
         rows_of = getattr(br, "corrections", None)
         if rows_of is not None:
@@ -191,37 +204,26 @@ class PFASBatchRecordsView(ViewHelpers, BrowserView):
         from senaite.pfas.browser.perms import ANALYST_ROLES, MANAGER_ROLES
         manager, recorder = self._has(MANAGER_ROLES), self._has(recording_roles())
         analyst = self._has(ANALYST_ROLES)
-        released = ws_state in ea.RELEASED_STATES
-        finalised = facts.finalised()
-        # what a verifier confirms now: once submitted; a whole batch
-        # re-extracted while open (it never reaches verification)
-        due = dict((e.get("id"), e) for e in ea.to_confirm(state)
-                   if ws_state == ea.SUBMITTED or (ws_state in ea.OPEN_STATES and e.get("action") == ea.REEXTRACT
-                                                   and e.get("scope") == "batch"))
+        # the one rule both pages offer corrections by (extraction_amendments.offers)
+        offer = ea.offers(ws_state, facts.finalised(), recorder, analyst, manager, state,
+                          study=facts.study_run() is not None)
+        released = offer["released"]
+        due = dict((e.get("id"), e) for e in ea.to_confirm(state) if e.get("id") in offer["confirm"])
         undo = []
         for r in rows:
             acts = []
-            # undone while the worksheet is open (submitted, it is sent
-            # back first; released, it is amended again, signed)
-            if r.get("can_undo") and recorder and ws_state in ea.OPEN_STATES:
+            if r.get("can_undo") and offer["undo"]:
                 acts.append((u"Undo\u2026", "modal", u"ea-undo-%s" % r["id"], {"danger": True}))
                 undo.append(r)
-            if manager and r["id"] in due:
+            if r["id"] in due:
                 off = ea.OWN.format(r["id"]) if due[r["id"]].get("by") == who else None
-                acts.append((u"Confirm", "form", "ea-confirm",
+                acts.append((ea.CONFIRM_LABEL, "form", "ea-confirm",
                              {"values": {"entry": r["id"]}, "off": off,
                               "confirm": u"Confirm %s? Your name is recorded as its countersign." % r["id"]}))
             acts.append((u"Open in Data Review", "href", u"%s/@@pfas-data-review" % self._ws_url(ws)))
-            r["actions"] = row_menu.actions(*acts)
+            r["actions"] = row_menu_for(self).actions(*acts)
         members = facts.in_force()
-        can = {
-            "amend": bool(recorder and finalised and ws_state != ea.REJECTED
-                          and ws_state != ea.SUBMITTED and (manager or not released)),
-            "reextract": bool(recorder and finalised and ws_state in ea.OPEN_STATES + (ea.SUBMITTED,)
-                              and (manager or ws_state != ea.SUBMITTED)),
-            "send_back": bool((analyst or manager) and (ws_state in ea.OPEN_STATES
-                                                         or (manager and ws_state == ea.SUBMITTED))),
-        }
+        can = {"amend": offer["amend"], "reextract": offer["reextract"], "send_back": offer["send_back"]}
         opened = self.request.get("open", "")
         stages = [{"value": u"%s" % s["order"], "label": u"%s \u00b7 %s" % (s["order"], s["name"])}
                   for s in record.get("stage_rows") or [] if s.get("recorded")]
@@ -230,13 +232,14 @@ class PFASBatchRecordsView(ViewHelpers, BrowserView):
             "released": released,
             "open": opened if opened in self.OPENS and can.get(opened) else u"",
             "member": self.request.get("member", ""),
-            "submitted": ws_state == ea.SUBMITTED,
-            "sample_rows": [{"value": u"sample:%s" % r.get("sample_id"),
-                             "label": u"%s \u00b7 extracted amount" % r.get("sample_id")}
-                            for r in facts.rows_in_force() if r.get("sample_id")] if can["amend"] else [],
+            "submitted": offer["submitted"],
+            # the sample and QC IDs; a row no member answers to, by its own ID
+            "sample_rows": [{"value": u"sample:%s" % r.get("sample_id"), "label": r.get("sample_id")}
+                            for r in facts.orphan_rows()] if can["amend"] else [],
+            # a withheld member is amended no more, but its amount still is (its row)
             "members": [{"value": m.get("id"), "label": u"%s \u00b7 %s" % (m.get("injection") or m.get("id"),
                                                                           m.get("role")),
-                         "withheld": bool(m.get("withheld"))} for m in members],
+                         "withheld": bool(m.get("withheld")) and facts.row_of(m) is None} for m in members],
             "dialog_json": facts.dialog_json() if can["amend"] else u"{}",
             "fields": [{"value": k, "label": ea.FIELD_LABELS[k]} for k in ea.MEMBER_FIELDS + ea.SAMPLE_FIELDS],
             "what": [{"value": v, "label": l} for v, l in ea.WHAT],
@@ -267,8 +270,10 @@ class PFASBatchRecordsView(ViewHelpers, BrowserView):
         return getSecurityManager().getUser().getId()
 
     def _has(self, roles):
+        """Whether the user holds one of `roles`; a reader holding the
+        inspector's role holds none of them here."""
         from senaite.pfas.browser.perms import has_role_at_portal
-        return has_role_at_portal(self.context, roles)
+        return has_role_at_portal(self.context, roles) and not self.read_only()
     @staticmethod
     def _send_back_rows(record):
         """Verify's send backs the record holds, oldest first."""
@@ -398,7 +403,8 @@ class PFASBatchRecordsView(ViewHelpers, BrowserView):
                              loaded, run, checklist, session=session, manifest=manifest,
                              review_state=review_state or u"", method_id=method_id,
                              matrix=matrix, client=client, identity=identity, amendments=amendments,
-                             send_back=send_back)
+                             send_back=send_back, form=stage_plan.form_of(session))
+        record["form_words"] = stage_plan.form_words(session)
         record["uid"] = ws.UID()
         # the queue's word, from the session's display cache: the record
         # view reads the ledger

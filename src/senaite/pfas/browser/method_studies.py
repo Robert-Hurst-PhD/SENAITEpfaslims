@@ -29,6 +29,7 @@ from senaite.pfas import study_data as sd
 from senaite.pfas import study_records as sr
 from senaite.pfas import study_runs as sru
 from senaite.pfas.browser.formutil import flatten_form
+from senaite.pfas.browser.perms import ReaderMixin
 from senaite.pfas.browser.perms import TIER_CONFIG, GateMixin, deny_gated_action, is_staff, refuse
 from senaite.pfas.paths import is_plain_name
 from senaite.pfas.browser.view_helpers import MethodNames, send_pdf
@@ -63,14 +64,22 @@ def _run_label(batch, when, values):
     return u" · ".join(x for x in (batch, when, shown) if x)
 
 
-class PFASMethodStudiesView(BrowserView, GateMixin, MethodNames):
+class PFASMethodStudiesView(ReaderMixin, BrowserView, GateMixin, MethodNames):
 
     template = ViewPageTemplateFile("templates/method_studies.pt")
     print_template = ViewPageTemplateFile("templates/method_study_pdf.pt")
 
+    def may_open(self):
+        """Lab staff only. Help draws its link only when this holds."""
+        return is_staff(self.portal())
+
     def __call__(self):
+        # a reader (perms.reads_only) posts nothing here, before any handler
+        refused = self.refused_reader()
+        if refused is not None:
+            return refused
         flatten_form(self.request)
-        if not is_staff(self.portal()):
+        if not self.may_open():
             return refuse(self.request)
         f = self.request.form
         self.message, self.error = u"", u""
@@ -149,10 +158,12 @@ class PFASMethodStudiesView(BrowserView, GateMixin, MethodNames):
     def show_form(self):
         """The new-study form: asked for, or kept after a refused create."""
         f = self.request.form
+        if self.read_only():
+            return False
         return bool(f.get("new")) or f.get("action") == u"create"
 
     def can_start_new(self):
-        return self.record() is None and not self.show_form()
+        return self.record() is None and not self.show_form() and not self.read_only()
 
     def mdl_due(self):
         """Annual MDL verification: when each method x matrix is due."""

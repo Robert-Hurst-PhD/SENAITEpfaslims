@@ -13,6 +13,7 @@ from senaite.pfas.browser.view_helpers import ViewHelpers
 from zope.annotation.interfaces import IAnnotations
 from senaite.pfas import lab_time
 from senaite.pfas.browser.formutil import flatten_form
+from senaite.pfas.browser.perms import ReaderMixin
 from senaite.pfas.browser.perms import refuse, user_fullname, user_roles_at
 from senaite.pfas.uploads import content_type_for
 
@@ -211,9 +212,13 @@ def _next_sop_id(registry, doc_type=_DEFAULT_DOC_TYPE):
 
 # ── View class ────────────────────────────────────────────────────────────────
 
-class PFASSOPView(ViewHelpers, BrowserView):
+class PFASSOPView(ReaderMixin, ViewHelpers, BrowserView):
 
     def __call__(self):
+        # a reader (perms.reads_only) posts nothing here, before any handler
+        refused = self.refused_reader()
+        if refused is not None:
+            return refused
         flatten_form(self.request)
         action = self.request.form.get("action", "")
         if self.request.method == "POST":
@@ -248,6 +253,8 @@ class PFASSOPView(ViewHelpers, BrowserView):
 
 
     def can_manage(self):
+        if self.read_only():
+            return False
         roles = user_roles_at(self._portal(), self._current_user())
         return "LabManager" in roles or "Manager" in roles
 

@@ -159,12 +159,25 @@ class PFASHelpView(ViewHelpers, BrowserView):
         # every setting with its default and the page that edits it
         out.append({"slug": SETTINGS_TAB, "title": u"Settings reference",
                     "url": u"%s/@@pfas-lab-settings" % self.portal_url()})
+        for t in out:
+            t["open"] = t["slug"] != SETTINGS_TAB or self.opens(u"@@pfas-lab-settings")
         return out
+
+    def opens(self, path):
+        """Whether the viewer may open the page at `path` (from the site
+        root), as that page decides (page_access.may_open); a link to a page
+        they may not open is drawn as its words alone. Asked once per path."""
+        cache = self.__dict__.setdefault("_opens", {})
+        if path not in cache:
+            from senaite.pfas.browser import page_access
+            from senaite.pfas.browser.perms import _portal
+            cache[path] = page_access.may_open(_portal(), path)
+        return cache[path]
 
     def _row(self, e, lists):
         return {"id": e["id"], "term": e["term"], "text": e["text"], "tab": e["group"],
                 "url": u"%s/@@pfas-help?entry=%s" % (self.portal_url(), e["id"]),
-                "where": [{"label": l, "url": "%s/%s" % (self.portal_url(), path)}
+                "where": [{"label": l, "url": "%s/%s" % (self.portal_url(), path), "open": self.opens(path)}
                           for l, path in e["where"]],
                 "who": hd.WHO[e["who"]], "roles": _roles(e["who"]),
                 "effects": [label for label, _p, _m in e["effects"]],

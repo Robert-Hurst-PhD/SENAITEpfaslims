@@ -40,6 +40,7 @@ from Products.Five.browser.pagetemplatefile import ViewPageTemplateFile
 
 from senaite.pfas import lot_extension as lx
 from senaite.pfas.browser.formutil import flatten_form
+from senaite.pfas.browser.perms import ReaderMixin
 from senaite.pfas.browser.view_helpers import ViewHelpers
 
 logger = logging.getLogger("senaite.pfas.browser.lot_extensions")
@@ -228,12 +229,15 @@ def _restore_status(obj, kind):
 
 # ── the page ─────────────────────────────────────────────────────────────────
 
-class PFASLotExtensionsView(ViewHelpers, BrowserView):
+class PFASLotExtensionsView(ReaderMixin, ViewHelpers, BrowserView):
 
     template = ViewPageTemplateFile("templates/lot_extensions.pt")
 
     def __call__(self):
         flatten_form(self.request)
+        refused = self.refused_reader()          # a reader (perms.reads_only) posts nothing here
+        if refused is not None:
+            return refused
         if self.request.method == "POST":
             # PFAS forms carry no token; each step checks its own right
             from senaite.pfas.browser.perms import disable_csrf

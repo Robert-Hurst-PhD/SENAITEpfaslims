@@ -1,0 +1,237 @@
+/* Buttons use the shared set (.btn, .btn-sm, .btn-lg + variants); only
+   layout that is specific to this page stays here. */
+/* ── Touch-friendly tablet layout ─────────────────────── */
+body { touch-action: manipulation; }
+.eg-layout { --eg-sidebar-w:220px; display:flex; min-height:80vh; gap:0; }
+
+/* ── Stage sidebar ──────────────────────────────────────── */
+.eg-sidebar { width:var(--eg-sidebar-w); flex-shrink:0; background:var(--surface-2); border-right:1px solid var(--line);
+              padding:16px 0; overflow-y:auto; }
+.eg-sidebar .method-badge { font-size:var(--fs-xs); color:var(--text-muted); text-transform:uppercase;
+                            letter-spacing:.5px; padding:0 16px 12px;
+                            border-bottom:1px solid var(--line); margin-bottom:8px; }
+.eg-sidebar .method-name { font-size:var(--fs-base); font-weight:var(--fw-heading); color:var(--text); }
+/* the stage list is the shared .pfas-stepper (is-vertical); the link sits inside its step */
+.stage-name { font-size:var(--fs-sm); line-height:1.3; }
+a.stage-item:not([href]) { cursor:default; }
+.pfas-stepper li.is-current .stage-name, .pfas-stepper li.is-viewing .stage-name { font-weight:var(--fw-strong); }
+
+/* ── Narrow screens: the stage list becomes a stepper on top ── */
+@media (max-width: 1100px) {
+  .eg-layout { flex-direction:column; }
+  .eg-sidebar { width:auto; padding:10px 0 0; border-right:0; border-bottom:1px solid var(--line); }
+  .eg-sidebar .method-badge { border-bottom:0; margin-bottom:0; padding-bottom:6px; }
+  .stage-name { font-size:var(--fs-xs); }
+  .eg-main { max-width:none; padding:16px; }
+  .sample-table { display:block; overflow-x:auto; }
+}
+
+/* ── Progress bar ────────────────────────────────────────── */
+.progress-bar-wrap { padding:0 16px 12px; border-bottom:1px solid var(--line); }
+.progress-bar { height:4px; background:var(--line); border-radius:2px; margin-top:6px; }
+.progress-fill { height:4px; background:var(--s-success); border-radius:2px;
+                 transition:width .4s; }
+.progress-label { font-size:var(--fs-xs); color:var(--text-muted); }
+
+/* ── Main content area ───────────────────────────────────── */
+.eg-main { flex:1; padding:24px; min-width:0; }   /* fills the page */
+.eg-stage-header { margin-bottom:20px; padding-bottom:12px;
+                   border-bottom:2px solid var(--s-border); }
+.eg-stage-header .stage-title { font-size:var(--fs-xl); font-weight:var(--fw-heading); color: var(--text); }
+.eg-stage-header .stage-desc  { font-size:var(--fs-base); color:var(--s-secondary); margin-top:4px; }
+.eg-stage-header .stage-badge { display:inline-block; font-size:var(--fs-xs);
+                                padding:3px 10px; border-radius:10px;
+                                background:var(--s-info-lt); color:var(--s-info-text);
+                                font-weight:var(--fw-heading); margin-bottom:8px; }
+
+/* ── Cards / sections ────────────────────────────────────── */
+.eg-media-card { text-align:center; }
+.eg-media-card [hidden] { display:none; }
+.eg-stage-img { image-rendering:pixelated; image-rendering:crisp-edges; max-width:100%; max-height:52vh; object-fit:contain;
+                display:block; margin:0 auto; border-radius:6px; }
+.eg-card { background:var(--surface-raised); border:1px solid var(--s-border); border-radius:10px;
+           padding:18px; margin-bottom:16px; }
+.eg-card h3 { font-size:var(--fs-base); font-weight:var(--fw-heading); color: var(--text);
+              margin:0 0 14px; padding-bottom:6px;
+              border-bottom:1px solid var(--s-border); }
+
+/* ── Reagent confirmation rows ───────────────────────────── */
+.reagent-row { display:flex; gap:12px; align-items:center;
+               padding:10px 0; border-bottom:1px solid var(--line); }
+.reagent-row > .pfas-form-row { flex:1 1 auto; min-width:0; margin:0; }
+.reagent-row:last-child { border-bottom:0; }
+.reagent-role { font-weight:var(--fw-strong); font-size:var(--fs-base); }
+.reagent-lot-sel, .reagent-role-field { font-size:var(--fs-base); padding:7px 10px;
+                     border:1px solid var(--s-input-border); border-radius:6px; }
+.reagent-miss { flex-basis:100%; font-size:var(--fs-sm); color:var(--s-danger, var(--s-danger)); }
+/* the lots table: one row per lot, six cells sized by their content, fitting its card on a
+   desktop and a tablet; the item's name over its capped lot list, the lot's expiry and chip
+   under it; headings wrap */
+.eg-lots { width:100%; border-collapse:collapse; }
+.eg-lots th, .eg-lots td { white-space:nowrap; vertical-align:middle; text-align:left; padding:8px 8px; }
+.eg-lots th { white-space:normal; }
+/* the Lot cell is the row's name: it and its heading start at the left, never centred as a
+   column of boxes (pfas-components.js alignBoxColumns), at every width and after a redraw */
+.eg-lots :is(th, td)[data-cell="lot"] { text-align:left; }
+.eg-lots .reagent-role { display:block; white-space:normal; margin:0 0 4px; }
+.eg-lots .reagent-lot-sel { display:block; }
+.eg-lot-expiry { display:flex; flex-wrap:nowrap; white-space:nowrap; align-items:center; gap:6px; margin-top:2px; font-size:var(--fs-sm); }   /* the expiry and its chip: one line, never split */
+.eg-lot-no { display:block; white-space:normal; overflow-wrap: break-word; word-break:normal; max-width:12em; min-width:0; margin-top:4px; font-weight:var(--fw-strong); }   /* a line of its own; wraps at its hyphens first, inside a run only past 12em; never widens the table */
+.eg-lots .eg-lot-row.is-not-used { color:var(--text-muted); }
+.eg-lots .reagent-qty-field { width:4.5em; }
+.eg-lots .reagent-unit-sel { margin:4px 0 0; font-size:var(--fs-sm); padding:6px 8px; border:1px solid var(--s-input-border); border-radius:6px; }
+.eg-lots td[data-cell="qty"] { white-space:normal; }   /* the unit goes under the figure when the card is narrow */
+.eg-all-lots { margin-bottom:8px; }
+.eg-range-notice .btn-sm { margin-left:8px; }
+.eg-check { display:inline-flex; align-items:center; }
+.eg-chlorine-result, .eg-chlorine-mark, .eg-source { display:inline-flex; align-items:center; }
+.eg-source { margin-left:6px; }
+.eg-card-tools { margin:0 0 10px; }
+/* a list a person adds to (additional equipment, solutions, a standard's pedigree): its
+   columns sized by their content, as the house tables are, never equal fixed shares; the
+   item's number or name is as narrow as its words (.is-fit), a typed box keeps a reading
+   width and a date box its whole date (the shared table rule, pfas-shell.css). A box too narrow scrolls the table in its .pfas-scroll-x. */
+.pfas-table-form.eg-list { table-layout: auto; }
+.eg-list td input { min-width: 6em; }
+.pfas-seg.is-off { opacity:.5; }
+.eg-port-card { margin-bottom:10px; }
+.eg-portion { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+.eg-portion > .pfas-hint { flex:none; margin:0; }   /* the caption keeps its own width, so the control is as wide as its options */
+.reagent-hint { font-size:var(--fs-sm); color:var(--s-muted, var(--s-secondary)); margin:-6px 0 8px; }
+.reagent-add { margin-top:6px; }
+.eg-alert { margin:12px 16px; }
+.eg-lead { color:var(--s-secondary); margin-bottom:24px; }
+.batch-line { margin-top:3px; }
+.stage-analyst-field { font-size:var(--fs-base); padding:9px 12px; border:1px solid var(--s-input-border);
+                       border-radius:6px; width:300px; max-width:100%; }
+.receive-box { border:1px dashed var(--s-input-border); border-radius:6px;
+               padding:10px 12px; font-size:var(--fs-sm); }
+.receive-grid { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+.receive-grid input, .receive-grid select { flex:1 1 160px; padding:6px 8px;
+               border:1px solid var(--s-input-border); border-radius:6px; font-size:var(--fs-sm); }
+.sample-table { width:100%; }
+.sample-table input, .sample-table select { padding:5px 8px; border:1px solid var(--s-input-border);
+               border-radius:6px; width:100%; min-width:80px; box-sizing:border-box; }
+.dilution-form { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.dilution-form input, .dilution-form select { padding:6px 8px; border:1px solid var(--s-input-border);
+               border-radius:6px; flex:1 1 180px; }
+.dilution-card { margin-top:16px; }
+.needs-note { border-left:4px solid var(--s-warning, var(--s-warning)); background:var(--s-warning-bg, var(--s-warn-lt));
+              padding:8px 12px; margin-bottom:10px; font-size:var(--fs-sm); border-radius:4px; }
+.needs-note ul { margin:4px 0 0 18px; padding:0; }
+.reagent-qty-field { font-size:var(--fs-base); padding:7px 10px; border:1px solid var(--s-input-border);
+                     border-radius:6px; width:90px; }
+.eg-use-state { color:var(--text-muted); font-size:var(--fs-sm); }
+.eg-lot-status { display:inline-flex; align-items:center; gap:4px; }
+.eg-lot-status.is-flagged { font-weight:var(--fw-strong); }
+.exp-warn { color:var(--s-warn-text); font-size:var(--fs-xs); font-weight:var(--fw-heading); }
+.exp-expired { color: var(--s-danger-dk); font-size:var(--fs-xs); font-weight:var(--fw-heading); }
+.inv-match { font-size:var(--fs-xs); color: var(--s-primary-dk); cursor:pointer; }
+
+/* ── Equipment S/N grid ──────────────────────────────────── */
+.eq-grid { display:flex; flex-wrap:wrap; gap:12px; }
+.eq-field { display:flex; flex-direction:column; flex:1 1 160px; }
+.eq-field label { font-size:var(--fs-sm); font-weight:var(--fw-strong); margin-bottom:3px; color: var(--text); }
+.eq-field input, .eq-field select { padding:7px 10px; font-size:var(--fs-base);
+                  border:1px solid var(--s-input-border); border-radius:6px; margin-bottom:4px; }
+.eq-hint { font-size:var(--fs-xs); color:var(--s-muted, var(--s-secondary)); }
+
+/* ── Pedigree section ────────────────────────────────────── */
+.ped-standard { background:var(--s-light); border:1px solid var(--s-border);
+                border-radius:8px; padding:14px; margin-bottom:12px; }
+.ped-standard h4 { font-size:var(--fs-base); font-weight:var(--fw-heading); margin:0 0 10px; color: var(--text); }
+.ped-level-badge { font-size:var(--fs-xs); font-weight:var(--fw-heading); padding:2px 8px;
+                   border-radius:8px; background:var(--s-info-lt); color: var(--s-primary-dk);
+                   white-space:nowrap; align-self:center; min-width:80px;
+                   text-align:center; }
+
+/* ── Deviations ──────────────────────────────────────────── */
+.deviation-field { width:100%; min-height:80px; padding:10px; font-size:var(--fs-base);
+                   border:1px solid var(--s-input-border); border-radius:6px;
+                   resize:vertical; box-sizing:border-box; }
+
+/* ── Action buttons ──────────────────────────────────────── */
+.stage-actions { display:flex; gap:12px; margin-top:20px; flex-wrap:wrap;
+                 padding-top:16px; border-top:2px solid var(--s-border); }
+/* the stage's primary action stays in reach (6B pinned action bar) */
+#stage-form > .stage-actions { position:sticky; bottom:0; z-index:5; padding:12px 0;
+                 background:var(--surface); }
+/* Complete Stage sits on the centre of the whole page and so does its band: the band reaches from the left edge
+   of the stage list to the right edge of the column (the list's width and the column's 24px padding taken as
+   negative margin), so the button is centred in its band as well as on the page. The
+   column no longer clips (overflow visible: it never scrolled by itself, the content area does) so the band
+   may leave it; where the list stands above, the band spans the column edge to edge. */
+.eg-main { overflow:visible; }
+#stage-form > .stage-actions { justify-content:center; margin-left:calc(-1 * (var(--eg-sidebar-w) + 24px)); margin-right:-24px;
+                 padding-left:24px; padding-right:24px; }
+/* the list is above and the column pads 16px: the band bleeds by that 16px, left and right */
+@media (max-width: 1100px) { #stage-form > .stage-actions { margin-left:-16px; margin-right:-16px; padding-left:16px; padding-right:16px; } }
+@media (max-width: 640px)  { #stage-form > .stage-actions { justify-content:flex-start; } }   /* a phone: as it was */
+.recorded-by { margin:-8px 0 14px; font-size:var(--fs-sm); color:var(--s-secondary);
+               display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.summary-card h3 { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.summary-meta { font-weight:var(--fw-body); font-size:var(--fs-sm); color:var(--s-secondary); }
+.summary-line { font-size:var(--fs-sm); margin:6px 0; }
+.summary-warn { margin:2px 0 6px 18px; font-size:var(--fs-sm); }
+
+/* ── Start screen ────────────────────────────────────────── */
+.eg-start { margin:40px 24px; text-align:center; }   /* the batch table fills the page */
+.eg-batch-table { width:100%; text-align:left; }
+.eg-start .start-form { max-width:500px; margin:0 auto; }
+.eg-start h2 { font-size:var(--fs-xl); font-weight:var(--fw-heading); margin-bottom:8px; }
+.eg-start p { color:var(--s-secondary); margin-bottom:24px; }
+.start-form { text-align:left; }
+.start-form label { font-size:var(--fs-base); font-weight:var(--fw-strong); display:block; margin-bottom:4px; }
+.start-form select, .start-form input { width:100%; padding:10px 12px; font-size:var(--fs-base);
+  border:1px solid var(--s-input-border); border-radius:8px; margin-bottom:14px; box-sizing:border-box; }
+/* a select keeps the shared fixed height, so it takes no vertical padding (the text was clipped) */
+.start-form select { padding-top:0; padding-bottom:0; }
+
+/* ── Done screen ─────────────────────────────────────────── */
+.eg-done { text-align:center; padding:40px 20px; }
+.eg-done .check { font-size:64px; margin-bottom:16px; }
+.eg-done h2 { font-size:var(--fs-2xl); font-weight:var(--fw-heading); margin-bottom:8px; color: var(--s-success-text); }
+
+/* ── The form's layout ───────────────────────────────────── */
+.ef-size-full table { width:100%; }
+.ef-size-fit table { width:auto; }
+.ef-rows-tall td { height:var(--ctl-h-lg); }
+.ef-w-full { width:100%; }
+.ef-lock { display:inline-flex; vertical-align:middle; margin-right:6px; }
+/* a per-sample table the form draws: the columns take the widths the form gave them, never
+   narrower than their content (a list keeps the pick floor, a heading wraps at its words and is
+   never cut), so a table that cannot fit scrolls inside its card with Sample ID and the touch
+   dots pinned (is-sticky-ends): readable beats fitting */
+table.pfas-table-form[data-form-layout] { table-layout:auto; width:100%; }
+table.pfas-table-form[data-form-layout] td.is-col-set { overflow:hidden; text-overflow:ellipsis; }
+table.is-sticky-first th:first-child,
+table.is-sticky-first td:first-child { position:sticky; left:0; z-index:1; background:var(--surface); }
+/* the parts every stage has, and the one the system places, shown greyed in the designer */
+.ef-frame-part { background:var(--surface-2); color:var(--text-muted); }
+.ef-part-note { font-size:var(--fs-xs); color:var(--text-muted); }
+
+/* the narrow widths, scoped to a container (the designer's tablet previews) */
+.ef-fold-narrow .eg-layout { flex-direction:column; }
+.ef-fold-narrow .eg-sidebar { width:auto; padding:10px 0 0; border-right:0; border-bottom:1px solid var(--line); }
+.ef-fold-narrow .eg-main { max-width:none; padding:16px; }
+.ef-fold-narrow #stage-form > .stage-actions { margin-left:-16px; margin-right:-16px; padding-left:16px; padding-right:16px; }
+.ef-fold-narrow .stage-name { font-size:var(--fs-xs); }
+.ef-fold-narrow .sample-table { display:block; overflow-x:auto; }
+
+/* the designer's action row: every control the small control height, on one centre line */
+.pfas-subbar-actions > .pfas-select { height:var(--ctl-h-sm); padding:0 var(--sp-2); font-size:var(--fs-sm); }
+
+/* the stage's name and instruction text are selectable like the elements and blocks: dashed, solid when chosen */
+.ef-canvas [data-stage-text] { min-height:1.5em; cursor:pointer; }
+.ef-canvas [data-stage-text]:not(.is-selected) { outline:1px dashed var(--s-border); outline-offset:2px; }
+.ef-canvas [data-stage-text]:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+.ef-canvas.ef-plain [data-stage-text] { outline:0; }
+
+/* the unit beside a reading linked to an instrument: fixed, or a select */
+.eg-read-unit { display: inline-block; margin-left: 6px; vertical-align: middle; }
+.eg-read-unit input[type="text"] { width: auto; min-width: 4.5em; }
+
+/* The guide read only: the stage's fieldset holds every control, disabled
+   with it, and draws no box of its own; nothing is added to a stage read. */
+fieldset.eg-read-only { border:0; margin:0; padding:0; min-width:0; }
+fieldset.eg-read-only:disabled .pfas-add-row { display:none; }

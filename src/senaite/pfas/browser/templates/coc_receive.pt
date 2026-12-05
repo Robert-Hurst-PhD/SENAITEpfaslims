@@ -4,8 +4,8 @@
       xmlns:tal="http://xml.zope.org/namespaces/tal"
       xmlns:metal="http://xml.zope.org/namespaces/metal">
 
-  <title metal:fill-slot="title">Receive CoC</title>
-  <metal:fill fill-slot="header-title">Receive CoC</metal:fill>
+  <title metal:fill-slot="title" tal:content="python:'CoC receipt' if view.read_only() else 'Receive CoC'">Receive CoC</title>
+  <metal:fill fill-slot="header-title"><tal:t replace="python:'CoC receipt' if view.read_only() else 'Receive CoC'">Receive CoC</tal:t></metal:fill>
   <tal:r metal:fill-slot="header-right" tal:define="rec view/record">
     <a class="btn-sm btn-secondary" tal:condition="rec"
        tal:attributes="href string:${view/portal_url}/@@pfas-coc?coc=${rec/number}">CoC</a>
@@ -52,7 +52,7 @@
         Scan: <span tal:replace="rec/scan/filename">scan.pdf</span>,
         <span tal:replace="rec/scan/by">AN1</span>
         <span tal:replace="python:view.lab_at(rec['scan'].get('at'), (rec['scan'].get('at') or '')[:16].replace('T', ' '))">x</span></div>
-      <form method="post" enctype="multipart/form-data"
+      <form method="post" enctype="multipart/form-data" tal:condition="not:view/read_only"
             tal:attributes="action string:${purl}/@@pfas-coc-receive?coc=${rec/number}">
         <input type="hidden" name="action" value="scan" />
         <input type="file" class="pfas-input" name="scan" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff" />
@@ -64,9 +64,10 @@
     <metal:f use-macro="view/field_macros/macros/panel" />
 
     <div class="section-group-hdr">Samples</div>
+    <p class="pfas-muted" tal:condition="python:view.read_only() and rec['status'] != 'received'">Not received yet.</p>
     <form method="post" tal:attributes="action string:${purl}/@@pfas-coc-receive?coc=${rec/number}">
       <input type="hidden" name="action" value="receive" />
-      <fieldset class="pfas-ro" tal:attributes="disabled python:'disabled' if rec['status'] == 'received' else None">
+      <fieldset class="pfas-ro" tal:attributes="disabled python:'disabled' if rec['status'] == 'received' or view.read_only() else None">
       <table class="pfas-table" data-col-resize="coc-receive-1">
         <thead><tr><th>Sample</th><th>Client sample ID</th><th>Matrix</th><th>Sampled</th>
                    <th>State</th><th>Allowed (method)</th><th>Temperature (°C)</th></tr></thead>
@@ -86,7 +87,7 @@
         </tbody>
       </table>
 
-      <tal:entry condition="python:rec['status'] != 'received'">
+      <tal:entry condition="python:rec['status'] != 'received' and not view.read_only()">
       <div class="pfas-form-row">
         <label class="pfas-form-field">Received at
           <input type="datetime-local" name="received_at"
@@ -117,7 +118,7 @@
         <textarea name="note" rows="2" tal:content="python:view.value('note')"></textarea></label>
       </tal:entry>
       </fieldset>
-      <button class="btn btn-primary" type="submit" tal:condition="python:rec['status'] != 'received'">Receive</button>
+      <button class="btn btn-primary" type="submit" tal:condition="python:rec['status'] != 'received' and not view.read_only()">Receive</button>
     </form>
 
     <tal:done condition="python:rec['status'] == 'received'" tal:define="rc rec/receipt">
@@ -137,11 +138,12 @@
       <div class="form-actions">
         <a class="btn btn-secondary" target="_blank"
            tal:attributes="href string:${purl}/@@pfas-receipt?coc=${rec/number}">Print receipt</a>
-        <button class="btn btn-secondary" type="button" data-modal-open="coc-correct-modal">Correct receipt date</button>
+        <button class="btn btn-secondary" type="button" data-modal-open="coc-correct-modal"
+                tal:condition="not:view/read_only">Correct receipt date</button>
       </div>
       <!-- a signed correction: the date received is kept, the new date is
            in force for every sample of the CoC -->
-      <div class="pfas-modal" id="coc-correct-modal">
+      <div class="pfas-modal" id="coc-correct-modal" tal:condition="not:view/read_only">
         <div class="pfas-modal-box is-narrow" role="dialog" aria-modal="true" aria-labelledby="coc-correct-title">
           <h2 id="coc-correct-title">Correct receipt date</h2>
           <p class="pfas-hint is-flush" tal:content="python:u'In force now: %s' % view.received_in_force()"></p>

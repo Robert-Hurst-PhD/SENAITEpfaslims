@@ -244,9 +244,14 @@ class PFASTerminalsView(ViewHelpers, GateMixin, BrowserView):
             req.response.redirect("%s/@@pfas-terminals?%s=%s" % (
                 self.portal_url(), kind, quote_plus(text.encode("utf-8"))))
             return ""
-        if not self.can_configure():
+        if not self.may_open():
             return refuse(req)
         return self.template()
+
+    def may_open(self):
+        """A manager who is no reader (can_configure). Help draws its link
+        only when this holds."""
+        return self.can_configure()
 
     def message(self):
         f = self.request.form

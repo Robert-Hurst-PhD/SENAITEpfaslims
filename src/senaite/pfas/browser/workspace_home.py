@@ -299,6 +299,12 @@ class PFASBenchHomeView(QueueList, ViewHelpers, BrowserView):
         flatten_form(self.request)
         return self.template()
 
+    def read_only(self):
+        """The Bench drawn view-only (the inspector reading it): its queue
+        offers no Start extraction or Add samples."""
+        from senaite.pfas.browser.perms import reads_only
+        return reads_only(self.context)
+
     def notices(self):
         return _my_notices(self.context)
 

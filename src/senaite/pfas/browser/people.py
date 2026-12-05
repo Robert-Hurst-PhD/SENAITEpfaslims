@@ -120,9 +120,14 @@ class PFASPeopleView(GateMixin, PFASLabStaffView):
                 self.portal_url(), urlencode({kind: text.encode("utf-8")}),
                 userid or _text(req.form, "contact_uid")))
             return ""
-        if not self.can_configure():
+        if not self.may_open():
             return refuse(req)
         return self.template()
+
+    def may_open(self):
+        """A manager who is no reader (can_configure). Help draws its link
+        only when this holds."""
+        return self.can_configure()
 
     def message(self):
         return _text(self.request.form, "ok"), _text(self.request.form, "error")

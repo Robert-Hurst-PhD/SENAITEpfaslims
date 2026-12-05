@@ -32,6 +32,7 @@ from zope.annotation.interfaces import IAnnotations
 from senaite.pfas import lab_time
 from senaite.pfas.html_text import html_safe
 from senaite.pfas.browser.formutil import flatten_form
+from senaite.pfas.browser.perms import ReaderMixin
 from senaite.pfas.browser.perms import signed_in_name
 from senaite.pfas.browser.prep_common import PrepTypesMixin
 from senaite.pfas.holding_time import date_to_iso as _date_str, parse_date as _parse_date
@@ -1243,7 +1244,7 @@ def _why(exc):
 
 
 
-class PFASPrepStandardsView(ViewHelpers, PrepTypesMixin, BrowserView):
+class PFASPrepStandardsView(ReaderMixin, ViewHelpers, PrepTypesMixin, BrowserView):
     """PFAS Prepared Standards — inventory, create, view certificate."""
 
     def core_storage(self):
@@ -1254,6 +1255,10 @@ class PFASPrepStandardsView(ViewHelpers, PrepTypesMixin, BrowserView):
     template = ViewPageTemplateFile("templates/prep_standards.pt")
 
     def __call__(self):
+        # a reader (perms.reads_only) posts nothing here, before any handler
+        refused = self.refused_reader()
+        if refused is not None:
+            return refused
         flatten_form(self.request)
         action = self.request.form.get("action", "")
         if action == "cert":

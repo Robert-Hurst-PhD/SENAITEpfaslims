@@ -68,7 +68,7 @@ HISTORY_ONLY_IGNORED = frozenset()
 # Elsewhere a missing entry is logged.
 STRICT_STORES = frozenset(["method_profile", "import_profile", "qc_qualifiers",
                           "lab_identity", "person_roles", "lab_timezone",
-                          "report_tiers"])
+                          "report_tiers", "extraction_form"])
 
 
 class HistoryNotRecorded(Exception):

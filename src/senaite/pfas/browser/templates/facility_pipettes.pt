@@ -58,7 +58,8 @@
     </tal:force>
 
     <div class="alert alert-danger" tal:condition="view/error|nothing" tal:content="view/error">error</div>
-    <div class="pfas-card">
+    <!-- none for a reader (perms.reads_only) -->
+    <div class="pfas-card" tal:condition="not:view/read_only">
       <h3>Record a calibration</h3>
       <p class="pfas-hint">An in-house check must name the balance and weight set used;
         an external one must name the provider and certificate.</p>

@@ -16,7 +16,10 @@
               "form_id": the id of the step's form,
               "content_text": optional, said in place of the hash when the
                               content does not exist yet (a certificate is
-                              bound to its PDF as it is issued)}
+                              bound to its PDF as it is issued),
+              "button_label": optional, the sign button's words (default Sign),
+              "no_note": optional, true when the step has its own note field and
+                         the dialog draws none}
 
   The step's opener must be a <button type="button" data-modal-open="esig-<action>">,
   never a submit button, so the step posts only from this dialog. Sign is
@@ -30,28 +33,32 @@
 <metal:dialog define-macro="sign_dialog">
   <div class="pfas-modal" tal:attributes="id string:esig-${esig/action}">
     <div class="pfas-modal-box is-narrow">
-      <h2>Sign</h2>
-      <div class="pfas-meta-row"><span class="pfas-muted">Record</span>
-        <strong tal:content="string:${esig/record} revision ${esig/revision}">DEMO-PREP-1 revision 1</strong></div>
-      <div class="pfas-meta-row"><span class="pfas-muted">Content</span>
-        <code tal:condition="python:not esig.get('content_text')" tal:content="esig/hash_prefix">3f9c2a1b7e0d</code>
-        <span tal:condition="python:esig.get('content_text')" tal:content="python:esig.get('content_text')">The certificate PDF as issued</span></div>
-      <div class="pfas-meta-row"><span class="pfas-muted">Meaning</span>
-        <strong data-esig-meaning="data-esig-meaning" tal:content="esig/meaning_label">Prepared by</strong></div>
-      <div class="pfas-meta-row"><span class="pfas-muted">Signer</span>
-        <strong tal:content="esig/signer_name">A. Analyst</strong></div>
+      <h2 tal:content="python:esig.get('title') or 'Sign'">Sign</h2>
+      <dl class="pfas-fp-facts">
+        <dt>Record</dt>
+        <dd><strong tal:content="string:${esig/record} revision ${esig/revision}">DEMO-PREP-1 revision 1</strong></dd>
+        <dt>Content</dt>
+        <dd><code tal:condition="python:not esig.get('content_text')" tal:content="esig/hash_prefix">3f9c2a1b7e0d</code>
+          <span tal:condition="python:esig.get('content_text')" tal:content="python:esig.get('content_text')">The certificate PDF as issued</span></dd>
+        <dt>Meaning</dt>
+        <dd><strong data-esig-meaning="data-esig-meaning" tal:content="esig/meaning_label">Prepared by</strong></dd>
+        <dt>Signer</dt>
+        <dd><strong tal:content="esig/signer_name">A. Analyst</strong></dd>
+      </dl>
       <input type="hidden" name="sign" value="1" tal:attributes="form esig/form_id" />
-      <div class="pfas-form-field is-full">
+      <div class="pfas-form-field is-full" tal:condition="python:not esig.get('no_note')">
         <label tal:attributes="for string:esig-note-${esig/action}">Note</label>
         <textarea name="sign_note" rows="2" class="pfas-textarea"
                   tal:attributes="id string:esig-note-${esig/action}; form esig/form_id"></textarea>
       </div>
-      <tal:s define="sign_form esig/form_id; sign_id string:esig-secret-${esig/action}"><metal:s
+      <tal:s condition="python:not esig.get('session')" define="sign_form esig/form_id; sign_id string:esig-secret-${esig/action}"><metal:s
           use-macro="context/@@pfas-esig-macros/macros/sign_secret" /></tal:s>
-      <p class="fld-help">Signing records your name, this meaning and the time against the content shown.</p>
+      <p class="fld-help">Signing records your name, this meaning and the time against the content shown<tal:s
+         condition="python:esig.get('session')">, as the person signed in</tal:s>.</p>
       <div class="form-actions is-end">
         <button type="button" class="btn btn-secondary" data-modal-close="data-modal-close">Cancel</button>
-        <button type="submit" class="btn btn-primary" tal:attributes="form esig/form_id">Sign</button>
+        <button type="submit" class="btn btn-primary" tal:attributes="form esig/form_id"
+                tal:content="python:esig.get('button_label') or 'Sign'">Sign</button>
       </div>
     </div>
   </div>

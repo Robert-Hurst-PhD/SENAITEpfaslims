@@ -125,21 +125,33 @@ class PFASEDDConfigView(ViewHelpers, BrowserView):
     template = ViewPageTemplateFile("templates/edd_config.pt")
 
     def __call__(self):
+        from senaite.pfas.browser.perms import refuse_reader_post
+        # a reader (perms.reads_only) posts nothing, before any handler
+        refused = refuse_reader_post(self.context, self.request)
+        if refused is not None:
+            return refused
         flatten_form(self.request)
-        from senaite.pfas.browser.perms import may_read_config
         # a manager reads and writes; the read-only inspector reads by GET,
         # the page drawn view-only (read_only)
-        if not may_read_config(self.context, self.request):
+        if not self.may_open():
             return refuse(self.request, "Forbidden: Manager, LabManager, or Owner role required")
         if self.request.method == "POST":
-            if not _require_manager(self.context, self.request):
+            if self.read_only():
                 return refuse(self.request, "Forbidden: Manager, LabManager, or Owner role required")
             return self._handle_post()
         return self.template()
 
+    def may_open(self):
+        """Who opens the page: a manager, and the read-only inspector by GET
+        (perms.may_read_config). Help draws its link only when this holds."""
+        from senaite.pfas.browser.perms import may_read_config
+        return may_read_config(self.context, self.request)
+
     def read_only(self):
-        """The page drawn view-only: no save, upload or import."""
-        return not _require_manager(self.context, self.request)
+        """The page drawn view-only: no save, upload or import. A reader
+        (perms.reads_only) holding a manager's role beside it too."""
+        from senaite.pfas.browser.perms import reads_only
+        return not _require_manager(self.context, self.request) or reads_only(self.context)
 
     # selection
     def profiles(self):
@@ -619,9 +631,13 @@ class PFASEDDClientConfigView(ViewHelpers, BrowserView):
 
     template = ViewPageTemplateFile("templates/edd_client_config.pt")
 
+    def may_open(self):
+        """A manager's page (page_access asks it before a link is drawn)."""
+        return bool(_require_manager(self.context, self.request))
+
     def __call__(self):
         flatten_form(self.request)
-        if not _require_manager(self.context, self.request):
+        if not self.may_open():
             return refuse(self.request, "Forbidden")
         if self.request.method == "POST":
             return self._handle_post()
@@ -726,6 +742,22 @@ def _batch_samples(batch_obj):
     return [b.getObject() for b in brains]
 
 
+def extraction_blocking(samples, refusal_of=None):
+    """One blocking error of the validation report for each sample the
+    extraction hold refuses (controlled_publications.extraction_hold_refusal);
+    a sample whose hold cannot be read is blocked too."""
+    from senaite.pfas.doc_fields import utext
+    if refusal_of is None:
+        from senaite.pfas.browser.controlled_publications import extraction_hold_refusal as refusal_of
+    out = []
+    for sample in samples or []:
+        why = refusal_of(sample)
+        if why:
+            out.append({"row": 0, "field": "EXTRACTION", "type": "BLOCKING",
+                        "message": u"%s: %s" % (utext(sample.getId()), utext(why))})
+    return out
+
+
 def batch_clients(batch_obj):
     """[(uid, title)] of the clients with a sample in the batch."""
     from senaite.pfas.edd_builder import batch_clients as clients_of
@@ -796,6 +828,11 @@ class PFASEDDExportView(BrowserView):
         chosen = (self.request.get("profile") or "").strip() or None
         csv_str, errors, filename = builder.generate_from_batch(
             batch_obj, client_obj=client_obj, per_report_override=per_report, profile_id=chosen)
+        # a sample whose extraction record lacks a value the results need
+        # is held here as it is at Issue
+        errors = list(errors or []) + extraction_blocking(
+            [s for s in _batch_samples(batch_obj)
+             if client_obj is None or s.getClientUID() == client_obj.UID()])
         blocking = [e for e in errors if e.get("type") == "BLOCKING"]
         report_text = builder.format_validation_report(errors)
 

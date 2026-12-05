@@ -21,8 +21,10 @@
   </figure>
   <dl class="help-facts">
     <dt>Set on</dt>
-    <dd><a tal:repeat="w e/where" class="btn-sm btn-secondary"
-           tal:attributes="href w/url" tal:content="w/label"></a></dd>
+    <!-- a page the viewer may not open is named, not linked (page_access) -->
+    <dd><tal:w repeat="w e/where"><a tal:condition="w/open" class="btn-sm btn-secondary"
+           tal:attributes="href w/url" tal:content="w/label"></a><span tal:condition="not:w/open"
+           class="help-where" tal:content="w/label"></span></tal:w></dd>
     <dt>Who may change it</dt>
     <dd tal:content="e/who"></dd>
     <dt>Affects</dt>

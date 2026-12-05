@@ -110,7 +110,7 @@ def extraction_inputs(worksheet, request):
                         spike_rows=_spike_rows(members) or (log.get("spikes") or []),
                         extracted=roster(members, log.get("samples"),
                                          log.get("spe_ports")),
-                        dilution_rows=stored.get("samples"),
+                        dilution_rows=stored.get("samples"), members=members, log=log,
                         fullname=lambda uid: _fullname(portal, uid))
     marks = []
     if state["log"] and finalised:
@@ -353,7 +353,11 @@ class PFASExtractionPDFView(BrowserView):
     """Print the worksheet's batch record from its issued design."""
 
     def __call__(self):
+        from senaite.pfas.browser.perms import refuse_reader_post
         flatten_form(self.request)
+        refused = refuse_reader_post(self.context, self.request)
+        if refused is not None:
+            return refused
         uid = self.request.form.get("batch_uid", "")
         if not uid:
             self.request.response.setStatus(400)

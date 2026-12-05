@@ -11,7 +11,7 @@
        tal:attributes="href string:${view/portal_url}/@@pfas-coc">All CoCs</a>
     <a class="btn-sm btn-secondary" tal:condition="rec" target="_blank"
        tal:attributes="href string:${view/portal_url}/@@pfas-coc-print?coc=${rec/number}">Print</a>
-    <tal:new tal:condition="not:rec">
+    <tal:new tal:condition="python:not rec and view.may_create()">
       <button class="btn-sm btn-primary" type="button" data-modal-open="coc-modal" data-new="data-new" tal:condition="view/is_staff">+ New CoC</button>
       <form method="post" tal:condition="not:view/is_staff" tal:attributes="action string:${view/portal_url}/@@pfas-coc">
         <input type="hidden" name="action" value="new" />
@@ -40,7 +40,7 @@
       <div class="pfas-between">
         <p class="pfas-lead">One CoC per shipment; its samples are entered here. <tal:h define="hid string:coc"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
       </div>
-      <div class="pfas-modal" id="coc-modal" tal:condition="view/is_staff">
+      <div class="pfas-modal" id="coc-modal" tal:condition="python:view.is_staff() and view.may_create()">
         <div class="pfas-modal-box is-narrow" role="dialog" aria-modal="true" aria-labelledby="coc-modal-title">
           <h2 id="coc-modal-title">New CoC</h2>
           <form method="post" tal:attributes="action string:${purl}/@@pfas-coc">
@@ -120,10 +120,35 @@
         <tal:r condition="python:rec['status'] == 'received'">
           <span>Received. Next: the receipt for the client.</span>
           <span class="pfas-banner-end">
+            <a class="btn-sm btn-secondary" tal:condition="python:view.read_only() and view.is_staff()"
+               tal:attributes="href string:${purl}/@@pfas-coc-receive?coc=${rec/number}">Receipt details</a>
             <a class="btn-sm btn-primary" tal:attributes="href string:${purl}/@@pfas-receipt?coc=${rec/number}">Receipt</a></span>
         </tal:r>
       </div>
-      <form method="post" id="coc-form" tal:condition="python:rec['origin'] != 'field'"
+      <!-- a reader reads the CoC as text: no box to type in -->
+      <tal:read condition="python:rec['origin'] != 'field' and view.read_only()">
+        <div class="section-group-hdr">Shipment</div>
+        <table class="pfas-table" id="coc-read-header" data-col-resize="coc-read-header">
+          <tbody><tr tal:repeat="f view/reader_header"><th tal:content="python:f[0]">Project</th>
+            <td tal:content="python:f[1]">x</td></tr></tbody>
+        </table>
+        <div class="section-group-hdr">Samples</div>
+        <table class="pfas-table" id="coc-read-samples" data-col-resize="coc-read-samples">
+          <thead><tr><th>Client sample ID</th><th>Matrix</th><th>Sampled</th><th>Method</th>
+                     <th>Field QC</th><th>QC of sample</th></tr></thead>
+          <tbody>
+            <tr tal:repeat="r view/reader_rows">
+              <td><span tal:replace="r/client_sid">C-1</span>
+                  <div class="pfas-muted" tal:content="r/details">No composite</div></td>
+              <td tal:content="r/matrix">Eggs</td><td tal:content="r/sampled">2026-12-01 08:00</td>
+              <td tal:content="r/method">EPA 537.1</td><td tal:content="r/field_qc">x</td>
+              <td tal:content="r/field_qc_of">x</td>
+            </tr>
+            <tr tal:condition="not:view/reader_rows"><td colspan="6" class="pfas-muted">No samples on this CoC yet.</td></tr>
+          </tbody>
+        </table>
+      </tal:read>
+      <form method="post" id="coc-form" tal:condition="python:rec['origin'] != 'field' and not view.read_only()"
             tal:attributes="action string:${purl}/@@pfas-coc?coc=${rec/number}">
         <fieldset class="pfas-ro" tal:attributes="disabled python:None if edit else 'disabled'">
         <div class="section-group-hdr">Shipment</div>
@@ -163,7 +188,7 @@
             <thead><tr><th>Client sample ID</th><th>Matrix</th><th>Sampled</th><th>Method</th>
                        <th>Field QC</th><th>QC of sample</th></tr></thead>
             <tbody>
-              <tr tal:repeat="r rows" tal:attributes="data-row-actions python:rm.actions((u'Sample details', 'event', 'sample-details'))">
+              <tr tal:repeat="r rows" tal:attributes="data-row-actions python:rm.actions((u'Sample details', 'event', 'sample-details', {'read': True}))">
                 <tal:row define="n repeat/r/index">
                 <td><input type="hidden" tal:attributes="name string:r__${n}__sample_uid; value r/sample_uid|nothing" />
                     <input type="hidden" tal:attributes="name string:r__${n}__composite; value python:'on' if r.get('composite') else ''" />
@@ -197,7 +222,7 @@
             </tbody>
           </table>
           <template class="cf-row-template">
-            <tr tal:attributes="data-row-actions python:rm.actions((u'Sample details', 'event', 'sample-details'))">
+            <tr tal:attributes="data-row-actions python:rm.actions((u'Sample details', 'event', 'sample-details', {'read': True}))">
               <td>
                   <input type="hidden" name="r__NEW__composite" value="" />
                   <input type="hidden" name="r__NEW__units" value="" />
@@ -226,7 +251,7 @@
                   tal:attributes="data-next python:len(rows)">+ Add sample</button>
         </div>
 
-        <div class="pfas-form-row" tal:condition="python:rec['status'] == 'received'">
+        <div class="pfas-form-row" tal:condition="python:edit and rec['status'] == 'received'">
           <label class="pfas-form-field">Reason for the correction <input type="text" name="reason" /></label>
         </div>
         </fieldset>
@@ -234,11 +259,13 @@
 
       <!-- a row's detail: one dialog for every row; its boxes post
            nothing, Done writes the row's own values -->
-      <div class="pfas-modal" id="coc-detail">
+      <div class="pfas-modal" id="coc-detail" tal:condition="not:view/read_only">
         <div class="pfas-modal-box" role="dialog" aria-modal="true" aria-labelledby="coc-detail-title"
              tal:define="subs view/subtype_options">
           <h2 id="coc-detail-title">Sample details</h2>
           <p class="pfas-hint is-flush" data-detail="sample"></p>
+          <!-- a reader reads the details, every box locked -->
+          <fieldset class="pfas-ro" tal:attributes="disabled python:None if edit else 'disabled'">
           <div class="pfas-form-row">
             <label class="pfas-switch"><input type="checkbox" form="pfas-no-form" data-detail="composite" /><span class="pfas-switch-track"></span> Composite sample</label>
           </div>
@@ -262,9 +289,11 @@
             <label class="pfas-switch" title="A regulatory compliance sample"><input type="checkbox" form="pfas-no-form" data-detail="compliance" /><span class="pfas-switch-track"></span> Compliance sample</label>
             <label class="pfas-switch" data-detail-group="remove"><input type="checkbox" form="pfas-no-form" data-detail="remove" /><span class="pfas-switch-track"></span> Remove this sample</label>
           </div>
+          </fieldset>
           <div class="form-actions">
-            <button class="btn btn-primary" type="button" data-detail-done="data-detail-done">Done</button>
-            <button class="btn btn-secondary" type="button" data-modal-close="data-modal-close">Cancel</button>
+            <button class="btn btn-primary" type="button" data-detail-done="data-detail-done" tal:condition="edit">Done</button>
+            <button class="btn btn-secondary" type="button" data-modal-close="data-modal-close"
+                    tal:content="python:'Cancel' if edit else 'Close'">Cancel</button>
           </div>
         </div>
       </div>

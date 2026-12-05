@@ -319,8 +319,12 @@ class PFASMyProfileView(ViewHelpers, BrowserView):
         flatten_form(self.request)
         req = self.request
         userid = self.userid()
-        if not userid:
+        if not self.may_open():
             return refuse(req)
+        # a shared guest account changes nothing of its own: its PIN,
+        # picture and signature stay as they are for every visitor
+        if req.method == "POST" and self.guest():
+            return refuse(req, u"A shared guest account's details cannot be changed.")
         if req.method == "POST":
             action = req.form.get("action", "")
             try:
@@ -366,6 +370,22 @@ class PFASMyProfileView(ViewHelpers, BrowserView):
             return ""
         return self.template()
 
+    def reader(self):
+        """An account that changes nothing (perms.reads_only)."""
+        from senaite.pfas.browser.perms import reads_only
+        return reads_only(self.context)
+
+    def guest(self):
+        """A shared guest account (perms.GUEST_ACCOUNTS): the page is drawn
+        without a form."""
+        from senaite.pfas.browser.perms import is_guest_account
+        return is_guest_account()
+
+    def may_open(self):
+        """A signed-in person, whose own profile this is. Help draws its link
+        only when this holds."""
+        return bool(self.userid())
+
     def userid(self):
         user = getSecurityManager().getUser()
         if user is None or user.getUserName() == "Anonymous User":
@@ -389,6 +409,12 @@ class PFASMyProfileView(ViewHelpers, BrowserView):
 
     def roles(self):
         return portal_roles(self.userid())
+
+    def role_titles(self):
+        """The roles by their labels on People & Roles (role_guard)."""
+        from senaite.pfas.role_guard import ROLE_GROUPS
+        labels = dict((role, label) for _group, role, label in ROLE_GROUPS)
+        return [labels.get(r, r) for r in self.roles()]
 
     def is_director(self):
         return staff.director_userid() == self.userid()

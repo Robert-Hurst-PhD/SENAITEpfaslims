@@ -31,6 +31,7 @@ from Products.Five.browser import BrowserView
 from Products.Five.browser.pagetemplatefile import ViewPageTemplateFile
 from zope.annotation.interfaces import IAnnotations
 from senaite.pfas.browser.formutil import flatten_form, json_list
+from senaite.pfas.browser.perms import ReaderMixin
 from senaite.pfas.browser.perms import TIER_CONFIG, GateMixin, deny_gated_action
 from senaite.pfas.browser.view_helpers import ViewHelpers
 from senaite.pfas import lab_time
@@ -419,7 +420,7 @@ def studio_log(portal, limit=20):
 
 # ── REST bridge view ──────────────────────────────────────────────────────────
 
-class PFASInstrumentProfileView(BrowserView):
+class PFASInstrumentProfileView(ReaderMixin, BrowserView):
     """JSON endpoint the pipeline worker asks for a file's import layout.
 
     POST/GET @@pfas-instrument-profile  head=<the file's first lines>
@@ -434,6 +435,10 @@ class PFASInstrumentProfileView(BrowserView):
     """
 
     def __call__(self):
+        # a reader (perms.reads_only) posts nothing here, before any handler
+        refused = self.refused_reader()
+        if refused is not None:
+            return refused
         flatten_form(self.request)
         if self.request.method == "POST":
             from senaite.pfas.browser.perms import disable_csrf
@@ -484,12 +489,16 @@ STUDIO_GATES = {
 }
 
 
-class PFASImportStudioView(ViewHelpers, GateMixin, BrowserView):
+class PFASImportStudioView(ReaderMixin, ViewHelpers, GateMixin, BrowserView):
     """Guided Instrument Import & Mapping Studio."""
 
     template = ViewPageTemplateFile("templates/import_studio.pt")
 
     def __call__(self):
+        # a reader (perms.reads_only) posts nothing here, before any handler
+        refused = self.refused_reader()
+        if refused is not None:
+            return refused
         flatten_form(self.request)
         action = self.request.form.get("action", "")
         if self.request.method == "POST":

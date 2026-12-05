@@ -56,6 +56,12 @@ class ViewHelpers(LabTime, MethodNames):
     def portal_url(self):
         return self._portal().absolute_url()
 
+    def may_open_url(self, url):
+        """Whether the viewer may open the page `url` points at
+        (page_access): a button to it is drawn only when it may."""
+        from senaite.pfas.browser.page_access import may_open_url
+        return may_open_url(self._portal(), url)
+
     def _redirect(self, url):
         self.request.response.redirect(url)
         return ""

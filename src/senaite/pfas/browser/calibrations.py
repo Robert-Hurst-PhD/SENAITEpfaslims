@@ -20,6 +20,7 @@ from Products.Five.browser.pagetemplatefile import ViewPageTemplateFile
 from senaite.pfas import run_calibration as rc
 from senaite.pfas.browser.formutil import flatten_form
 from senaite.pfas.browser.qc_lists import StoreListsMixin
+from senaite.pfas.browser.perms import ReaderMixin
 from senaite.pfas.browser.perms import MANAGER_ROLES, has_role_at_portal
 from senaite.pfas.browser.perms import refuse
 from senaite.pfas.browser.view_helpers import MethodNames
@@ -50,7 +51,7 @@ def calibration_qc_rows(store, batch_id):
     return store.get_qc_for_run(None, batch_id=batch_id, qc_types=["Calibration"])
 
 
-class PFASCalibrationsView(StoreListsMixin, MethodNames, BrowserView):
+class PFASCalibrationsView(ReaderMixin, StoreListsMixin, MethodNames, BrowserView):
     """
     Browser view for PFAS calibration curve review and approval.
 
@@ -61,6 +62,10 @@ class PFASCalibrationsView(StoreListsMixin, MethodNames, BrowserView):
     template = ViewPageTemplateFile("templates/calibrations.pt")
 
     def __call__(self):
+        # a reader (perms.reads_only) posts nothing here, before any handler
+        refused = self.refused_reader()
+        if refused is not None:
+            return refused
         flatten_form(self.request)
         if self.request.method == "POST":
             return self._handle_post()

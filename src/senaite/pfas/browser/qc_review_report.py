@@ -309,9 +309,13 @@ class PFASQCReviewReportView(ViewHelpers, BrowserView):
         if getattr(self, "_gates", None) is None:
             review = self._review()
             # who signed a check, by name as the batch record's review table
+            # a worksheet verified before the Extraction record item existed
+            # prints the five items it was released under
+            before = bool(review) and review.verified_before_gate()
             self._gates = [_shown(dict(g, checked_by=self._fullname(g["checked_by"]))
                                   if g.get("checked_by") else g, "checked_at")
-                           for g in (review.checklist_status() if review else [])]
+                           for g in (review.checklist_status() if review else [])
+                           if not (before and g.get("key") == "extraction")]
         return self._gates
 
     def qc_summary(self):

@@ -140,11 +140,15 @@ class PFASCoCReceiveView(ViewHelpers, BrowserView):
     field_macros = ViewPageTemplateFile("templates/field_receipt_panel.pt")
 
     def __call__(self):
-        flatten_form(self.request)
         # receiving and correcting change records: only a role that may
-        # change records does either, never the read-only inspector
-        from senaite.pfas.browser.perms import may_write, refuse
-        if not may_write(api.get_portal()):
+        # change records does either, never a reader (the inspector's role,
+        # a guest account), who reads the receipt by GET, view-only
+        from senaite.pfas.browser.perms import may_write, refuse, refuse_reader_post
+        refused = refuse_reader_post(api.get_portal(), self.request)
+        if refused is not None:
+            return refused
+        flatten_form(self.request)
+        if not may_write(api.get_portal()) and not self.read_only():
             return refuse(self.request, u"Receipt is recorded by laboratory staff who may change records.")
         self.errors, self.done = [], u""
         if self.request.method == "GET" and self.request.form.get("download") == "field_edd" \
@@ -181,13 +185,21 @@ class PFASCoCReceiveView(ViewHelpers, BrowserView):
         field actions (the panel is drawn on both)."""
         return True
 
+    def read_only(self):
+        """Drawn view-only, every form left out: the inspector's role, a
+        guest account (perms.reads_only)."""
+        if not hasattr(self, "_read_only"):
+            from senaite.pfas.browser.perms import reads_only
+            self._read_only = reads_only(api.get_portal())
+        return self._read_only
+
     def can_correct(self):
         rec = self.record() or {}
-        return rec.get("origin") == cr.FIELD and rec.get("status") == cr.RECEIVED
+        return rec.get("origin") == cr.FIELD and rec.get("status") == cr.RECEIVED and not self.read_only()
 
     def may_mark_registered(self):
         from senaite.pfas.browser.perms import require_manager
-        return require_manager(api.get_portal())
+        return require_manager(api.get_portal()) and not self.read_only()
 
     def correctable(self):
         return [("collection_method", u"Collection method"), ("treatment", u"Treatment"),
@@ -318,7 +330,7 @@ class PFASCoCReceiveView(ViewHelpers, BrowserView):
 
     def may_return(self):
         rec = self.record() or {}
-        return rec.get("origin") == cr.FIELD and rec.get("status") == cr.SUBMITTED
+        return rec.get("origin") == cr.FIELD and rec.get("status") == cr.SUBMITTED and not self.read_only()
 
     def _return(self):
         from senaite.pfas import field_receipt
@@ -477,7 +489,7 @@ class PFASCoCReceiveView(ViewHelpers, BrowserView):
     def may_set_range(self):
         """Only the people who edit method profiles open the setting."""
         from senaite.pfas.browser.perms import require_manager
-        return require_manager(api.get_portal())
+        return require_manager(api.get_portal()) and not self.read_only()
 
     @staticmethod
     def _range_text(rng):

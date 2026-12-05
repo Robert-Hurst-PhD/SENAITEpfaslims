@@ -38,9 +38,12 @@ GENESIS = "0" * 64
 # a lot extension is QA's approval of a lot's new expiry (lot_extension.py);
 # a CoC receipt is the corrected receipt date of a received CoC
 # (coc_records), signed by the person who corrects it
-KINDS = ("preparation", "batch_record", "certificate", "lot_extension", "coc_receipt")
+# an extraction form revision is issued with one signature, "issued" (the
+# configuration role's act, so the meaning has no sign right of its own)
+KINDS = ("preparation", "batch_record", "certificate", "lot_extension", "coc_receipt",
+         "extraction_form")
 MEANINGS = ("preparer", "reviewer", "authoriser", "released_interim",
-            "superseded", "withdrawn", "qa_approved", "corrected")
+            "superseded", "withdrawn", "qa_approved", "corrected", "issued")
 # the seal worker rewrites its head file and seals new rows every tick (30
 # s): ten minutes without either means it is not doing its work. The
 # Signatures page and the verifier both judge by this.

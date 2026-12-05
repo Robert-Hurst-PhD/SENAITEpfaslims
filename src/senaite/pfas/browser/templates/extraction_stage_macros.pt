@@ -1,0 +1,342 @@
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:tal="http://xml.zope.org/namespaces/tal"
+      xmlns:metal="http://xml.zope.org/namespaces/metal">
+<body>
+<!--
+  The stage as one frame: its header and each block's card, drawn from the
+  dict extraction_stage.stage_view gives (options/view_data, else a
+  view_data the caller defines on a wrapping element). The guide's form
+  opens between the two macros, so the header is its own macro. The bench
+  data a card needs (the sample card, the homogenisation rows, the ticked
+  checks) still comes from the calling view.
+-->
+<metal:header define-macro="stage-header">
+<tal:vd define="vd options/view_data | view_data; stage vd/stage; design python:vd['mode'] == 'design'">
+        <div tal:attributes="class python:' '.join(c for c in ['eg-stage-header', vd['text_class']] if c);
+                             data-part python:'header' if design else None">
+          <div class="stage-badge"
+               tal:content="python:'Stage {0}'.format(stage.get('order','')) if design else 'Stage {0} of {1}'.format(stage.get('order',''), view.total_stages())"></div>
+          <div class="stage-title" tal:attributes="data-stage-text python:'name' if design else None"
+               tal:content="python:stage.get('name','')"></div>
+          <div class="stage-desc" tal:attributes="data-stage-text python:'instructions' if design else None"
+               tal:content="python:stage.get('description','')"></div>
+          <div class="stage-desc" tal:condition="python:not design and view.is_processing_stage(stage)">
+            This stage is the processing stage: the test portion is taken here.</div>
+          <div class="ef-part-note" tal:condition="design">Part of every stage</div>
+        </div>
+</tal:vd>
+</metal:header>
+
+<metal:stage define-macro="stage">
+<tal:vd define="vd options/view_data | view_data; stage vd/stage; design python:vd['mode'] == 'design'; cells_of cells | python:{}">
+          <div tal:attributes="class python:' '.join(c for c in ['eg-stage-body', vd['text_class'], vd['fold_class']] if c);
+                               data-stage python:(stage.get('id') or 'stage_%s' % stage.get('order', '')) if design else None">
+          <!-- The stage as designed (stage_form.layout): the extraction's blocks at
+               their questions' places, the lab's own questions between them -->
+          <tal:lay tal:repeat="it vd/layout">
+          <tal:b tal:condition="python:it.get('block') == 'samples'">
+  <!-- ── Per-sample table: written to the extraction record's samples rows ── -->
+            <tal:frm tal:condition="vd/columns"
+                     tal:define="bc python:('eg-card ' + it['classes']).strip(); words it/words">
+            <div id="sample-card"
+                 tal:attributes="class bc; data-block python:'samples' if design else None">
+              <h3><span tal:replace="python:it['heading'] or words[0]">Sample amounts</span></h3>
+              <p class="reagent-hint" tal:condition="python:(it['help'] if it['help'] is not None else words[1])"
+                 tal:content="python:it['help'] if it['help'] is not None else words[1]"></p>
+              <p class="reagent-hint eg-range-notice" tal:define="notice vd/notice"
+                 tal:condition="python:notice and not design"><span tal:replace="notice/words"></span>
+                <a class="btn-sm btn-secondary" tal:attributes="href notice/url">Method profile</a></p>
+              <div class="eg-portion" tal:condition="python:vd['entry'] == 'mass' and not design">
+                <span class="pfas-hint" id="portion-taken-label">Portion taken</span>
+                <input type="hidden" id="portion_taken" name="portion_taken" tal:attributes="value vd/portion_taken" />
+                <div class="pfas-seg pfas-seg-sm is-fit" role="group" aria-labelledby="portion-taken-label" aria-required="true"
+                     data-field="data-field" data-quiet="data-quiet" data-input="portion_taken">
+                  <button type="button" class="pfas-seg-item" tal:repeat="c vd/portion_choices"
+                          tal:attributes="data-value python:c[0]; aria-pressed python:'true' if c[0] == vd['portion_taken'] else 'false'"
+                          tal:content="python:c[1]">After homogenisation</button>
+                </div>
+              </div>
+              <div class="eg-port-card" tal:define="pc vd/ports" tal:condition="python:pc and (pc.get('prompt') or pc.get('last_port')) and not design">
+                <p class="reagent-hint eg-port-prompt" tal:condition="pc/prompt" tal:content="pc/prompt"></p>
+                <p class="reagent-hint eg-port-last" tal:condition="pc/last_port" tal:content="pc/last_port"></p>
+              </div>
+              <p class="eg-card-tools" tal:condition="python:vd['final'] and not design">
+                <button type="button" class="btn-sm btn-secondary" data-same-for-all="final_volume_ml">Same for all</button>
+              </p>
+              <p class="eg-card-tools" tal:condition="python:vd['spike_url'] and not design and [c for c in vd['columns'] if c['key'] == 'spike_lot']">
+                <a class="btn-sm btn-secondary" tal:attributes="href vd/spike_url">Extraction worksheet</a>
+              </p>
+              <div class="pfas-scroll-x">
+                <table class="pfas-table pfas-table-form is-sticky-first is-sticky-ends" data-form-layout="1"
+                       tal:attributes="data-entry python:vd['entry'] or None;
+                                       data-check-icons python:__import__('json').dumps(vd['check_icons']) if vd['check_icons'] else None;
+                                       data-chlorine-icons python:__import__('json').dumps(vd['chlorine_icons']);
+                                       data-chlorine-choices python:__import__('json').dumps(vd['chlorine_choices']);
+                                       data-source-icons python:__import__('json').dumps(vd['source_icons'])">
+                  <colgroup>
+                    <col tal:repeat="c vd/columns" tal:attributes="data-col c/key; data-share python:c['share']" />
+                  </colgroup>
+                  <thead><tr>
+                    <th scope="col" tal:repeat="c vd/columns"
+                        tal:attributes="data-col c/key; data-lock python:c['lock'] or None"><span tal:replace="c/label">Sample ID</span>
+                      <span tal:condition="c/lock_html" tal:replace="structure c/lock_html"></span></th>
+                  </tr></thead>
+                  <tbody>
+                    <tr tal:repeat="r vd/rows"
+                        tal:attributes="data-nominal python:(r.get('nominal') or {}).get('amount') if vd['entry'] else None;
+                                        data-low python:(r.get('nominal') or {}).get('low') if vd['entry'] else None;
+                                        data-high python:(r.get('nominal') or {}).get('high') if vd['entry'] else None;
+                                        data-no-portion python:'1' if r.get('no_portion') else None">
+                      <td tal:content="r/sample_id">DEMO-1</td>
+                      <tal:c tal:repeat="c python:vd['columns'][1:]">
+                        <td tal:define="blank python:c['rows'] == 'samples' and r.get('role') not in (None, '', 'Sample')">
+                          <tal:cell tal:define="cell python:cells_of.get(r['sample_id'], {}).get(c['key'], {})">
+                          <span class="eg-cell-text" tal:condition="python:cell.get('text') and (c['key'] != 'check' or r.get('no_portion'))"
+                                tal:content="cell/text">&#8212;</span>
+                          <span class="eg-read-unit" tal:condition="python:c['read_with'] and not blank and not cell.get('text')"
+                                tal:attributes="data-read-with python:None if design else c['read_with'];
+                                                data-read-key python:None if design else (c['read_key'] or None);
+                                                data-unit-col c/unit_key; data-member r/sample_id;
+                                                data-current python:cell.get('unit') or None"
+                                tal:content="python:('Unit from ' + c['read_with']) if design else ''"></span>
+                          <span class="eg-chlorine-result" tal:condition="python:c['draw'] == 'result' and not blank and not cell.get('text')"
+                                tal:attributes="data-state python:cell.get('state') or ''; data-member r/sample_id"
+                                tal:content="structure python:vd['chlorine_icons'].get(cell.get('state')) or u'\u2014'"></span>
+                          <tal:cl tal:condition="python:c['draw'] == 'chlorine' and not blank and not cell.get('text') and not design">
+                          <!-- a chlorine check is chosen from the row's menu; the cell shows the
+                               answer as its icon and posts it from the hidden box -->
+                          <span class="eg-chlorine-mark" tal:attributes="data-chlorine-col c/key"
+                                tal:content="structure python:vd['chlorine_icons'].get(cell.get('state')) or u'\u2014'"></span>
+                          <input type="hidden" tal:attributes="value python:cell.get('value') or None; data-member r/sample_id; data-col c/key" />
+                          </tal:cl>
+                          <select tal:condition="python:c['draw'] == 'port' and vd['ports'] and vd['ports'].get('ports') and not blank and not design"
+                                  class="eg-port-pick pfas-unit-pick"
+                                  tal:attributes="data-member r/sample_id; data-col c/key; aria-label python:'%s, %s' % (c['label'], r['sample_id'])">
+                            <option value="">&#8212;</option>
+                            <option tal:repeat="pt vd/ports/ports" tal:attributes="value pt; selected python:'selected' if cell.get('value') == pt else None" tal:content="pt">1</option>
+                          </select>
+                          <span class="eg-check" tal:condition="python:c['key'] == 'check' and not r.get('no_portion')"
+                                tal:attributes="data-state python:cell.get('state') or ''; data-member r/sample_id"
+                                tal:content="structure python:vd['check_icons'].get(cell.get('state')) or u'\u2014'"></span>
+                          <select tal:condition="python:c.get('derived') == 'typed' and c['key'] == 'amount_unit' and not blank and not cell.get('text')"
+                                  class="eg-unit-pick pfas-unit-pick"
+                                  tal:attributes="data-member r/sample_id; data-col c/key; aria-label python:'%s, %s' % (c['label'], r['sample_id'])">
+                            <option value="" tal:condition="not:cell/value">&#8212;</option>
+                            <option tal:repeat="u python:['g', 'mL']" tal:attributes="value u; selected python:'selected' if cell.get('value') == u else None" tal:content="u">g</option>
+                          </select>
+                          <input type="text" inputmode="decimal" tal:condition="python:not blank and not cell.get('text') and not (c['read_with'] and c['key'] == 'amount_unit') and c['key'] != 'check' and not (c.get('derived') == 'typed' and c['key'] == 'amount_unit') and c['draw'] != 'result' and not (c['draw'] == 'chlorine' and not design) and not (c['draw'] == 'port' and vd['ports'] and vd['ports'].get('ports') and not design)"
+                                 tal:attributes="value python:cell.get('value') or None;
+                                                 class python:'pfas-num' if c.get('derived') else None;
+                                                 readonly python:'readonly' if c.get('derived') == 'worked' else None;
+                                                 placeholder python:cell.get('placeholder') or None;
+                                                 data-member r/sample_id; data-col c/key;
+                                                 disabled python:'disabled' if design else None;
+                                                 tabindex python:'-1' if design else None;
+                                                 aria-label python:'%s, %s' % (c['label'], r['sample_id'])" />
+                          <span class="eg-source" tal:condition="python:cell.get('source') and not design"
+                                tal:attributes="data-method cell/value" tal:content="structure python:vd['source_icons'].get(cell.get('source'))"></span>
+                          </tal:cell>
+                        </td>
+                      </tal:c>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            </tal:frm>
+            <tal:old tal:condition="not:vd/columns">
+            <tal:smp tal:define="card python:__import__('json').loads(view.sample_card_json())"
+                     tal:condition="card/column">
+            <div class="eg-card" id="sample-card">
+              <h3 tal:content="python:{'amount': 'Sample amounts', 'spe_port': 'SPE ports'}.get(card['column'], 'Final extract volumes')">Sample amounts</h3>
+              <p class="reagent-hint" tal:condition="python:card['column'] == 'amount'">Grams for a solid, mL for a water.</p>
+              <p class="reagent-hint" tal:condition="python:card['column'] == 'final_volume_ml'">Each extract's final volume.</p>
+              <table class="pfas-table sample-table" data-col-resize="extraction-guide-sample-table">
+                <thead><tr><th>Sample</th>
+                  <th tal:content="python:'Role' if card['column'] == 'spe_port' else 'Matrix'">Matrix</th>
+                  <th tal:content="python:{'amount': 'Amount', 'spe_port': 'SPE port'}.get(card['column'], 'Final volume (mL)')">Amount</th>
+                  <th tal:condition="python:card['column'] == 'amount'">Unit</th></tr></thead>
+                <tbody id="sample-rows"></tbody>
+              </table>
+              <button type="button" class="btn-sm btn-secondary reagent-add" onclick="addSampleRow()"
+                      tal:condition="python:card['column'] != 'spe_port'">+ Add a sample</button>
+              <input type="hidden" name="samples_json" id="samples_json_field" value="[]" />
+            </div>
+            </tal:smp>
+            </tal:old>
+          </tal:b>
+          <tal:b tal:condition="python:it.get('block') == 'reagents'">
+  <!-- ── Reagent confirmation ── -->
+            <tal:rgs tal:condition="python:stage.get('reagent_roles')"
+                     tal:define="bc python:('eg-card ' + it['classes']).strip()">
+            <div id="reagent-card" tal:attributes="class bc; data-block python:'reagents' if design else None; data-lock python:it['lock'] or None">
+              <h3><span tal:replace="python:it['heading'] or 'Reagents and standards used'">Reagents and standards used</span>
+                <span tal:condition="it/lock_html" tal:replace="structure it/lock_html"></span></h3>
+              <p class="reagent-hint" tal:condition="python:it['help'] is None">Pick the lot you used, or scan its label. Only lots that
+                are in date and not quarantined are listed.</p>
+              <p class="reagent-hint" tal:condition="it/help" tal:content="it/help"></p>
+              <label class="pfas-switch eg-all-lots"><input type="checkbox" onchange="setAllLots(this.checked)" /><span class="pfas-switch-track"></span>List every usable lot</label>
+              <div class="pfas-scroll-x">
+                <table class="pfas-table eg-lots" id="reagent-table" data-col-resize="extraction-guide-reagent-table">
+                  <thead><tr><th scope="col" tal:repeat="h vd/lot_headers" tal:attributes="data-cell python:h[0]" tal:content="python:h[1]">Lot</th></tr></thead>
+                  <tbody id="reagent-rows"></tbody>
+                </table>
+              </div>
+              <div class="eg-receive" id="reagent-receive"></div>
+              <button type="button" class="btn-sm btn-secondary reagent-add"
+                      onclick="addReagentRow('reagent')">+ Add another item</button>
+              <button type="button" class="btn-sm btn-secondary reagent-add"
+                      onclick="scanIntoTable('reagent')">Scan a label</button>
+            </div>
+            </tal:rgs>
+          </tal:b>
+          <tal:b tal:condition="python:it.get('block') == 'consumables'">
+  <!-- ── Consumables, by lot ── -->
+            <tal:cons tal:condition="python:stage.get('consumables')"
+                      tal:define="bc python:('eg-card ' + it['classes']).strip()">
+            <div id="consumable-card" tal:attributes="class bc; data-block python:'consumables' if design else None; data-lock python:it['lock'] or None">
+              <h3><span tal:replace="python:it['heading'] or 'Consumables used'">Consumables used</span>
+                <span tal:condition="it/lock_html" tal:replace="structure it/lock_html"></span></h3>
+              <p class="reagent-hint" tal:condition="python:it['help'] is None">Tubes, vials, syringes and filters are recorded by lot, like reagents.</p>
+              <p class="reagent-hint" tal:condition="it/help" tal:content="it/help"></p>
+              <label class="pfas-switch eg-all-lots"><input type="checkbox" onchange="setAllLots(this.checked)" /><span class="pfas-switch-track"></span>List every usable lot</label>
+              <div class="pfas-scroll-x">
+                <table class="pfas-table eg-lots" id="consumable-table" data-col-resize="extraction-guide-consumable-table">
+                  <thead><tr><th scope="col" tal:repeat="h vd/lot_headers" tal:attributes="data-cell python:h[0]" tal:content="python:h[1]">Lot</th></tr></thead>
+                  <tbody id="consumable-rows"></tbody>
+                </table>
+              </div>
+              <div class="eg-receive" id="consumable-receive"></div>
+              <button type="button" class="btn-sm btn-secondary reagent-add"
+                      onclick="addReagentRow('consumable')">+ Add another consumable</button>
+              <button type="button" class="btn-sm btn-secondary reagent-add"
+                      onclick="scanIntoTable('consumable')">Scan a label</button>
+            </div>
+            </tal:cons>
+          </tal:b>
+          <tal:b tal:condition="python:it.get('block') == 'equipment'">
+  <!-- ── Equipment S/Ns ── -->
+            <tal:eqs tal:condition="python:stage.get('equipment')"
+                     tal:define="bc python:('eg-card ' + it['classes']).strip()">
+            <div tal:attributes="class bc; data-block python:'equipment' if design else None; data-lock python:it['lock'] or None">
+              <h3><span tal:replace="python:it['heading'] or 'Equipment used'">Equipment used</span>
+                <span tal:condition="it/lock_html" tal:replace="structure it/lock_html"></span></h3>
+              <p class="reagent-hint" tal:condition="it/help" tal:content="it/help"></p>
+              <div class="eq-grid" id="eq-grid"></div>
+              <tal:named tal:condition="design">
+                <div class="eq-grid" tal:condition="python:stage.get('equipment_items')">
+                  <span class="pfas-chip" tabindex="0" tal:repeat="ei python:stage.get('equipment_items')"
+                        tal:attributes="data-equip-item ei/uid"><span tal:replace="python:u'%s \u00b7 %s' % (ei.get('name') or u'', ei.get('serial') or u'')">Balance A</span></span>
+                </div>
+                <button type="button" class="btn-sm btn-secondary" data-equip-add="data-equip-add">Add equipment</button>
+              </tal:named>
+            </div>
+            </tal:eqs>
+          </tal:b>
+          <tal:b tal:condition="python:it.get('block') == 'homogenisation'">
+  <!-- ── Each sample's homogenisation (processing stage, H-P4) ── -->
+            <div class="eg-card ef-frame-part" data-block="homogenisation" tal:condition="design">
+              <h3>Homogenisation</h3>
+              <span class="ef-part-note">Placed by the system</span>
+            </div>
+            <tal:hg tal:define="hrows python:[] if design else view.homogenisation_rows()" tal:condition="hrows">
+            <div class="eg-card" id="homogenisation-card">
+              <h3>Homogenisation</h3>
+              <table class="pfas-table" data-col-resize="extraction-guide-2">
+                <thead><tr><th>Sample</th><th>Requested</th><th>Done</th><th>Homogeniser</th>
+                           <th>Composite</th><th>By</th><th>When</th></tr></thead>
+                <tbody>
+                  <tr tal:repeat="h hrows">
+                    <td tal:content="h/sample_id">EGG-0001</td>
+                    <td tal:content="h/requested">IKA mill</td>
+                    <td><span tal:replace="h/method">IKA mill</span>
+                        <div class="cf-hint" tal:condition="h/warning" tal:content="h/warning"></div></td>
+                    <td tal:content="h/unit">Mill 1</td>
+                    <td><span tal:replace="h/composite">Composite of 12 units</span>
+                        <tal:u condition="h/units_combined">(<span tal:replace="h/units_combined">12</span> combined)</tal:u></td>
+                    <td tal:content="h/by">AN1</td>
+                    <td tal:content="h/at">2026-10-06 10:00</td>
+                  </tr>
+                </tbody>
+              </table>
+              <a class="btn-sm btn-secondary" tal:attributes="href string:${view/portal_url}/@@pfas-homogenisation">Homogenisation</a>
+            </div>
+            </tal:hg>
+          </tal:b>
+          <tal:b tal:condition="python:it.get('block') == 'checks'">
+  <!-- ── Checks the method asks to be ticked (stage editor) ── -->
+            <tal:chk tal:define="checks python:[c for c in stage.get('confirmations') or [] if c.strip()]"
+                     tal:condition="checks">
+            <div id="checks-card"
+                 tal:define="ticked python:[] if design else view.stage_confirmed(); bc python:('eg-card ' + it['classes']).strip()"
+                 tal:attributes="class bc; data-block python:'checks' if design else None; data-lock python:it['lock'] or None">
+              <h3><span tal:replace="python:it['heading'] or 'Checks'">Checks</span>
+                <span tal:condition="it/lock_html" tal:replace="structure it/lock_html"></span></h3>
+              <p class="reagent-hint" tal:condition="it/help" tal:content="it/help"></p>
+              <div tal:repeat="c checks"><label class="pfas-switch">
+                <input type="checkbox"
+                       tal:attributes="name string:confirmed_${repeat/c/index}; value c;
+                                       checked python:c in ticked or None" /><span class="pfas-switch-track"></span>
+                <span tal:replace="c">Homogeniser cleaned</span></label></div>
+            </div>
+            </tal:chk>
+          </tal:b>
+          <tal:b tal:condition="python:it.get('block') == 'solutions'">
+  <!-- ── Solutions prepared (if applicable) ── -->
+            <tal:sol tal:condition="python:stage.get('creates_solution', False)"
+                     tal:define="bc python:('eg-card ' + it['classes']).strip()">
+            <div id="solutions-card" tal:attributes="class bc; data-block python:'solutions' if design else None; data-lock python:it['lock'] or None">
+              <h3><span tal:replace="python:it['heading'] or 'Solutions made at this stage'">Solutions made at this stage</span>
+                <span tal:condition="it/lock_html" tal:replace="structure it/lock_html"></span></h3>
+              <p class="reagent-hint" tal:condition="it/help" tal:content="it/help"></p>
+              <div class="pfas-scroll-x">
+                <table class="pfas-table pfas-table-form eg-list is-sticky-ends" data-col-resize="extraction-guide-solutions">
+                  <thead><tr><th scope="col" class="is-fit">Solution</th><th scope="col">Name</th><th scope="col">Lot</th><th scope="col">Concentration</th>
+                    <th scope="col">Volume (mL)</th><th scope="col">Expiry</th><th scope="col">Storage</th></tr></thead>
+                  <tbody id="sol-rows"></tbody>
+                </table>
+              </div>
+              <button type="button" class="btn-sm btn-secondary pfas-add-row" onclick="addSolutionRow()">
+                Make a solution
+              </button>
+            </div>
+            </tal:sol>
+          </tal:b>
+          <tal:b tal:condition="python:it.get('block') == 'pedigree'">
+  <!-- ── Pedigree (spike stages) ── -->
+            <tal:ped tal:condition="python:stage.get('capture_pedigree', False)"
+                     tal:define="bc python:('eg-card ' + it['classes']).strip()">
+            <div id="pedigree-card" tal:attributes="class bc; data-block python:'pedigree' if design else None; data-lock python:it['lock'] or None">
+              <h3><span tal:replace="python:it['heading'] or 'Standard / IS Pedigree'">Standard / IS Pedigree</span>
+                <span tal:condition="it/lock_html" tal:replace="structure it/lock_html"></span></h3>
+              <p class="reagent-hint" tal:condition="python:it['help'] is None">
+                Record the full chain: CRM &rarr; Stock &rarr; Working standard.
+                This becomes the parentage record in the final PDF.
+              </p>
+              <p class="reagent-hint" tal:condition="it/help" tal:content="it/help"></p>
+              <div id="ped-rows"></div>
+              <button type="button" class="btn-sm btn-secondary pfas-add-row"
+                      onclick="addPedigreeStandard()">+ Add a standard</button>
+              <input type="hidden" name="pedigree_json_stage" id="pedigree_hidden" value="{}" />
+            </div>
+            </tal:ped>
+          </tal:b>
+          <tal:q tal:condition="python:it.get('field')">
+            <div tal:define="field python:it['field']"
+                 tal:attributes="class python:(('eg-question' if field.get('type') == 'section' else 'eg-card eg-question') + ' ' + it['classes']).strip();
+                                 data-element python:it['eid'] if design and it['eid'] else None;
+                                 data-lock python:it['lock'] or None">
+              <span class="ef-lock" tal:condition="it/lock_html" tal:replace="structure it/lock_html"></span>
+              <tal:m metal:use-macro="context/@@pfas-record-macros/macros/logbook_field" />
+            </div>
+          </tal:q>
+          </tal:lay>
+          <div class="eg-card ef-frame-part" data-part="actions" tal:condition="design">
+            <span>Recorded by and Complete Stage</span>
+            <span class="ef-part-note">Part of every stage</span>
+          </div>
+          </div>
+</tal:vd>
+</metal:stage>
+</body>
+</html>

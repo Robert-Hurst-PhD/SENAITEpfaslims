@@ -722,6 +722,7 @@
     seg.addEventListener("click", function (e) {
       var item = e.target.closest(".pfas-seg-item");
       if (!item || item.tagName === "A") { return; }   /* a link: the server renders the state */
+      if (item.disabled || item.getAttribute("aria-disabled") === "true") { e.preventDefault(); return; }   /* never chosen */
       e.preventDefault();
       if (seg.hasAttribute("data-field")) {
         writeField(seg, item);
@@ -741,7 +742,8 @@
     });
     seg.addEventListener("keydown", function (e) {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") { return; }
-      var items = Array.prototype.slice.call(seg.querySelectorAll(".pfas-seg-item")).filter(function (x) { return !x.disabled; });
+      var items = Array.prototype.slice.call(seg.querySelectorAll(".pfas-seg-item")).filter(function (x) {
+        return !x.disabled && !x.hidden && x.getAttribute("aria-disabled") !== "true"; });
       var i = items.indexOf(doc.activeElement);
       if (i < 0) { return; }
       var next = items[(i + (e.key === "ArrowRight" ? 1 : items.length - 1)) % items.length];
@@ -1443,6 +1445,30 @@
       t.parentNode.insertBefore(box, t);
       box.appendChild(t);
     }
+    var boxes = area.querySelectorAll(".pfas-scroll-x, .table-wrap");
+    for (var k = 0; k < boxes.length; k++) { watchOverflow(boxes[k]); }
+  }
+  /* A table box shows its scroll shadows only while its table is wider than it
+     (is-overflow); one that fits has none. Re-read when the box or its table
+     changes size (a window resize, the web font arriving, rows added). */
+  function overflowCue(box) {
+    box.classList.toggle("is-overflow", box.scrollWidth > box.clientWidth + 1);
+  }
+  function watchOverflow(box) {
+    if (box.__pfasOverflow) { return; }
+    box.__pfasOverflow = true;
+    overflowCue(box);
+    /* the observer sees the box and its table change size, a window resize included; only a
+       browser without it falls back to one window listener per box */
+    if (window.ResizeObserver) {
+      try {
+        var ro = new window.ResizeObserver(function () { overflowCue(box); });
+        ro.observe(box);
+        if (box.firstElementChild) { ro.observe(box.firstElementChild); }
+        return;
+      } catch (e) {}
+    }
+    window.addEventListener("resize", function () { overflowCue(box); });
   }
   function watchTables() {
     var area = doc.querySelector(".pfas-content-area");
@@ -1540,14 +1566,29 @@
      widths are kept per table (key) in the browser, as a JSON list in the
      order of the headings that carry a handle, every heading but the last
      (null: a column left at its own width). */
-  function initColResize(table, key) {
-    var ths = leafHeadings(table).slice(0, -1), skey = "pfas.cols." + key;
+  /* With a third argument {shares, snap, lastHandle, onEnd} the widths are the
+     form's own: they are seeded from `shares` (a column key to a per cent), every
+     heading takes a handle when lastHandle is set, a drag ends by calling
+     onEnd(column key, share) with the share snapped to `snap` per cent, and
+     nothing is read from or written to the browser. */
+  function initColResize(table, key, opts) {
+    /* no handle on the last column a person sees: the touch dots heading (th.row-plus-cell,
+       not drawn with a mouse) is left out first, or the handle of the heading before it would
+       overhang the table's edge and scroll a table that fits */
+    var heads = leafHeadings(table).filter(function (th) { return !th.classList.contains("row-plus-cell"); });
+    var ths = (opts && opts.lastHandle) ? heads : heads.slice(0, -1), skey = "pfas.cols." + key;
     if (!ths.length || table.__pfasCols) { return; }
     table.__pfasCols = true;
-    var raw = storeGet(skey), kept = null;
+    var raw = opts ? null : storeGet(skey), kept = null;
     try { kept = JSON.parse(raw || "null"); } catch (e) { kept = null; }     /* a kept value that is not JSON */
     /* kept for another set of columns: dropped, never laid on the wrong ones */
     if (!kept || kept.length !== ths.length) { kept = null; }
+    if (opts && opts.shares) {
+      kept = ths.map(function (th) {
+        var sh = opts.shares[th.getAttribute("data-col")];
+        return typeof sh === "number" ? Math.round(table.getBoundingClientRect().width * sh / 100) : null;
+      });
+    }
     /* a column given a width wraps its cells' words: a cell never wraps
        otherwise, and the table never draws a column narrower than its
        longest unwrapped entry (the pinned row names among them) */
@@ -1562,6 +1603,7 @@
       if (typeof w === "number" && w >= COL_MIN) { setWidth(th, w); }
     });
     function save() {
+      if (opts) { return; }
       storeSet(skey, JSON.stringify(ths.map(function (th) {
         var w = parseInt(th.style.width, 10);
         return isFinite(w) ? w : null;
@@ -1592,6 +1634,11 @@
           doc.removeEventListener("pointercancel", stop);
           h.classList.remove("is-dragging");
           save();
+          if (opts && opts.onEnd && ev && ev.type === "pointerup") {
+            var whole = table.getBoundingClientRect().width || 1, snap = opts.snap || 1;
+            var share = Math.round((parseInt(th.style.width, 10) || 0) / whole * 100 / snap) * snap;
+            opts.onEnd(th.getAttribute("data-col"), Math.max(snap, Math.min(60, share)));
+          }
         }
         doc.addEventListener("pointermove", move);
         doc.addEventListener("pointerup", stop);
@@ -1858,7 +1905,8 @@
             ".pfas-switch, .pfas-cell-btn, .pfas-flag, .pfas-seg";
   var NOT_BOX = ".pfas-chips, .pfas-tokens";
   function alignBoxColumns(table) {
-    if (table.__pfasBoxCols || !table.tHead || !table.querySelector("tbody input, tbody select, tbody textarea, tbody .pfas-cell-btn, tbody .pfas-flag, tbody .pfas-seg")) { return; }
+    if (!table || table.__pfasBoxCols || !table.tHead ||
+        !table.querySelector("tbody input, tbody select, tbody textarea, tbody .pfas-cell-btn, tbody .pfas-flag, tbody .pfas-seg")) { return; }
     table.__pfasBoxCols = true;
     leafHeadings(table).forEach(function (th) {
       var span = Number(th.getAttribute("colspan") || 1) || 1, cells = [];
@@ -1871,8 +1919,58 @@
       }
       if (!boxed) { return; }
       th.classList.add("is-box-col");
-      cells.forEach(function (c) { c.classList.add("is-box-col"); });
     });
+    boxRows(table);
+  }
+  /* Each body row not yet done takes its marked columns' mark, in one pass over the rows
+     (spans placed as columnCells places them); a row is done once, so a table whose rows
+     have not changed costs nothing. A row a script draws again is a new row. */
+  function boxRows(table) {
+    var marked = {};
+    leafHeadings(table).forEach(function (th) {
+      if (!th.classList.contains("is-box-col")) { return; }
+      var span = Number(th.getAttribute("colspan") || 1) || 1;
+      for (var k = 0; k < span; k++) { marked[th.__pfasCol + k] = true; }
+    });
+    Array.prototype.forEach.call(table.tBodies || [], function (tb) {
+      var taken = [];
+      Array.prototype.forEach.call(tb.rows, function (tr, r) {
+        taken[r] = taken[r] || {};
+        /* a row already done: only its row spans (kept when it was done) shape the rows below */
+        if (tr.__pfasBoxRow) {
+          (tr.__pfasBoxRow.spans || []).forEach(function (sp) {
+            for (var i = 1; i < sp[2]; i++) {
+              taken[r + i] = taken[r + i] || {};
+              for (var j = 0; j < sp[1]; j++) { taken[r + i][sp[0] + j] = true; }
+            }
+          });
+          return;
+        }
+        var at = 0, spans = [];
+        Array.prototype.forEach.call(tr.cells, function (cell) {
+          while (taken[r][at]) { at++; }
+          var span = Number(cell.getAttribute("colspan") || 1) || 1, down = Number(cell.getAttribute("rowspan") || 1) || 1;
+          if (down > 1) { spans.push([at, span, down]); }
+          for (var i = 1; i < down; i++) {
+            taken[r + i] = taken[r + i] || {};
+            for (var j = 0; j < span; j++) { taken[r + i][at + j] = true; }
+          }
+          var box = false;
+          for (var k = 0; k < span; k++) { if (marked[at + k]) { box = true; } }
+          /* a row name or a list drawn as chips starts at the left, as the first pass has it */
+          if (box && cell.tagName !== "TH" && !cell.querySelector(NOT_BOX)) { cell.classList.add("is-box-col"); }
+          at += span;
+        });
+        tr.__pfasBoxRow = { spans: spans };
+      });
+    });
+  }
+  /* a script that draws rows again asks for their marks (the page's watcher does not walk a
+     marked table again): the table's columns first, then its rows not yet done */
+  function alignBoxes(table) {
+    if (!table) { return; }
+    if (!table.__pfasBoxCols) { alignBoxColumns(table); return; }
+    boxRows(table);
   }
   function initTables(root) {
     root = root || doc;
@@ -2277,9 +2375,12 @@
     var ctl = td.querySelectorAll("input:not([type=hidden]):not([hidden]), select, textarea");
     if (ctl.length !== 1) { return null; }
     var inp = ctl[0];
+    /* a box locked by its fieldset is as disabled as one locked on its own
+       (the disabled property says only the latter): no cell, the locked box */
+    var off = inp.disabled || !!(inp.closest && inp.closest("fieldset[disabled]"));
     /* a number held off by its None box is still a cell */
     var held = inp.disabled && td.querySelector("input.pfas-none-in");
-    if (inp.type !== "number" || inp.readOnly || (inp.disabled && !held) || inp.hidden) { return null; }
+    if (inp.type !== "number" || inp.readOnly || (off && !held) || inp.hidden) { return null; }
     if (inp.classList.contains("no-stepper") || inp.getAttribute("data-stepper") === "off" || inp.getAttribute("data-cell") === "off") { return null; }
     return inp;
   }
@@ -5162,6 +5263,14 @@
     }
     r.appendChild(c);
   }
+  /* the dots cell's width: the touch target (--ctl-h-lg, pfas-tokens.css) where a touch
+     screen draws it, nothing with a mouse (pfas-components.css hides it) */
+  function dotsWidth() {
+    if (!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches)) { return 0; }
+    var cs = window.getComputedStyle ? window.getComputedStyle(doc.documentElement) : null;
+    var v = cs && cs.getPropertyValue ? parseFloat(cs.getPropertyValue("--ctl-h-lg")) : NaN;
+    return isFinite(v) ? v : 0;
+  }
   function rowDots(tr) {
     var table = tr.closest("table");
     if (!table) { return; }
@@ -6138,8 +6247,55 @@
     doc.addEventListener("change", changed);
   }
 
+  /* a capped list (select.pfas-pick) says its whole choice in its title, kept on change; one
+     that can hide its choice (data-pick-show) also says it in full on a line under it
+     (.pfas-pick-value), every time: the option's data-show (a value to check against a label),
+     else its words. A short choice is said twice; a hidden value is the worse fault. */
+  function pickTitle(sel) {
+    var v = sel.value;
+    var o = v ? Array.prototype.filter.call(sel.querySelectorAll("option"), function (x) { return x.value === v; })[0] : null;
+    var words = o ? String(o.textContent || "").replace(/\s+/g, " ").trim() : "";
+    if (words) { sel.setAttribute("title", words); } else { sel.removeAttribute("title"); }
+    var how = sel.getAttribute("data-pick-show");
+    if (!how) { return; }
+    var shown = o ? (o.getAttribute("data-show") || words) : "";
+    var want = shown;
+    var line = sel.nextElementSibling && sel.nextElementSibling.matches(".pfas-pick-value") ? sel.nextElementSibling : null;
+    if (!want) { if (line) { line.parentNode.removeChild(line); } return; }
+    if (!line) {
+      line = el("span", "pfas-pick-value");
+      sel.parentNode.insertBefore(line, sel.nextSibling);
+    }
+    if (line.textContent !== want) { line.textContent = want; }
+  }
+  function picks(root) {
+    Array.prototype.forEach.call((root || doc).querySelectorAll("select.pfas-pick"), pickTitle);
+    if (doc.__pfasPicks) { return; }
+    doc.__pfasPicks = true;
+    doc.addEventListener("change", function (e) {
+      if (e.target && e.target.matches && e.target.matches("select.pfas-pick")) { pickTitle(e.target); }
+    });
+  }
+
+  /* a table with pinned ends (is-sticky-ends) tells its scroll box the pins' widths (--pin-left:
+     its first column; --pin-right: the touch dots), its scroll-padding, so the browser keeps a
+     box it scrolls to clear of them; again on a resize. No script moves the scroll on focus. */
+  function pins(root) {
+    Array.prototype.forEach.call((root || doc).querySelectorAll("table.is-sticky-ends"), function (t) {
+      var box = t.closest(".pfas-scroll-x"), row = t.querySelector("tr"), first = row ? row.firstElementChild : null;
+      if (!box) { return; }
+      box.style.setProperty("--pin-left", Math.round(first ? first.getBoundingClientRect().width : 0) + "px");
+      box.style.setProperty("--pin-right", Math.round(dotsWidth()) + "px");
+    });
+    if (doc.__pfasPins) { return; }
+    doc.__pfasPins = true;
+    if (window.addEventListener) { window.addEventListener("resize", function () { pins(doc); }); }
+  }
+
   function init(root) {
     root = root || doc;
+    picks(root);
+    pins(root);
     lockReadOnly(root);
     initUnsaved();
     var multis = root.querySelectorAll(".pfas-multi"); for (var mi = 0; mi < multis.length; mi++) { initMulti(multis[mi]); }
@@ -6371,7 +6527,7 @@
   /* range, picker, num: one control drawn where init() does not reach (a drawer, outside the content area) */
   window.PFAS.components = { readOnly: { page: readOnlyPage, lock: lockReadOnly, rowActions: rowActions, tile: tileSpec }, muteIf: applyMuteIf, esc: esc, labToday: labToday, labelListSearch: labelListSearch, stripCue: stripCue, init: init, enhance: enhance, theme: theme, drawer: drawer, placePill: placePill, seg: initSeg, wrapTables: wrapTables, sheet: sheet,
                              range: initRange, picker: initPicker, num: makeNum, fields: houseFields, initNavTiles: initNavTiles, resetNavTiles: resetNavTiles,
-                             tables: initTables, initColResize: initColResize, initScrollCue: initScrollCue, switchWord: switchWord,
+                             tables: initTables, alignBoxes: alignBoxes, initColResize: initColResize, initScrollCue: initScrollCue, switchWord: switchWord,
                              hscroll: { init: initHScroll, railBox: railBox, autoSpeed: autoSpeed, scroller: scroller,
                                         place: function () { if (hplace) { hplace(); } }, rail: function () { return hrail; } },
                              inheritMark: inheritMark, help: { open: openHelp, close: closeHelp }, menu: menu,
@@ -6383,7 +6539,7 @@
                                      reset: function () { iconSpecCache = null; } },
                              type: { icon: typeIcon, cell: typeCell, group: typeGroup, label: typeLabel, reset: function () { typeSpecCache = null; } },
                              context: { items: contextItems, init: initContextMenu },
-                             rows: { init: initRowLinks, items: rowItems },
+                             rows: { init: initRowLinks, items: rowItems, dotsWidth: dotsWidth }, picks: picks, pins: pins,
                              tiles: { init: initTiles, open: openTile, spec: tileSpec, act: actOf, press: pressAct },
                              hier: { init: initHierAll, band: band, drawBand: bandOf, select: hierSelect, view: showView },
                              equation: { init: initEquations, draw: drawEquations, open: openEquation } };

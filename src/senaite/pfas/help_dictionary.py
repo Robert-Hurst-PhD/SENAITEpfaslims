@@ -85,7 +85,7 @@ _TAB = {
                     "method-studies", "chart-overlay"),
     "Bench and extraction": ("extraction-batch", "guided-extraction", "traceability", "dilution",
                              "homogenisation", "coc", "expiry-defaults", "certificate-values", "recipes",
-              "batch-records", "extraction-corrections"),
+              "batch-records", "extraction-corrections", "extraction-forms"),
     "Equipment": ("equipment-types", "balance-before-weighing", "temperature-study", "pipette-quarter",
                   "sensor-key"),
     "Instrument runs": ("calibration-decision", "calibration-curve", "curve-origin", "ccv-bracketing", "sequence-export",
@@ -100,8 +100,8 @@ _TAB = {
     "EDD": ("edd-values", "edd-qualifiers", "edd-profiles", "edd-column-mapped", "client-reporting"),
     "Signatures and access": ("sign-rights", "lab-director", "laboratory-page", "people-roles",
                               "time-language", "system-page", "badges", "backups",
-                              "signatures", "signature-ledger"),
-    "Pages and grids": ("navigation", "column-chips", "folded-groups", "help-panel", "system-tour"),
+                              "signatures", "signature-ledger", "read-only-accounts"),
+    "Pages and grids": ("navigation", "column-chips", "folded-groups", "help-panel", "system-tour", "extraction-form"),
 }
 TAB_OF = dict((eid, tab) for tab, ids in _TAB.items() for eid in ids)
 
@@ -562,12 +562,23 @@ ENTRIES = [
              "temperature it is stored at; a fridge or freezer is judged against the range "
              "for what it holds. Nothing is preset: the lab enters each temperature and time. "
              "A matrix with no sample holding time has its Sample holding set to None, "
-             "which reads a dash; a None holding never stops the matrix being removed.",
+             "which reads a dash; a None holding never stops the matrix being removed. "
+             "Beside them, per matrix: Accepted, the range the sample amount must fall in, "
+             "in the nominal's unit; with none, the amount is judged only for slips and its unit. "
+             "Volume measured by, for a nominal in mL: a weighed bottle, which needs a "
+             "balance on the stage that records the amount, or a graduated cylinder. "
+             "Water added, the volume the bench adds to each portion; blank reads Not used. "
+             "pH range, which the bench's readings are judged against; with none, no reading is judged. "
+             "Chlorine check, on: each sample records a primary check, Negative or Positive. "
+             "A Positive primary needs a secondary check, and both Positive mark the "
+             "results matrix not acceptable.",
      "where": [("Matrices tab", "@@pfas-method-profiles")],
      "who": "config",
      "effects": [
          ("Computed for the Chain of Custody gate", P + "browser/data_review.py", "def holding_time_summary"),
          ("No holding time for a matrix", P + "profile_grids.py", "\"No holding time for {0}\""),
+         ("Read per matrix by the bench checks", P + "method_profile_sections.py", "def bench_checks"),
+         ("A weighed bottle needs a balance", P + "method_profile_sections.py", "def check_nominal_profile"),
      ]},
     {"id": "specifications", "term": "Specifications",
      "text": "The recovery windows each method (or a project's batches) is judged "
@@ -1168,8 +1179,10 @@ ENTRIES = [
              "'<worksheet>-<QC><n>'. Once the guided extraction is finalised the "
              "members are read only: QC, parents, levels, amounts, spike lots and "
              "volumes show as text and a save that would change one is refused. "
-             "Only the subtraction blank can still be chosen, until a run is in.",
-     "where": [("Worksheet: Extraction worksheet", "@@pfas-extraction-batch")],
+             "Only the subtraction blank can still be chosen, until a run is in. "
+             "Rotate the blank's port, a Worksheet size setting: on, the blank moves one "
+             "port along on each worksheet on the same manifold.",
+     "where": [("Worksheets", "worksheets")],
      "who": "bench",
      "effects": [
          ("QC populated from the method", P + "extraction_batch.py", "def plan_qc"),
@@ -1269,6 +1282,27 @@ ENTRIES = [
      "effects": [
          ("Required parts checked when issuing", P + "document_templates.py", "def validate(kind, template)"),
      ]},
+    {"id": "extraction-forms", "term": "Extraction forms",
+     "text": "One extraction form per method. Issue a revision to change what the bench fills in: "
+             "each revision is signed and kept as it was issued, with its PDF. The list shows each "
+             "form's status, the revision in force and who signed it. A method with no form is not "
+             "held at release.",
+     "where": [("Extraction Forms", "@@pfas-extraction-forms")],
+     "who": "config",
+     "effects": [
+         ("A form is made from the method's stages", P + "extraction_forms.py", "def new(portal, method_id, profile, who, when)"),
+         ("The revision in force is the newest issued one", P + "extraction_forms.py", "def in_force(portal, method_id)"),
+     ]},
+    {"id": "extraction-form", "term": "Designing an extraction form",
+     "text": "Design the stages as the analyst sees them. Select a question, block or column to set "
+             "its words, width and text size. Locked values are needed for the results: they can be "
+             "moved but not removed. Save the draft, then issue it with a note and your signature.",
+     "where": [("Extraction Forms", "@@pfas-extraction-forms")],
+     "who": "config",
+     "effects": [
+         ("The draft is saved with the problems it has", P + "extraction_forms.py", "def save_draft(portal, method_id, definition, stamp, who, when, profile=None)"),
+         ("What the results need is locked", P + "result_inputs.py", "def needed(profile, matrix=None)"),
+     ]},
     {"id": "expiry-defaults", "term": "Expiry defaults",
      "text": "The shelf life given to a lot whose label states no expiry: a reagent from "
              "its receipt, a mobile phase and any other container from its opening, a "
@@ -1301,8 +1335,8 @@ ENTRIES = [
      "text": "A finalised extraction record is corrected, never edited. Amend changes one fact "
              "to a value the method defines; the original stays on the record with the reason, "
              "and the run is judged again. A wrong or unknown amount added is a re-extraction: "
-             "nothing from those members is reported, their analyses leave the worksheet for the "
-             "next extraction, and a re-extraction is not undone. Send back reopens the members, "
+             "nothing from those samples and QC is reported, their analyses leave the worksheet for the "
+             "next extraction, and a re-extraction is not undone. Send back reopens the samples and QC, "
              "a stage, the run build or the data import. Undo puts the recorded value back in "
              "force; Final Data and Instrument Report are signed off again once the run is "
              "judged. A different person with the reviewer sign right confirms each correction "
@@ -1433,6 +1467,21 @@ ENTRIES = [
          ("Accounts managed only within these limits", P + "role_guard.py", "def may_manage_account"),
          ("The reset e-mail sent under a narrow elevation", P + "role_guard.py", "def send_reset"),
      ]},
+    {"id": "read-only-accounts", "term": "What you may do, and read-only accounts",
+     "text": "My profile lists what your roles let you do, read from the same rules the pages apply. "
+             "Bench work is open to every signed-in lab user: logbooks, extractions and inventory. "
+             "A read-only account reads every page it may open and changes nothing: a shared guest "
+             "account, or an account whose only lab role is the inspector's. The inspector's role "
+             "beside a lab role keeps that lab role's powers. A shared guest account cannot change "
+             "its own password, PIN or picture either, and signs nothing.",
+     "where": [("My profile", "@@pfas-my-profile"), ("People & Roles", "@@pfas-people")],
+     "who": "config",
+     "effects": [
+         ("A read-only account changes nothing", P + "browser/perms.py", "def reads_only"),
+         ("The permissions table read from the pages' own gates", P + "browser/lab_staff.py",
+          "def permissions(self)"),
+         ("A guest account's profile is drawn without a form", P + "browser/lab_staff.py", "def guest(self)"),
+     ]},
     {"id": "time-language", "term": "Time and language",
      "text": "The site language and the laboratory time zone, which is Plone's own setting. Every "
              "time the system shows, prints or reads follows that one zone: a time you type is "
@@ -1481,8 +1530,8 @@ ENTRIES = [
              "signer, meaning, the days it was signed and its state. Sealed and Unsealed say "
              "whether the seal worker has sealed the row; Superseded and Withdrawn say a later "
              "row replaced or took it back; Orphan is a signature whose record no longer exists "
-             "or no longer lists it. Check chain reads the ledger from its first row and says "
-             "where it holds or where it breaks. Export CSV downloads the rows the filters show. "
+             "or no longer lists it. Check signature log checks that no signature row has been changed or "
+             "removed since it was written, and says where it holds or where it breaks. Export CSV downloads the rows the filters show. "
              "Open goes to the signed record. A signature is withdrawn only by its signer, "
              "always with a reason; it then stops counting and the record needs it "
              "given again. The seal worker block says whether the seal key is usable, how many "
@@ -1638,12 +1687,15 @@ ENTRIES = [
     {"id": "equipment-types", "term": "Equipment type obligations",
      "text": "What every instrument of a type owes: how often it is checked, whether "
              "its readings are corrected, whether an external certificate is needed, "
-             "its unit and tolerance. Set on the type, never per page.",
+             "its unit and tolerance. Set on the type, never per page. Each item names the "
+             "units it reads in, chosen from the lab's measurement units on its Equipment "
+             "settings; a reading taken with it is recorded in one of them.",
      "where": [("Equipment Types", "@@pfas-equipment-types")],
      "who": "config",
      "effects": [
          ("Due dates per type", P + "equipment_types.py", "def due(req,"),
          ("Balance tolerance as a percentage of nominal", P + "equipment_types.py", "def within(nominal, actual, pct)"),
+         ("The units an item reads in", P + "equipment_types.py", "def measures_in(raw)"),
      ]},
     {"id": "pipette-quarter", "term": "Pipette calibration due",
      "text": "One calibration in each calendar quarter: a calibration in Q4 2026 makes the "
@@ -1797,7 +1849,7 @@ ENTRIES = [
      "effects": [
          ("The chips above a grid", P + "profile_grids.py", "def _tools(sheet)"),
          ("Widths remembered in this browser", P + "browser/static/pfas-components.js",
-          "function initColResize(table, key)"),
+          "function initColResize(table, key"),
          ("The count of columns out of view", P + "browser/static/pfas-components.js",
           "function initScrollCue(wrap)"),
      ]},

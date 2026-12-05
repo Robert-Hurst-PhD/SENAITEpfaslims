@@ -32,6 +32,7 @@ from Products.Five.browser.pagetemplatefile import ViewPageTemplateFile
 from senaite.pfas import lab_time
 from senaite.pfas.browser.formutil import flatten_form
 from senaite.pfas.uploads import CONTENT_TYPES, content_type_for
+from senaite.pfas.browser.perms import ReaderMixin
 from senaite.pfas.browser.perms import TIER_CONFIG, GateMixin, deny_gated_action, signed_in_name
 from senaite.pfas.holding_time import date_to_iso as _date_to_str, parse_date as _str_to_date
 
@@ -781,7 +782,7 @@ REAGENT_GATES = {
 }
 
 
-class PFASReagentsView(ViewHelpers, GateMixin, BrowserView):
+class PFASReagentsView(ReaderMixin, ViewHelpers, GateMixin, BrowserView):
     """PFAS Reagent Inventory — add, scan, OCR, track, expire."""
 
     template = ViewPageTemplateFile("templates/reagents.pt")
@@ -791,6 +792,10 @@ class PFASReagentsView(ViewHelpers, GateMixin, BrowserView):
     page_title = u"Reagent Inventory"
 
     def __call__(self):
+        # a reader (perms.reads_only) posts nothing here, before any handler
+        refused = self.refused_reader()
+        if refused is not None:
+            return refused
         flatten_form(self.request)
         try:
             _maybe_record_production_since(self._portal())

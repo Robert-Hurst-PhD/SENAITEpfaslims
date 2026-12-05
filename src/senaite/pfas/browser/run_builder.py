@@ -41,7 +41,7 @@ from senaite.pfas.browser.view_helpers import ViewHelpers
 from Products.Five.browser.pagetemplatefile import ViewPageTemplateFile
 from senaite.pfas import lab_time
 from senaite.pfas.browser.formutil import flatten_form
-from senaite.pfas.browser.perms import (MANAGER_ROLES, TIER_CONFIG, deny_gated_action,
+from senaite.pfas.browser.perms import (MANAGER_ROLES, TIER_CONFIG, ReaderMixin, deny_gated_action,
                                         disable_csrf, has_role_at_portal)
 
 logger = logging.getLogger("senaite.pfas.browser.run_builder")
@@ -291,11 +291,14 @@ def analysis_acid_basis(analysis, cache):
             cache[key] = []
     return cache[key]
 
-class PFASRunBuilderView(ViewHelpers, BrowserView):
+class PFASRunBuilderView(ReaderMixin, ViewHelpers, BrowserView):
     template = ViewPageTemplateFile("templates/run_builder.pt")
 
     def __call__(self):
         flatten_form(self.request)
+        refused = self.refused_reader()          # a reader (perms.reads_only) builds nothing
+        if refused is not None:
+            return refused
         action = self.request.form.get("action", "")
         if self.request.method == "POST":
             denied = deny_gated_action(

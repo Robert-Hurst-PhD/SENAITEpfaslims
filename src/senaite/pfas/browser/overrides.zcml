@@ -81,6 +81,38 @@
     override; core's permission. Upgrade note: if core renames the view its
     create redirects to, follow it here.
   -->
+  <!--
+    A sample's pages send a reader (a guest account, the inspector's role
+    alone) to @@pfas-sample-read, the sample read only: core asks for
+    Manage Analysis Requests (Add Analysis for analyses), which the
+    inspector's role does not hold and is not granted. Subclasses of core's
+    views on the PFAS layer, registered zope2.View so a reader reaches them;
+    anyone else is held to core's own permission inside the view and gets
+    core's page. Upgrade note: browser/sample_read.py ReaderSampleRedirect;
+    if core changes these views' permissions, follow them there.
+  -->
+  <browser:page
+      for="bika.lims.interfaces.IAnalysisRequest"
+      name="base_view"
+      class="senaite.pfas.browser.sample_read.PFASSampleBaseView"
+      permission="zope2.View"
+      layer="senaite.pfas.interfaces.ISenaitePFASLayer"
+      />
+  <browser:page
+      for="bika.lims.interfaces.IAnalysisRequest"
+      name="analyses"
+      class="senaite.pfas.browser.sample_read.PFASSampleAnalysesView"
+      permission="zope2.View"
+      layer="senaite.pfas.interfaces.ISenaitePFASLayer"
+      />
+  <browser:page
+      for="bika.lims.interfaces.IAnalysisRequest"
+      name="published_results"
+      class="senaite.pfas.browser.sample_read.PFASSamplePublishedResultsView"
+      permission="zope2.View"
+      layer="senaite.pfas.interfaces.ISenaitePFASLayer"
+      />
+
   <browser:page
       for="bika.lims.interfaces.IWorksheet"
       name="add_analyses"

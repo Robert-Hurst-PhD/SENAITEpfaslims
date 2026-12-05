@@ -4027,6 +4027,7 @@ MATRICES_FORM = "section-matrices"
 MATRICES_REMOVE = ("matrices-remove", "matrix")
 METHOD_ROW = ("method", "All matrices")
 NOMINAL_GROUP = "Nominal amount"
+BENCH_GROUP = "Bench checks"
 RECEIPT_GROUP = "Receipt"
 DEGREES = "°C"
 
@@ -4121,7 +4122,14 @@ def matrices_sheet(profile, env=None):
         columns.append(Column("class", "Matrix class", "select"))
     columns += [Column("factor", "Matrix factor", "num", align="right", min=0),
                 Column("nom", "Amount", "num", align="right", group=NOMINAL_GROUP, min=0),
-                Column("nom-unit", "Unit", "select", group=NOMINAL_GROUP)]
+                Column("nom-unit", "Unit", "select", group=NOMINAL_GROUP),
+                Column("nom-range", "Accepted", "pair", align="right", group=NOMINAL_GROUP, min=0),
+                Column("nom-measure", "Volume measured by", "select", group=NOMINAL_GROUP),
+                Column("bench-water", "Water added", "num", align="right", group=BENCH_GROUP, unit="mL", min=0),
+                Column("bench-ph", "pH range", "pair", align="right", group=BENCH_GROUP, min=0),
+                Column("bench-cl", "Chlorine check", "switch", align="center", group=BENCH_GROUP),
+                Column("bench-noportion", "No test portion for", "text", group=BENCH_GROUP,
+                       title="QC types that take no sample amount, separated by commas, for example MB, LRB")]
     store_scale, receipt_scale = range_scales(profile)
     for key, label, _clock, _st, _h in mps.KEPT:
         columns += [Column("hold-" + key, "Holding", "num", align="right", group=label, unit="days", min=0),
@@ -4145,7 +4153,7 @@ def matrices_sheet(profile, env=None):
             head[col.key] = named_pair(hold_cells, hold_tbl, (col.key[len("store-"):],))
             head[col.key].label = _mx_label(col)
 
-    rows = []
+    rows, hidden = [], []
     for r in coll:
         cells = dict(zip(coll_paths, r["cells"]))
         m = cells["name"]["value"]
@@ -4163,6 +4171,25 @@ def matrices_sheet(profile, env=None):
         out["nom"] = Cell(value, name=name)
         name, value = drawn(nom_cells, nom_tbl, (m,), "unit")
         out["nom-unit"] = Cell(value, name=name, options=list((nom_cells.get(name) or {}).get("choices") or ()))
+        names = tuple(_named(cf, nom_tbl, profile, (m,), p) for p in ("low", "high"))
+        out["nom-range"] = Cell(tuple((nom_cells.get(n) or {}).get("value") or "" for n in names), name=names)
+        name, value = drawn(nom_cells, nom_tbl, (m,), "measured_by")
+        if ((profile.get("nominal_amounts") or {}).get(m) or {}).get("unit") == "g":
+            out["nom-measure"] = Cell("", state="na", title="A volume is measured only for a nominal in mL",
+                                      data={"na-words": "not a volume"})
+        else:
+            out["nom-measure"] = Cell(value, name=name, options=[("", TYPED_WORDS)] + list(mps.MEASURED_BY))
+        # the unit the stored range was entered in, posted back so that a
+        # unit changed with the range left in is refused by the save
+        hidden.append(Cell(mps.stored_range_unit(profile, m), name=_named(cf, nom_tbl, profile, (m,), "range_unit")))
+        name, value = drawn(nom_cells, nom_tbl, (m,), "water_added_ml")
+        out["bench-water"] = Cell(value, name=name)
+        names = tuple(_named(cf, nom_tbl, profile, (m,), p) for p in ("ph_low", "ph_high"))
+        out["bench-ph"] = Cell(tuple((nom_cells.get(n) or {}).get("value") or "" for n in names), name=names)
+        name = _named(cf, nom_tbl, profile, (m,), "chlorine_check")
+        out["bench-cl"] = Cell((nom_cells.get(name) or {}).get("checked"), name=name)
+        name, value = drawn(nom_cells, nom_tbl, (m,), "no_portion")
+        out["bench-noportion"] = Cell(value, name=name)
         for key, _label, _clock, _st, _h in mps.KEPT:
             name, value = drawn(hold_cells, hold_tbl, (key,), m)
             blank = (holds[(key,)].get("placeholders") or {}).get(m)
@@ -4184,12 +4211,14 @@ def matrices_sheet(profile, env=None):
     groups = [Row(METHOD_ROW[0], METHOD_ROW[1], head, selectable=False)]
     add_name, addable = matrices_to_add(profile, env)
     adder = (MATRICES_FORM, add_name, MATRICES_ADD_PICK, "Add a matrix", "Sample Type", addable, "matrix")
-    return Sheet("matrices", columns, rows, groups=groups, form=MATRICES_FORM, adder=adder,
+    return Sheet("matrices", columns, rows, groups=groups, form=MATRICES_FORM, adder=adder, hidden=hidden,
                  remover=MATRICES_REMOVE if removable else None,
                  help=help_dictionary.SECTION_HELP["matrices"])
 
 
 MATRICES_ADD_PICK = "matrices-add-pick"
+# a volume with no way set is typed, as it always was
+TYPED_WORDS = "Typed"
 EDIT_MATRIX_WORDS = "Edit matrix"
 REMOVE_MATRIX_WORDS = "Remove from method"
 RESET_MATRIX_WORDS = "Reset to All matrices"
@@ -4328,6 +4357,8 @@ def _cell_words(col, cell):
         return ("✓" if cell.value else "✗"), None, False
     if col.kind == "select":
         v = _text(cell.value)
+        if not v and col.key == "nom-measure":
+            return TYPED_WORDS, None, False         # a volume with no way set is typed
         return (_label_of(cell.options, v) if v else NOT_SET_WORDS), None, not v
     if col.kind == "chips":
         v = _chips_value(cell)
@@ -4363,7 +4394,9 @@ def _mx_tile(col, cell, of, label, scale=None, unit_cell=None):
         note = FACTOR_NOTE
     elif col.kind == "num" and cell.none and cell.none[1]:
         note = NO_HOLDING
-    band = _band(ends, attrs=[("data-mx-band", True)], scale=scale) if col.kind == "pair" else ""
+    # a band is drawn on a temperature axis only: an amount range and a pH range have none
+    band = (_band(ends, attrs=[("data-mx-band", True)], scale=scale)
+            if col.kind == "pair" and col.key not in ("nom-range", "bench-ph") else "")
     attrs = [("data-mx-col", col.key), ("data-mx-of", of), ("data-mx-unset", "1" if unset else None),
              ("data-mx-label", label)]
     # following All matrices: muted, as a value set to none
@@ -4382,6 +4415,8 @@ def _mx_label(col):
         return "Same-day on ice"
     if col.key == "nom":
         return NOMINAL_GROUP
+    if col.key == "bench-water":
+        return "Water added (mL)"
     if col.key.startswith("hold-"):
         return "{0} holding".format(col.group)
     return col.title or col.label
@@ -4465,7 +4500,7 @@ def render_matrices_list(profile, env=None, sheet=None, groups_of=None):
             label = _mx_label(cols[key])
             scale = store_scale if key.startswith("store-") else receipt_scale if key == "receipt" else None
             tile = _mx_tile(cols[key], cell, r.key, label, scale,
-                            unit_cell=r.cells.get("nom-unit") if key == "nom" else None)
+                            unit_cell=r.cells.get("nom-unit") if key in ("nom", "nom-range") else None)
             tiles.append(tile + (label,))
             if key in dict(MX_TEMP_COLS) and not tile[1]:
                 own.append(label)
@@ -8335,7 +8370,8 @@ def section_summary(profile, env, sid):
         n = len([r for r in rows if r["cells"][0]["value"] != "off"])
         return counted(n, "limit") + " on this method\u2019s certificates"
     if sid == "stages":
-        return counted(len(profile.get("extraction_stages") or []), "stage")
+        held = (env or {}).get("stages_in_force")
+        return counted(len(profile.get("extraction_stages") or [] if held is None else held), "stage")
     if sid == "dilrec":
         v = mps.dilution_recovery(profile)
         return dict(mps.DILUTION_RECOVERIES)[v] if v else DILREC_UNSET

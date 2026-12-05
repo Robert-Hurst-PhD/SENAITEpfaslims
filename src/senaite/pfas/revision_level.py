@@ -52,7 +52,7 @@ _QC_KEYS = ("qc_acceptance", "rule_states", "rule_toggles", "limit_states", "spi
             "receipt_temperature", "storage_temperature", "storage_temperature_processed",
             "storage_temperature_extract", "receipt_temperature_by_matrix", "storage_temperature_by_matrix",
             "storage_temperature_processed_by_matrix", "storage_temperature_extract_by_matrix",
-            "dilution_recovery", "mxb_reference_recovery")
+            "dilution_recovery", "mxb_reference_recovery", "bench_checks")
 # what a reported value is computed or reported with
 _CALC_KEYS = ("engine", "unit_map", "units", "matrix_factors", "salt_adjustment_factors",
               "nominal_amounts", "reporting_limits", "report_format", "regulatory_limits", "dilution",

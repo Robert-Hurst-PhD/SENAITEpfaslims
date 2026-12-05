@@ -65,7 +65,11 @@
     ['reagent_roles', 'Reagent roles', 'csv', 'Separate with commas.'],
     ['equipment', 'Equipment with a serial number', 'csv', 'Separate with commas.'],
     ['consumables', 'Consumables recorded by lot', 'csv', 'Separate with commas.'],
+    ['quantities', 'Quantities', 'quantities', 'One amount per matrix. An empty box presets nothing; Not used says the role is left out for that matrix.'],
     ['captures_samples', 'Records per sample', 'choice', ''],
+    ['member_columns', 'Per-member columns', 'columns', 'Recorded for every member beside the capture.'],
+    ['final_volume_ml', 'Final volume target', 'decimal', 'In mL. Each final extract volume is judged against it.'],
+    ['equipment_matrices', 'Used for matrices', 'equipment_matrices', 'A piece of equipment left out of a matrix is not asked for on that matrix.'],
     ['confirmations', 'Checks the chemist ticks', 'lines', 'One per line.'],
     ['creates_solution', 'Creates solution', 'switch', 'Records a new in-house Prepared Standard lot.'],
     ['capture_pedigree', 'Capture standard pedigree', 'switch', 'Records which prepared-standard lots were spiked.'],
@@ -92,6 +96,77 @@
     return STAGE_CAPTURES.some(function(o) { return o[0] === c; }) ? c : '';
   }
 
+  /* ── quantities, per-member columns, final volume target and equipment per
+     matrix: the four keys the drawer adds (stage_quantities.py holds the rules) */
+  var STAGE_UNITS = ['mL', '\u00b5L', 'g', 'each'];
+  var STAGE_BASES = [['member', 'Per member'], ['worksheet', 'Per worksheet']];
+  var STAGE_KINDS = [['reagent', 'Reagent'], ['native_spike', 'Native spike'],
+                     ['surrogate', 'Surrogate'], ['internal_standard', 'Internal standard']];
+  var STAGE_COLUMN_WORDS = { water_added: 'Water added', ph: 'pH', chlorine: 'Chlorine check' };
+  var IS_VOLUME = 'is_volume:';
+  function plainObject(v) { return v && typeof v === 'object' && !Array.isArray(v); }
+  function cloneJson(v) { return JSON.parse(JSON.stringify(v)); }
+  /* a number as stored or typed, null when blank or not a number */
+  function stageNumber(v) {
+    var n = typeof v === 'number' ? v : parseFloat(stageText(v));
+    return isFinite(n) ? n : null;
+  }
+  function stageQuantities(v) {
+    var out = {};
+    if (plainObject(v)) {
+      Object.keys(v).forEach(function(k) { if (plainObject(v[k])) { out[k] = cloneJson(v[k]); } });
+    }
+    return out;
+  }
+  function stageEquipment(v) {
+    var out = {};
+    if (plainObject(v)) {
+      Object.keys(v).forEach(function(k) { if (Array.isArray(v[k])) { out[k] = v[k].slice(); } });
+    }
+    return out;
+  }
+  /* the matrices of the method: the page names them (MP_MATRICES, or the
+     list's data-matrices); none known draws no amount boxes */
+  function stageMatrices() {
+    var m = window.MP_MATRICES;
+    if (!Array.isArray(m)) {
+      var list = document.getElementById('stage-list');
+      try { m = JSON.parse((list && list.getAttribute('data-matrices')) || '[]'); } catch (e) { m = []; }
+    }
+    return Array.isArray(m) ? m.map(stageText).filter(Boolean) : [];
+  }
+  /* the per-member columns a stage can record, for the roles it lists */
+  function columnOptions(roles) {
+    var out = Object.keys(STAGE_COLUMN_WORDS).map(function(k) { return [k, STAGE_COLUMN_WORDS[k]]; });
+    roles.forEach(function(r) { out.push([IS_VOLUME + r, 'IS volume: ' + r]); });
+    return out;
+  }
+  /* the quantities of the names the stage lists: a role taken off the list
+     takes its row with it; a matrix the method no longer holds is dropped */
+  function pruneQuantities(q, names, matrices) {
+    var out = {};
+    names.forEach(function(n) {
+      var e = q[n];
+      if (!plainObject(e)) { return; }
+      var amounts = {};
+      Object.keys(plainObject(e.amounts) ? e.amounts : {}).forEach(function(m) {
+        if (!matrices.length || matrices.indexOf(m) >= 0) { amounts[m] = e.amounts[m]; }
+      });
+      e = cloneJson(e);
+      e.amounts = amounts;
+      out[n] = e;
+    });
+    return out;
+  }
+  function pruneEquipment(em, labels, matrices) {
+    var out = {};
+    labels.forEach(function(l) {
+      if (!Array.isArray(em[l])) { return; }
+      out[l] = matrices.length ? em[l].filter(function(m) { return matrices.indexOf(m) >= 0; }) : em[l].slice();
+    });
+    return out;
+  }
+
   /* The keys a stage is saved with, read from the stage: the list the
      extraction, its log and the review read (stage_form.DERIVED_KEYS,
      sample_table.STAGE_KEY) and the guide's name, order and image. */
@@ -109,7 +184,11 @@
       creates_solution: !!s.creates_solution,
       capture_pedigree: !!s.capture_pedigree,
       media:            stageText(s.media),
-      media_alt:        stageText(s.media_alt)
+      media_alt:        stageText(s.media_alt),
+      quantities:       stageQuantities(s.quantities),
+      member_columns:   splitCsv(s.member_columns),
+      final_volume_ml:  stageNumber(s.final_volume_ml),
+      equipment_matrices: stageEquipment(s.equipment_matrices)
     };
   }
 
@@ -221,6 +300,25 @@
       input.setAttribute('min', '1');
       input.setAttribute('step', '1');
       input.value = stageText(s[key]);
+    } else if (kind === 'decimal') {
+      /* a figure in mL, any decimals; the stepper is the number box's */
+      input = stageEl('input');
+      input.type = 'number';
+      input.setAttribute('min', '0');
+      input.setAttribute('step', 'any');
+      input.setAttribute('data-step', '1');
+      input.value = stageText(s[key]);
+      lab.setAttribute('data-for', key);
+      ctl.setAttribute('data-for', key);
+    } else if (kind === 'quantities' || kind === 'columns' || kind === 'equipment_matrices') {
+      /* held as text in a hidden box; the drawn controls write it */
+      input = stageEl('input');
+      input.type = 'hidden';
+      if (kind === 'quantities') { input.value = JSON.stringify(stageQuantities(s[key])); }
+      else if (kind === 'columns') { input.value = splitCsv(s[key]).join(','); }
+      else { input.value = JSON.stringify(stageEquipment(s[key])); }
+      lab.className += ' is-wide';
+      ctl.className += ' is-wide';
     } else if (kind === 'image') {
       input = stageEl('input', 'mp-stage-file');
       input.type = 'file';
@@ -246,6 +344,13 @@
       if (comps && comps.switchWord) { comps.switchWord(input); }
     } else if (kind === 'image') {
       stageImage(ctl, input, s);
+    } else if (kind === 'quantities' || kind === 'columns' || kind === 'equipment_matrices') {
+      var box = stageEl('div', 'mp-qty-' + kind);
+      box.setAttribute('role', 'group');
+      box.setAttribute('aria-label', f[1]);
+      ctl.appendChild(input);
+      ctl.appendChild(box);
+      input._box = box;
     } else {
       ctl.appendChild(input);
     }
@@ -352,8 +457,199 @@
       creates_solution: getBool('creates_solution'),
       capture_pedigree: getBool('capture_pedigree'),
       media:            get('media'),
-      media_alt:        get('media_alt')
+      media_alt:        get('media_alt'),
+      quantities:       pruneQuantities(readJson(get('quantities'), {}), splitCsv(get('reagent_roles')).concat(splitCsv(get('consumables'))), stageMatrices()),
+      member_columns:   chosenColumns(splitCsv(get('member_columns')), splitCsv(get('reagent_roles'))),
+      /* a target belongs to the final volume capture only */
+      final_volume_ml:  get('captures_samples') === 'final_volume' ? stageNumber(get('final_volume_ml')) : null,
+      equipment_matrices: pruneEquipment(readJson(get('equipment_matrices'), {}), splitCsv(get('equipment')), stageMatrices())
     };
+  }
+  function readJson(text, fallback) {
+    try { var v = JSON.parse(text); return plainObject(v) ? v : fallback; } catch (e) { return fallback; }
+  }
+  /* the columns chosen that the stage can record, in the list's order */
+  function chosenColumns(picked, roles) {
+    return columnOptions(roles).map(function(o) { return o[0]; }).filter(function(k) { return picked.indexOf(k) >= 0; });
+  }
+
+  /* A choice drawn as buttons that stay pressed: pressing one adds or
+     removes its value; `value` returns the chosen ones, in the options' order. */
+  function toggleChips(box, options, picked, onChange) {
+    box.textContent = '';
+    options.forEach(function(o) {
+      var b = stageEl('button', 'btn-sm btn-secondary mp-chip', o[1]);
+      b.type = 'button';
+      b.setAttribute('data-value', o[0]);
+      b.setAttribute('aria-pressed', picked.indexOf(o[0]) >= 0 ? 'true' : 'false');
+      b.addEventListener('click', function() {
+        b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+        onChange(Array.prototype.filter.call(box.querySelectorAll('button'), function(x) {
+          return x.getAttribute('aria-pressed') === 'true';
+        }).map(function(x) { return x.getAttribute('data-value'); }));
+      });
+      box.appendChild(b);
+    });
+  }
+
+  /* Quantities: a block per listed role or consumable, redrawn when the
+     lists change. Its unit (of one kind), basis, kind, then one amount per
+     matrix with a Not used box. An entry is written once a control is
+     touched; the model keeps a role taken off the list until Done, so
+     typing the name again brings its row back. */
+  function drawQuantities(form, hidden) {
+    var box = hidden._box, model = readJson(hidden.value, {}), matrices = stageMatrices();
+    var val = function(f) { var el = form.querySelector('[data-field="' + f + '"]'); return el ? el.value : ''; };
+    var names = splitCsv(val('reagent_roles')).concat(splitCsv(val('consumables')));
+    box.textContent = '';
+    function write() { hidden.value = JSON.stringify(model); }
+    function entry(name) {
+      if (!plainObject(model[name])) { model[name] = { unit: 'mL', basis: 'member', kind: 'reagent', amounts: {} }; }
+      if (!plainObject(model[name].amounts)) { model[name].amounts = {}; }
+      return model[name];
+    }
+    if (!names.length) {
+      box.appendChild(stageEl('span', 'hint', 'List a reagent role or a consumable to give it an amount.'));
+    }
+    names.forEach(function(name) {
+      var cur = plainObject(model[name]) ? model[name] : {};
+      var block = stageEl('div', 'mp-qty-role');
+      block.setAttribute('data-name', name);
+      block.setAttribute('role', 'group');
+      block.setAttribute('aria-label', name);
+      block.appendChild(stageEl('strong', 'mp-qty-name', name));
+      if (form._draftOnly && form._draftOnly[name]) { block.appendChild(stageEl('span', 'hint', 'In the draft')); }
+      var unit = stageEl('select');
+      unit.setAttribute('aria-label', name + ' unit');
+      unit.setAttribute('data-q', 'unit');
+      STAGE_UNITS.forEach(function(u) { var o = stageEl('option', '', u); o.value = u; unit.appendChild(o); });
+      unit.value = STAGE_UNITS.indexOf(cur.unit) >= 0 ? cur.unit : 'mL';
+      unit.addEventListener('change', function() { entry(name).unit = unit.value; write(); });
+      block.appendChild(unit);
+      var seg = stageEl('div', 'pfas-seg pfas-seg-sm is-fit');
+      seg.setAttribute('role', 'group');
+      seg.setAttribute('data-quiet', 'data-quiet');
+      seg.setAttribute('aria-label', name + ' basis');
+      var basis = STAGE_BASES.some(function(b) { return b[0] === cur.basis; }) ? cur.basis : 'member';
+      STAGE_BASES.forEach(function(b) {
+        var item = stageEl('button', 'pfas-seg-item', b[1]);
+        item.type = 'button';
+        item.setAttribute('data-value', b[0]);
+        item.setAttribute('aria-pressed', b[0] === basis ? 'true' : 'false');
+        item.addEventListener('click', function() {
+          Array.prototype.forEach.call(seg.querySelectorAll('.pfas-seg-item'), function(x) {
+            x.setAttribute('aria-pressed', x === item ? 'true' : 'false');
+          });
+          entry(name).basis = b[0];
+          write();
+        });
+        seg.appendChild(item);
+      });
+      block.appendChild(seg);
+      var kind = stageEl('select');
+      kind.setAttribute('aria-label', name + ' kind');
+      kind.setAttribute('data-q', 'kind');
+      STAGE_KINDS.forEach(function(k) { var o = stageEl('option', '', k[1]); o.value = k[0]; kind.appendChild(o); });
+      kind.value = STAGE_KINDS.some(function(k) { return k[0] === cur.kind; }) ? cur.kind : 'reagent';
+      kind.addEventListener('change', function() { entry(name).kind = kind.value; write(); });
+      block.appendChild(kind);
+      matrices.forEach(function(m) {
+        var row = stageEl('div', 'mp-qty-matrix');
+        row.setAttribute('data-matrix', m);
+        row.appendChild(stageEl('span', 'mp-qty-matrix-name', m));
+        var amount = stageEl('input');
+        amount.type = 'number';
+        amount.setAttribute('min', '0');
+        amount.setAttribute('step', 'any');
+        amount.setAttribute('data-step', '1');
+        amount.setAttribute('data-q', 'amount');
+        amount.setAttribute('aria-label', name + ' amount for ' + m);
+        var held = (cur.amounts || {})[m];
+        var none = held === 'none';
+        amount.value = none || held === undefined || held === null ? '' : String(held);
+        amount.disabled = none;
+        var off = stageEl('label', 'mp-qty-none');
+        var tick = stageEl('input');
+        tick.type = 'checkbox';
+        tick.setAttribute('data-q', 'none');
+        tick.setAttribute('aria-label', name + ' not used for ' + m);
+        tick.checked = none;
+        off.appendChild(tick);
+        off.appendChild(stageEl('span', '', 'Not used'));
+        function set() {
+          var e = entry(name);
+          if (tick.checked) { e.amounts[m] = 'none'; }
+          else {
+            var n = stageNumber(amount.value);
+            if (n === null) { delete e.amounts[m]; } else { e.amounts[m] = n; }
+          }
+          amount.disabled = tick.checked;
+          write();
+        }
+        amount.addEventListener('input', set);
+        amount.addEventListener('change', set);
+        tick.addEventListener('change', set);
+        row.appendChild(amount);
+        row.appendChild(off);
+        block.appendChild(row);
+      });
+      box.appendChild(block);
+    });
+    if (names.length && !matrices.length) {
+      box.appendChild(stageEl('span', 'hint', 'The method has no matrices yet, so there is no amount to set.'));
+    }
+  }
+
+  /* what the lists decide: the columns offered and the equipment drawn, the
+     quantity rows and the final volume target's visibility; redrawn as the
+     fields they follow change */
+  function stageLinks(form, inputs) {
+    var get = function(f) { return inputs[f] ? inputs[f].value : ''; };
+    function columns() {
+      var h = inputs.member_columns, roles = splitCsv(get('reagent_roles'));
+      toggleChips(h._box, columnOptions(roles), splitCsv(h.value), function(list) { h.value = list.join(','); });
+      h.value = chosenColumns(splitCsv(h.value), roles).join(',');
+    }
+    function equipment() {
+      var h = inputs.equipment_matrices, box = h._box, matrices = stageMatrices();
+      var model = readJson(h.value, {}), labels = splitCsv(get('equipment'));
+      box.textContent = '';
+      if (!labels.length) { box.appendChild(stageEl('span', 'hint', 'List equipment with a serial number first.')); return; }
+      if (!matrices.length) { box.appendChild(stageEl('span', 'hint', 'The method has no matrices yet.')); return; }
+      labels.forEach(function(label) {
+        var row = stageEl('div', 'mp-eq-matrices');
+        row.setAttribute('role', 'group');
+        row.setAttribute('aria-label', label);
+        row.appendChild(stageEl('strong', 'mp-eq-name', label));
+        if (form._draftOnly && form._draftOnly[label]) { row.appendChild(stageEl('span', 'hint', 'In the draft')); }
+        var chips = stageEl('span', 'mp-chips');
+        var picked = Array.isArray(model[label]) ? model[label] : matrices;
+        toggleChips(chips, matrices.map(function(m) { return [m, m]; }), picked, function(list) {
+          /* every matrix chosen is the same as no entry */
+          if (list.length === matrices.length) { delete model[label]; } else { model[label] = list; }
+          h.value = JSON.stringify(model);
+        });
+        row.appendChild(chips);
+        box.appendChild(row);
+      });
+    }
+    function volume() {
+      var on = get('captures_samples') === 'final_volume';
+      Array.prototype.forEach.call(form.querySelectorAll('[data-for="final_volume_ml"]'), function(n) { n.hidden = !on; });
+    }
+    var follow = function(field, fn) {
+      var el = inputs[field];
+      if (!el) { return; }
+      el.addEventListener('change', fn);
+    };
+    follow('reagent_roles', function() { drawQuantities(form, inputs.quantities); columns(); });
+    follow('consumables', function() { drawQuantities(form, inputs.quantities); });
+    follow('equipment', equipment);
+    follow('captures_samples', volume);
+    drawQuantities(form, inputs.quantities);
+    columns();
+    equipment();
+    volume();
   }
 
   /* One stage's drawer, titled with its name; `row` null opens a new
@@ -362,6 +658,7 @@
   function openStageDrawer(row) {
     var comps = window.PFAS && window.PFAS.components, drawer = comps ? comps.drawer : null;
     if (!drawer) { return; }
+    if (row && formIssued()) { openFactDrawer(row); return; }
     var s = row ? (row._stored || {}) : {};
     var at = row ? stageRows().indexOf(row) : stageRows().length;
     /* the stage as the table shows it; a new one comes last */
@@ -377,6 +674,7 @@
     var form = stageEl('div', 'cf-settings mp-stage-form');
     var inputs = {};
     STAGE_FIELDS.forEach(function(f) { inputs[f[0]] = stageField(form, f, shown); });
+    stageLinks(form, inputs);
     var orderIn = inputs.order, idIn = inputs.id, shownOrder = orderIn.value;
     /* a value the list cannot take is refused here, with its reason under
        its box: an id the list already has, an order that is no place */
@@ -434,6 +732,7 @@
       /* every key in the place the list saves it, then the drawer's values:
          a Done with nothing edited leaves the list as it was */
       Object.assign(next, base, edited);
+      dropEmptyFacts(next, s);
       if (target) {
         target._stored = next;
       } else {
@@ -465,6 +764,194 @@
     drawer.open(row ? (base.name || 'Stage ' + base.order) : 'New stage', form,
                 { footer: foot, cls: 'is-dialog', focus: inputs.name,
                   opener: row || document.getElementById('stage-add') });
+  }
+
+  /* ── the stages of an issued extraction form ─────────────────────────
+     Once a revision of the form is issued, the form owns the stage: its
+     name, order, roles, equipment, consumables and questions. The page
+     draws the stages in force (window.MP_STAGES_IN_FORCE) read-only, and
+     the drawer sets the method's facts only: quantities, the final volume
+     target and equipment by matrix. The list posts those keys and the
+     stage id, nothing else. */
+  function formIssued() { return window.MP_FORM_ISSUED === true; }
+  function stagesInForce() { return Array.isArray(window.MP_STAGES_IN_FORCE) ? window.MP_STAGES_IN_FORCE : []; }
+  function stageById(list, id) {
+    return (Array.isArray(list) ? list : []).filter(function(x) { return plainObject(x) && stageText(x.id) === id; })[0] || null;
+  }
+  /* {old label: new label} the form's renames carry on a stage */
+  function stageRenames(id) {
+    var all = window.MP_RENAMES;
+    return plainObject(all) && plainObject(all[id]) ? all[id] : {};
+  }
+  /* the stages in force with the method's facts as stored: the form's own
+     list has already moved a renamed label's facts, and a save must not
+     follow a rename the person has not asked for */
+  function stagesWithStoredFacts() {
+    var stored = [];
+    try { stored = JSON.parse(document.getElementById('extraction_stages_json').value || '[]'); } catch (e) { stored = []; }
+    return stagesInForce().map(function(s) {
+      var out = Object.assign({}, s), mine = stageById(stored, stageText(s.id));
+      STAGE_FACT_KEYS.forEach(function(key) {
+        delete out[key];
+        if (mine && Object.prototype.hasOwnProperty.call(mine, key)) { out[key] = cloneJson(mine[key]); }
+      });
+      return out;
+    });
+  }
+  var STAGE_FACT_KEYS = ['quantities', 'final_volume_ml', 'equipment_matrices'];
+  var STAGE_LIST_KEYS = ['reagent_roles', 'consumables', 'equipment'];
+
+  /* the facts kept for a name no stage uses (not in force, not in the
+     draft, not an older label of a renamed one): listed, kept until removed */
+  function stageOrphans(form, model) {
+    var known = {};
+    STAGE_LIST_KEYS.forEach(function(key) {
+      splitCsv((form.querySelector('[data-field="' + key + '"]') || {}).value).forEach(function(n) { known[n] = true; });
+    });
+    var renames = stageRenames(form.getAttribute('data-stage')), out = [];
+    [['quantities', 'Quantities'], ['equipment_matrices', 'Used for matrices']].forEach(function(w) {
+      Object.keys(model[w[0]]).forEach(function(n) {
+        if (!known[n] && !(n in renames)) { out.push({ key: w[0], what: w[1], name: n }); }
+      });
+    });
+    return out;
+  }
+
+  /* the facts the drawer sets, pruned: an amount or a use for a matrix the
+     method no longer holds goes, and the final volume target stays only
+     where the stage in force records the final extract volume. A fact kept
+     for a name no stage uses stays until it is removed. */
+  function issuedValues(form, id) {
+    var field = function(f) { var el = form.querySelector('[data-field="' + f + '"]'); return el ? el.value : ''; };
+    var frozen = stageById(stagesInForce(), id) || {};
+    var q = readJson(field('quantities'), {}), em = readJson(field('equipment_matrices'), {});
+    return {
+      quantities: pruneQuantities(q, Object.keys(q), stageMatrices()),
+      final_volume_ml: frozen.captures_samples === 'final_volume' ? stageNumber(field('final_volume_ml')) : null,
+      equipment_matrices: pruneEquipment(em, Object.keys(em), stageMatrices())
+    };
+  }
+
+  /* the stage in force, its facts only */
+  function openFactDrawer(row) {
+    var drawer = window.PFAS.components.drawer;
+    var s = row._stored || {}, k = stageKeys(s, stageRows().indexOf(row)), drafted = stageById(window.MP_DRAFT_STAGES, k.id);
+    var shown = Object.assign({}, s), draftOnly = {};
+    STAGE_LIST_KEYS.forEach(function(key) {
+      var held = splitCsv(s[key]), more = splitCsv(drafted && drafted[key]).filter(function(n) { return held.indexOf(n) < 0; });
+      more.forEach(function(n) { draftOnly[n] = true; });
+      shown[key] = held.concat(more);
+    });
+    var form = stageEl('div', 'cf-settings mp-stage-form'), inputs = {};
+    form.setAttribute('data-stage', k.id);
+    form._draftOnly = draftOnly;
+    form.appendChild(stageEl('p', 'hint', 'This stage belongs to the issued form. Its roles, equipment and questions change in Extraction Forms; set the method’s facts here.'));
+    ['reagent_roles', 'equipment', 'consumables', 'captures_samples', 'quantities', 'final_volume_ml', 'equipment_matrices'].forEach(function(key) {
+      var f = STAGE_FIELDS.filter(function(x) { return x[0] === key; })[0];
+      inputs[key] = stageField(form, f, shown);
+      if (STAGE_LIST_KEYS.indexOf(key) >= 0 || key === 'captures_samples') { inputs[key].disabled = true; }
+    });
+    /* the columns belong to the form: kept, never drawn as a choice */
+    inputs.member_columns = stageEl('input');
+    inputs.member_columns._box = stageEl('div');
+    inputs.member_columns.value = splitCsv(s.member_columns).join(',');
+    stageLinks(form, inputs);
+    var notes = stageEl('div', 'is-wide');
+    form.appendChild(notes);
+    function redraw() {
+      ['reagent_roles', 'equipment'].forEach(function(key) { inputs[key].dispatchEvent(new Event('change', { bubbles: true })); });
+      drawNotes();
+    }
+    function model() {
+      return { quantities: readJson(inputs.quantities.value, {}), equipment_matrices: readJson(inputs.equipment_matrices.value, {}) };
+    }
+    function put(m) {
+      inputs.quantities.value = JSON.stringify(m.quantities);
+      inputs.equipment_matrices.value = JSON.stringify(m.equipment_matrices);
+      redraw();
+    }
+    /* a fact kept under an older label that the form renamed: moved on request,
+       and a fact already under the new label wins (the old one is then an orphan) */
+    function drawNotes() {
+      notes.textContent = '';
+      var m = model(), renames = stageRenames(k.id);
+      Object.keys(renames).forEach(function(old) {
+        var now = renames[old];
+        if (!(old in m.quantities) && !(old in m.equipment_matrices)) { return; }
+        var line = stageEl('div', 'hint');
+        line.appendChild(stageEl('span', '', 'Kept under ‘' + old + '’; this form calls it ‘' + now + '’.'));
+        var move = stageEl('button', 'btn-sm btn-secondary', 'Follow a rename');
+        move.type = 'button';
+        move.addEventListener('click', function() {
+          var cur = model();
+          ['quantities', 'equipment_matrices'].forEach(function(key) {
+            if (old in cur[key] && !(now in cur[key])) { cur[key][now] = cur[key][old]; delete cur[key][old]; }
+          });
+          put(cur);
+        });
+        line.appendChild(move);
+        notes.appendChild(line);
+      });
+      stageOrphans(form, m).forEach(function(o) {
+        var line = stageEl('div', 'hint');
+        line.appendChild(stageEl('span', '', o.what + ' for ‘' + o.name + '’ at stage ' + k.order + ': no stage uses it'));
+        var drop = stageEl('button', 'btn-sm btn-secondary', 'Remove');
+        drop.type = 'button';
+        drop.setAttribute('aria-label', 'Remove ' + o.what.toLowerCase() + ' for ' + o.name);
+        drop.addEventListener('click', function() {
+          var cur = model();
+          delete cur[o.key][o.name];
+          put(cur);
+        });
+        line.appendChild(drop);
+        notes.appendChild(line);
+      });
+      if (!notes.firstChild) { notes.hidden = true; } else { notes.hidden = false; }
+    }
+    drawNotes();
+    var foot = stageEl('div', 'pfas-drawer-actions mp-stage-actions');
+    var done = stageEl('button', 'btn btn-primary', 'Done');
+    var cancel = stageEl('button', 'btn btn-secondary', 'Cancel');
+    done.type = 'button';
+    cancel.type = 'button';
+    foot.appendChild(done);
+    foot.appendChild(cancel);
+    done.addEventListener('click', function() {
+      var next = Object.assign({}, s, issuedValues(form, k.id));
+      dropEmptyFacts(next, s);
+      row._stored = next;
+      drawStageRow(row);
+      stagesEdited();
+      drawer.close();
+    });
+    cancel.addEventListener('click', function() { drawer.close(); });
+    drawer.open(k.name || 'Stage ' + k.order, form, { footer: foot, cls: 'is-dialog', focus: inputs.quantities, opener: row });
+  }
+
+  /* the list as an issued form's method saves it: each stage's id and the
+     facts it holds, nothing the form owns */
+  function syncIssuedJson(hidden) {
+    var result = [];
+    stageRows().forEach(function(row) {
+      var stored = row._stored || {}, one = { id: stageText(stored.id) };
+      STAGE_FACT_KEYS.forEach(function(key) {
+        if (Object.prototype.hasOwnProperty.call(stored, key)) { one[key] = stored[key]; }
+      });
+      result.push(one);
+    });
+    hidden.value = JSON.stringify(result, null, 2);
+  }
+
+  /* a stage only the draft holds: greyed, with the reason, and never saved */
+  function addDraftRow(s) {
+    var row = stageEl('tr', 'mp-stage-draft');
+    var order = stageEl('td', 'hint', stageText(s.order));
+    var name = stageEl('td', 'hint', stageText(s.name));
+    var why = stageEl('td', 'hint', 'Set its method facts once the form revision that adds it is issued');
+    why.setAttribute('colspan', '3');
+    row.setAttribute('aria-disabled', 'true');
+    [order, name, why].forEach(function(td) { row.appendChild(td); });
+    document.getElementById('stage-list').appendChild(row);
   }
 
   /* the ids of the other stages, as the list saves them */
@@ -514,11 +1001,29 @@
     });
   }
 
+  /* the four per-matrix and per-member facts are posted only when set: an
+     empty one that the stored stage did not have is not written, so a
+     first save moves nothing (a stored key stays, so a cleared fact is
+     written as cleared) */
+  var STAGE_FACTS = ['quantities', 'member_columns', 'final_volume_ml', 'equipment_matrices'];
+  function stageFactEmpty(v) {
+    if (v === null || v === undefined) { return true; }
+    if (Array.isArray(v)) { return !v.length; }
+    return plainObject(v) && !Object.keys(v).length;
+  }
+  function dropEmptyFacts(stage, stored) {
+    STAGE_FACTS.forEach(function(k) {
+      if (!Object.prototype.hasOwnProperty.call(stored, k) && stageFactEmpty(stage[k])) { delete stage[k]; }
+    });
+    return stage;
+  }
+
   function syncStageJson() {
     /* no list on the page: leave the saved value alone, never write "[]" */
     var list = document.getElementById('stage-list');
     var hidden = document.getElementById('extraction_stages_json');
     if (!list || !hidden) { return; }
+    if (formIssued()) { syncIssuedJson(hidden); return; }
     var result = [];
     stageRows().forEach(function(row) {
       /* the edited keys over the stage as stored, so a key with no field
@@ -527,6 +1032,7 @@
       var kept = {};
       Object.keys(stored).forEach(function(k) { kept[k] = stored[k]; });
       result.push(Object.assign(kept, stageKeys(stored, result.length)));
+      dropEmptyFacts(result[result.length - 1], stored);
     });
     hidden.value = JSON.stringify(result, null, 2);
   }
@@ -541,22 +1047,33 @@
        method_profile_sections), server-rendered -- no JS. */
     var stageList = document.getElementById('stage-list');
     if (!stageList) { return; }
+    var issued = formIssued();
     try {
-      var stages = JSON.parse(document.getElementById('extraction_stages_json').value || '[]');
+      /* an issued form's stages are the form's: drawn from the stages in force */
+      var stages = issued ? stagesWithStoredFacts() : JSON.parse(document.getElementById('extraction_stages_json').value || '[]');
       /* a stage stored with no id keeps the id it is drawn with (its
          place), so a drag never moves it onto a new stage's id */
       stages.forEach(function(s, i) {
         if (s && typeof s === 'object' && !stageText(s.id)) { s.id = stageKeys(s, i).id; }
-        addStageRow(s);
+        var row = addStageRow(s);
+        var grip = issued ? row.querySelector('.grip') : null;
+        if (grip) { grip.parentNode.removeChild(grip); }
       });
+      if (issued) {
+        var inForce = stagesInForce().map(function(x) { return stageText(x.id); });
+        (Array.isArray(window.MP_DRAFT_STAGES) ? window.MP_DRAFT_STAGES : []).forEach(function(d) {
+          if (inForce.indexOf(stageText(d.id)) < 0) { addDraftRow(d); }
+        });
+      }
       if (stages.length) { syncStageJson(); }
     } catch(e) {}
     stageEmpty();
     var add = document.getElementById('stage-add');
-    if (add) { add.addEventListener('click', function() { openStageDrawer(null); }); }
+    if (add && issued) { add.hidden = true; }
+    if (add && !issued) { add.addEventListener('click', function() { openStageDrawer(null); }); }
     /* Stage rows reorder by their handle with SortableJS (mouse and touch),
        then renumber and re-serialise. */
-    if (window.Sortable) {
+    if (window.Sortable && !issued) {
       Sortable.create(stageList, {
         handle: '.grip', draggable: 'tr.mp-stage', animation: 150,
         ghostClass: 'dragging',
@@ -4052,7 +4569,7 @@
    input and change, so the unsaved count follows. */
 (function () {
   var LIST = "matrices-list", HEAD = "method";
-  var FACTOR_NOTE = "1.0 applies", NO_HOLDING = "No holding time", NOT_SET = "Not set";
+  var FACTOR_NOTE = "1.0 applies", NO_HOLDING = "No holding time", NOT_SET = "Not set", TYPED = "Typed";
   var AS_ALL = "As All matrices", MTX_AS_ALL = "Stored and received as All matrices", SET_HERE = " set here";
   var NO_REQ = "No requirement";
   var TEMP_COLS = ["store-sample", "store-processed", "store-extract", "receipt", "ice"];
@@ -4202,6 +4719,7 @@
       if (box) { return { words: box.checked ? "✓" : "✗", unset: false }; }
     }
     if (sel) {
+      if (!sel.value && col === "nom-measure") { return { words: TYPED, unset: false }; }
       return sel.value ? { words: window.PFAS.mpList.shown(sel), unset: false } : { words: NOT_SET, unset: true };
     }
     if (text) {
@@ -4245,7 +4763,7 @@
       var col = tile.getAttribute("data-mx-col"), r = read(tr, col, col.indexOf("hold-") === 0 ? "days" : "");
       if (!r) { return; }
       if (isTemp(col) && !r.unset) { own.push(tile.getAttribute("data-mx-label") || col); }
-      if (col === "nom" && !r.unset) {
+      if ((col === "nom" || col === "nom-range") && !r.unset) {
         var u = read(tr, "nom-unit");
         if (u && !u.unset) { r.words += " " + u.words; }
       }

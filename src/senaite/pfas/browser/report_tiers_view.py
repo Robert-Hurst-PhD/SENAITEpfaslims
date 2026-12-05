@@ -77,7 +77,9 @@ class PFASReportTiersView(ViewHelpers, BrowserView):
 
     def client_defaults(self):
         """Each client's default tier, with the way to its Client reporting
-        page where it is set."""
+        page where it is set: no way for one who may not open it
+        (page_access), so the row opens nothing for a reader."""
+        from senaite.pfas.browser.page_access import may_open_url
         from senaite.pfas import edd_store
         portal = self._portal()
         folder = portal.get("clients")
@@ -85,7 +87,8 @@ class PFASReportTiersView(ViewHelpers, BrowserView):
                    if getattr(c, "portal_type", None) == "Client"]
         rows = rt.client_defaults(clients, edd_store.get_client_settings, rt.get_catalogue(portal))
         for r in rows:
-            r["url"] = u"%s/@@pfas-edd-client-config" % r.pop("obj").absolute_url()
+            url = u"%s/@@pfas-edd-client-config" % r.pop("obj").absolute_url()
+            r["url"] = url if may_open_url(portal, url) else None
         return rows
 
     def _handle_post(self, action):

@@ -50,7 +50,14 @@
   padding: 0 14px; border: 0; background: none; border-radius: var(--radius-pill);
   font-family: inherit; font-size: var(--fs-base); font-weight: var(--fw-strong); color: var(--text-muted);
   cursor: pointer; text-decoration: none; white-space: nowrap; }
-.pfas-seg-sm .pfas-seg-item { padding: 0 10px; font-size: var(--fs-sm); }
+.pfas-seg-sm .pfas-seg-item { padding: 0 14px; font-size: var(--fs-sm); }
+/* an item that cannot be chosen looks it, on every control: a not-allowed cursor, muted unless
+   it is the chosen one or the inherited one (a read-only page's value keeps full strength); the shared control
+   never chooses it, nor an aria-disabled one */
+.pfas-seg-item:disabled, .pfas-seg-item[aria-disabled="true"] { cursor: not-allowed; }
+.pfas-seg-item:is(:disabled, [aria-disabled="true"]):not([aria-pressed="true"], [aria-selected="true"], .is-on, .is-inherited) { opacity: .45; }
+.pfas-seg-item[hidden] { display: none; }   /* the same side padding at both sizes: the chosen item's fill is its whole box */
+.pfas-form-field > .pfas-seg { align-self: flex-start; width: fit-content; }   /* in a field the track is as wide as its items, not the column */
 /* Text starts at the left, numbers end at the right: a text box, a select
    and free text keep the browser's left; a number box, or a box in a
    right-aligned column (.is-right), ends at the right in tabular numerals.
@@ -321,11 +328,30 @@ tbody tr[data-row-open], tbody tr[data-row-dialog] { cursor: pointer; }
 tbody tr[data-row-open]:hover > td, tbody tr[data-row-dialog]:hover > td, tbody tr[data-row-open]:focus-visible > td,
 tbody tr[data-row-dialog]:focus-visible > td, tbody tr[data-row-actions]:focus-visible > td,
 tbody tr:has([data-menu-open]) > td, tbody tr[data-menu-open] > td { background: var(--accent-soft); }
-tbody tr[data-row-open]:focus-visible, tbody tr[data-row-dialog]:focus-visible,
-tbody tr[data-row-actions]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+:is(tbody tr[data-row-open], tbody tr[data-row-dialog], tbody tr[data-row-actions]):focus-visible { outline: none; }
+/* a row in keyboard focus: one ring in the house focus colour (pfas-topbar.css), drawn inside
+   its cells, pinned or not, so a scroll box never clips it and a pinned cell never covers it:
+   the top and bottom on every cell, the left on the first, the right on the last one drawn
+   (with a mouse the dots cell is not drawn, so the cell before it closes the ring). A first
+   cell's status stripe (--cell-stripe, --stripe-w) is drawn on top, the ring's left edge just
+   inside it; a pinned cell's divider (--cell-edge) is kept under it. The :is(table, .pfas-table) lifts it over
+   a cell's own shadow. */
+:is(table, .pfas-table) :is(tbody tr[data-row-open], tbody tr[data-row-dialog], tbody tr[data-row-actions]):focus-visible > td {
+  --ring-l: 0px; --ring-r: 0px;
+  box-shadow: var(--cell-stripe, 0 0 transparent), inset calc(var(--ring-l) + var(--stripe-w, 0px)) 0 0 var(--s-dark), inset calc(-1 * var(--ring-r)) 0 0 var(--s-dark), inset 0 2px 0 var(--s-dark), inset 0 -2px 0 var(--s-dark),
+    var(--cell-edge, 0 0 transparent); }
+:is(table, .pfas-table) :is(tbody tr[data-row-open], tbody tr[data-row-dialog], tbody tr[data-row-actions]):focus-visible > td:first-child { --ring-l: 2px; }
+:is(table, .pfas-table) :is(tbody tr[data-row-open], tbody tr[data-row-dialog], tbody tr[data-row-actions]):focus-visible > td:last-child { --ring-r: 2px; }
+@media (pointer: fine) {
+  :is(table, .pfas-table) :is(tbody tr[data-row-open], tbody tr[data-row-dialog], tbody tr[data-row-actions]):focus-visible > td:has(+ td.row-plus-cell:last-child) { --ring-r: 2px; }
+}
 tbody tr[data-row-actions] { -webkit-touch-callout: none; }
 td.row-plus-cell .pfas-rowmenu { font-size: var(--fs-lg); }
-@media (pointer: coarse) { td.row-plus-cell .pfas-rowmenu { min-width: 44px; height: 44px; } }
+@media (pointer: coarse) { td.row-plus-cell .pfas-rowmenu { min-width: var(--ctl-h-lg); height: var(--ctl-h-lg); } }
+/* the dots cell: one width on every table, the touch target's, never stretched by a table
+   with room to spare (pfas-components.js rows.dotsWidth reads the same token) */
+table th.row-plus-cell, table td.row-plus-cell { width: var(--ctl-h-lg); min-width: var(--ctl-h-lg); max-width: var(--ctl-h-lg);
+  padding: 0; box-sizing: border-box; text-align: center; }
 
 /* ── Drawer ────────────────────────────────────────────────────────────── */
 /* every editor, form and record the drawer shows opens as a centred window
@@ -547,10 +573,10 @@ a.pfas-tile:active { transform: translateY(-1px); transition-duration: var(--t-q
 
 /* ── Tables: rows never shift (lab, 2026-10-11) ────────────────────────── */
 .pfas-table td.num, .pfas-table th.num { font-variant-numeric: tabular-nums; text-align: right; font-family: var(--font-mono); }
-.pfas-table tr.is-fail td:first-child { box-shadow: inset 3px 0 0 var(--s-danger); }
-.pfas-table tr.is-warn td:first-child { box-shadow: inset 3px 0 0 var(--s-warning); }
+.pfas-table tr.is-fail td:first-child { --cell-stripe: inset 3px 0 0 var(--s-danger); --stripe-w: 3px; box-shadow: var(--cell-stripe), var(--cell-edge, 0 0 transparent); }
+.pfas-table tr.is-warn td:first-child { --cell-stripe: inset 3px 0 0 var(--s-warning); --stripe-w: 3px; box-shadow: var(--cell-stripe), var(--cell-edge, 0 0 transparent); }
 /* a row holding a value for review only: the amber edge (a failing row takes the coral one) */
-.pfas-table tr.is-review td:first-child { box-shadow: inset 3px 0 0 var(--s-warning); }
+.pfas-table tr.is-review td:first-child { --cell-stripe: inset 3px 0 0 var(--s-warning); --stripe-w: 3px; box-shadow: var(--cell-stripe), var(--cell-edge, 0 0 transparent); }
 /* a number column ends at the right, its heading with it */
 .pfas-table th.is-right, .pfas-table td.is-right { text-align: right; }
 /* a column with nothing in it for the whole run stays, greyed, its reason a
@@ -573,6 +599,48 @@ a.pfas-tile:active { transform: translateY(-1px); transition-duration: var(--t-q
 .pfas-aside .pfas-tree-node { height: auto; min-height: var(--ctl-h-sm); padding: 4px 10px; font-size: var(--fs-sm); flex-wrap: wrap; }
 .pfas-aside .pfas-tree-row { margin-bottom: 6px; }
 @media (max-width: 1100px) { .pfas-aside-layout { grid-template-columns: 1fr; } .pfas-aside { position: static; } }
+
+/* ── The extraction form designer: stage list, canvas, tools ───────────── */
+.pfas-aside-layout.is-three { grid-template-columns: 220px minmax(0, 1fr) 300px; }
+@media (max-width: 1100px) {
+  .pfas-aside-layout.is-three { grid-template-columns: minmax(0, 1fr); }
+  .pfas-aside-layout.is-three .ef-stages .stage-list { display: none; }
+  .pfas-aside-layout.is-three .ef-tools { position: static; order: 3; }
+}
+.ef-stages, .ef-tools { position: sticky; top: var(--sp-4); }
+.ef-canvas { min-width: 0; overflow-x: auto; }
+.ef-stages .stage-list li { display: flex; align-items: center; gap: var(--sp-2); }
+.ef-stages .stage-item { flex: 1; text-align: left; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.ef-dots { display: none; min-width: 44px; min-height: 44px; background: none; border: 0; color: inherit; cursor: pointer; }
+@media (pointer: coarse) {
+  .ef-dots { display: inline-flex; align-items: center; justify-content: center; }
+  .ef-canvas [data-element], .ef-canvas [data-block], .ef-canvas th[data-col] { min-height: 44px; }
+  .ef-stages .stage-item { min-height: 44px; }
+}
+/* each element and block is a selectable frame, a grip at its left */
+.ef-canvas [data-element], .ef-canvas [data-block] { position: relative; outline: 1px dashed var(--s-border); outline-offset: 2px; padding-left: var(--sp-4); }
+.ef-canvas [data-element]:focus-visible, .ef-canvas [data-block]:focus-visible, .ef-canvas th[data-col]:focus-visible { outline: 2px solid var(--focus); }
+.ef-canvas .is-selected { outline: 2px solid var(--accent); }
+.ef-canvas .ef-frame-part { opacity: .55; }
+.ef-canvas [data-lock] { position: relative; }
+.ef-canvas.ef-plain [data-element], .ef-canvas.ef-plain [data-block] { outline: 0; padding-left: 0; }
+.ef-tools .pfas-form-field { margin-bottom: var(--sp-3); }
+/* the designer as a reader's preview: a disabled fieldset draws no box of its
+   own, and the stage list offers no grips or stage menus */
+.ef-lockset { border: 0; padding: 0; margin: 0; min-width: 0; }
+main[data-reader] .ef-stages .grip, main[data-reader] .ef-stages .ef-dots { display: none; }
+.ef-tools .ef-lock, .ef-tools .ef-problem, .ef-tools .ef-warning { display: block; width: 100%; text-align: left; margin-bottom: var(--sp-2); }
+.ef-tools .ef-col-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.ef-palette .ef-add-item { margin: 0 var(--sp-2) var(--sp-2) 0; }
+/* Add equipment: title and filter stay on top, Done / Cancel at the bottom, the pool scrolls between */
+.pfas-modal-box.ef-eq-box { display: flex; flex-direction: column; overflow: hidden; max-height: calc(100vh - 200px); }
+.ef-eq-box .ef-eq-find { flex: none; margin-bottom: var(--sp-3); }
+.ef-eq-box .ef-eq-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.ef-eq-box .form-actions { flex: none; }
+.ef-eq-list, .ef-eq-group h4 { text-align: left; }
+.ef-eq-row { flex: none; flex-direction: column; align-items: flex-start; justify-content: flex-start; text-align: left; gap: var(--sp-1); }
+.ef-eq-row .pfas-check { justify-content: flex-start; }
+.ef-eq-row[hidden], .ef-eq-group[hidden] { display: none; }
 
 /* ── Text helpers: a lead line, an id, a muted sub-line ────────────────── */
 /* .form-note: the older name 19 templates use for the same lead text */
@@ -647,6 +715,12 @@ a.pfas-tile:active { transform: translateY(-1px); transition-duration: var(--t-q
   margin: 0 0 var(--sp-4); padding-bottom: var(--sp-2); border-bottom: 2px solid var(--line); }
 .pfas-modal-box .form-actions { margin: var(--sp-4) 0 0; padding-top: var(--sp-3); border-top: 1px solid var(--line); }
 .pfas-modal-box [data-tabs] > .pfas-seg { margin-bottom: var(--sp-4); }
+/* ── A bulleted list in a form or a window (.pfas-bullets): the one list
+   style; the markers sit inside the content edge (the page reset takes every
+   list's padding away, which hung them outside), the lines a little apart */
+.pfas-bullets { list-style: disc; margin: 0; padding-left: var(--sp-5); display: grid; gap: 2px; }
+.pfas-bullets > li[hidden] { display: none; }
+
 /* ── Form grid: the one field layout ──────────────────────────────────────
    .pfas-form-row is the grid. Every row of every form has the same column
    tracks (four, none narrower than 180 px; fewer where the form is
@@ -673,6 +747,30 @@ label.pfas-form-field, .pfas-form-field > span:first-child:not([class]) { font-s
 .pfas-form-field input, .pfas-form-field select, .pfas-form-field textarea { padding: 7px 10px; font-size: var(--fs-base);
   border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); }
 .pfas-form-field input:is([type=checkbox], [type=radio]) { width: auto; }
+/* a field that is disabled reads as read-only, never as a live box: the
+   muted surface, a quiet border, the ordinary cursor. Two kinds:
+   - one disabled on its own (a script turns it off because another choice
+     makes it moot, a built-in row): its text stays muted, so a stale value
+     never reads as the value in force (this first rule);
+   - a lock (inside fieldset[disabled], or on a read-only page,
+     main[data-readonly]: a reader's page, a setting the viewer may not save):
+     the value is the one in force, so its text is at full contrast (the
+     second rule).
+   Switches, ticks, sliders, buttons and file boxes keep their own. The first
+   input form is the bare box's own selector (below), so that these rules
+   outrank it: :is() takes its weightiest argument. */
+body.pfas-app :is(input:not([class]):not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=submit]):not([type=button]):not([type=range]):not([type=color]),
+                  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]):not([type=file]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]):not([type=color]),
+                  select, textarea):disabled {
+  background: var(--surface-2); border-color: var(--line); color: var(--text-muted);
+  -webkit-text-fill-color: var(--text-muted); opacity: 1; cursor: default; box-shadow: none; }
+body.pfas-app :is(fieldset[disabled], main[data-readonly]) :is(input:not([class]):not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=submit]):not([type=button]):not([type=range]):not([type=color]),
+                  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]):not([type=file]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]):not([type=color]),
+                  select, textarea):disabled {
+  color: var(--text); -webkit-text-fill-color: var(--text); }
+/* a stepper (and a range's typed ends) draws its frame around the box: the
+   frame reads locked with it */
+body.pfas-app .pfas-num:has(> input:disabled) { background: var(--surface-2); border-color: var(--line); }
 .pfas-form-field textarea { min-height: 60px; resize: vertical; }
 .pfas-filterbar .pfas-form-field > label, .pfas-filterbar .pfas-form-field > span:first-child:not([class]) {
   font-size: var(--fs-xs); line-height: 16px; font-weight: var(--fw-strong);
@@ -921,7 +1019,7 @@ summary .badge { margin-left: var(--sp-2); }
 .pfas-section-head { margin: var(--sp-5) 0 var(--sp-2); padding-bottom: 5px; font-size: var(--fs-xs); font-weight: var(--fw-heading);
   letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); border-bottom: 1px solid var(--line); }
 .pfas-empty.is-boxed { border: 1px dashed var(--line-strong); border-radius: var(--radius-card); padding: var(--sp-5); }
-.pfas-select { height: var(--ctl-h); padding: 0 10px; box-sizing: border-box; font-family: inherit; font-size: var(--fs-base);
+.pfas-select { height: var(--ctl-h); padding: 0 10px; box-sizing: border-box; font-family: inherit; font-size: var(--fs-base); line-height: normal;
   color: var(--text); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); }
 .pfas-form-field label small, .pfas-form-field small { font-weight: var(--fw-body); color: var(--text-muted); }
 .pfas-check label { font-size: var(--fs-sm); }
@@ -944,6 +1042,51 @@ summary .badge { margin-left: var(--sp-2); }
 .pfas-seg-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-4); }
 .pfas-summary-link { font-size: var(--fs-sm); font-weight: var(--fw-strong); cursor: pointer; color: var(--accent-text); }
 .pfas-table-fit { width: auto; }
+/* a table that may be wider than its box (is-sticky-ends): it scrolls inside its .pfas-scroll-x
+   with its first column pinned on the left and the touch dots pinned on the right, so the row's
+   name and its menu stay in reach; each on an opaque ground, the heading's for the heading */
+/* each pinned cell's divider is its --cell-edge, which the row's focus ring keeps (below), as it
+   keeps a first cell's status stripe (--cell-stripe, --stripe-w); each belongs to the cell that
+   sets it, never inherited by a table nested in it */
+@property --cell-edge { syntax: '*'; inherits: false; }
+@property --cell-stripe { syntax: '*'; inherits: false; }
+@property --stripe-w { syntax: '*'; inherits: false; }
+.pfas-table.is-sticky-ends th:first-child, .pfas-table.is-sticky-ends td:first-child {
+  position: sticky; left: 0; z-index: 1; background: var(--surface);
+  --cell-edge: inset -1px 0 0 var(--line); box-shadow: var(--cell-stripe, 0 0 transparent), var(--cell-edge); }
+.pfas-table.is-sticky-ends th.row-plus-cell, .pfas-table.is-sticky-ends td.row-plus-cell {
+  position: sticky; right: 0; z-index: 1; background: var(--surface);
+  --cell-edge: inset 1px 0 0 var(--line); box-shadow: var(--cell-stripe, 0 0 transparent), var(--cell-edge); }
+.pfas-table.is-sticky-ends thead th:first-child, .pfas-table.is-sticky-ends thead th.row-plus-cell { background: var(--s-light); }
+/* a sample-type cell (icon and words) wraps its words here before the table has to scroll */
+.pfas-table.is-sticky-ends td .pfas-type-cell { white-space: normal; }
+/* the pinned cells take the row's states (their own ground is above the row's tint); the
+   row's focus ring is the shared one its cells draw, these among them */
+.pfas-table.is-sticky-ends tbody tr[data-row-open]:hover > :is(td:first-child, td.row-plus-cell),
+.pfas-table.is-sticky-ends tbody tr[data-row-dialog]:hover > :is(td:first-child, td.row-plus-cell),
+.pfas-table.is-sticky-ends tbody tr[data-row-open]:focus-visible > :is(td:first-child, td.row-plus-cell),
+.pfas-table.is-sticky-ends tbody tr[data-row-dialog]:focus-visible > :is(td:first-child, td.row-plus-cell),
+.pfas-table.is-sticky-ends tbody tr[data-row-actions]:focus-visible > :is(td:first-child, td.row-plus-cell),
+.pfas-table.is-sticky-ends tbody tr:has([data-menu-open]) > :is(td:first-child, td.row-plus-cell),
+.pfas-table.is-sticky-ends tbody tr[data-menu-open] > :is(td:first-child, td.row-plus-cell) { background: var(--accent-soft); }
+/* a box tabbed to is scrolled clear of the pins (pfas-components.js pins sets their widths) */
+.pfas-scroll-x:has(> .pfas-table.is-sticky-ends) { scroll-padding-left: var(--pin-left, 0px); scroll-padding-right: var(--pin-right, 0px); }
+/* a column as narrow as its words (a number, a name, a tick), in a table sized by its content */
+.pfas-table th.is-fit, .pfas-table td.is-fit { width: 1%; white-space: nowrap; }
+/* a list in a table cell capped to a reading width: a long lot or sample name never widens
+   its table past its box; the choice shows its start and its whole words in its title
+   (pfas-components.js picks); above the content area's own cap on a field in a cell */
+/* never narrower than a ten-character ID beside its padding and the native arrow (measured in
+   the browser: WS-383-S12 whole): readable beats fitting, and a table that cannot fit scrolls in
+   its box (is-sticky-ends) */
+select.pfas-pick, .pfas-content-area td > select.pfas-pick { min-width: calc(13ch + 3rem); max-width: 12em; text-overflow: ellipsis; }
+/* a list of a few short choices (a unit, a port) in a table cell: as wide as its longest
+   choice and its arrow, never squeezed by its column and never a lot-name's reading width */
+select.pfas-unit-pick, .pfas-content-area td select.pfas-unit-pick { width: auto; min-width: 0; max-width: none; }
+/* the value a capped list stands for, read in full as text under it (a lot number the analyst
+   checks against the bottle): it wraps inside its cell and never widens the table */
+.pfas-pick-value { display: block; max-width: 12em; margin-top: 2px; white-space: normal; overflow-wrap: break-word; word-break: normal;
+  font-size: var(--fs-sm); font-weight: var(--fw-strong); }   /* at its hyphens first; inside a run only when one is wider than its 12em */
 .pfas-num-in { width: 120px; }
 .pfas-dev { font-weight: var(--fw-strong); }
 .pfas-dev.is-pass { color: var(--s-success-text); }
@@ -1168,9 +1311,12 @@ textarea.pfas-fill.is-sm { font-size: var(--fs-sm); }
 .pfas-table-fixed td.cell-nowrap { white-space: nowrap; overflow-wrap: normal; }
 
 /* Each table's own sideways scroll (pfas-components.js wrapTables) */
-.pfas-scroll-x, .pfas-content-area .table-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
-  /* a soft shadow at an edge with more columns behind it (the covers scroll
-     with the content, the shadows stay with the box) */
+.pfas-scroll-x, .pfas-content-area .table-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+/* a soft shadow at an edge with more columns behind it (the covers scroll
+   with the content, the shadows stay with the box), only on a box that does
+   overflow (is-overflow, set by overflowCue): the covers are the card colour,
+   so on the page ground they showed as a pale block on a table that fits */
+.pfas-scroll-x.is-overflow, .pfas-content-area .table-wrap.is-overflow {
   background:
     linear-gradient(90deg, var(--surface) 30%, rgba(0, 0, 0, 0)) 0 0 / 40px 100% no-repeat local,
     linear-gradient(270deg, var(--surface) 30%, rgba(0, 0, 0, 0)) 100% 0 / 40px 100% no-repeat local,
@@ -1304,7 +1450,7 @@ textarea.pfas-fill.is-sm { font-size: var(--fs-sm); }
 .pfas-sheet-pop :is(input.pfas-input, select.pfas-select):focus {
   outline: none !important; border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
 .pfas-drawer .pfas-drawer-body :is(input.pfas-input, textarea.pfas-textarea)::placeholder { color: var(--text-muted); }
-.pfas-drawer .pfas-drawer-body :is(input.pfas-input, select.pfas-select, textarea.pfas-textarea):disabled { opacity: .55; cursor: default; }
+/* a locked field in a window: the shared read-only field below draws it */
 .pfas-drawer input[type=number], .pfas-sheet-pop input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .pfas-drawer input[type=number]::-webkit-inner-spin-button, .pfas-drawer input[type=number]::-webkit-outer-spin-button,
 .pfas-sheet-pop input[type=number]::-webkit-inner-spin-button, .pfas-sheet-pop input[type=number]::-webkit-outer-spin-button {
@@ -1360,6 +1506,11 @@ td.pfas-cell { position: relative; }
   color: var(--text); font-family: inherit; font-size: var(--fs-base); text-align: center; font-variant-numeric: tabular-nums; cursor: pointer;
   transition: border-color var(--t-fast), background var(--t-fast); }
 .pfas-cell-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+/* a cell that cannot be edited (its button disabled, or a read-only page,
+   where the window does not open) reads as a locked field: no hover */
+.pfas-cell-btn:disabled, .pfas-cell-btn:disabled:hover,
+main[data-readonly] .pfas-cell-btn, main[data-readonly] .pfas-cell-btn:hover {
+  background: var(--surface-2); border-color: var(--line); color: var(--text); cursor: default; }
 .pfas-cell-btn:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
 .pfas-cell-txt { white-space: nowrap; }
 .pfas-cell-txt.is-none { color: var(--text-muted); }
@@ -1450,7 +1601,8 @@ table th.is-box-col, table td.is-box-col, .pfas-sheet .is-box-col.is-right, .pfa
 .pfas-table-form.is-name-rest { table-layout: auto; }
 .pfas-table-form.is-sticky-first th:first-child, .pfas-table-form.is-sticky-first td:first-child,
 .pfas-cf.cf-table.is-sticky-first th:first-child, .pfas-cf.cf-table.is-sticky-first td:first-child {
-  position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: inset -1px 0 0 var(--line); }
+  position: sticky; left: 0; z-index: 1; background: var(--surface);
+  --cell-edge: inset -1px 0 0 var(--line); box-shadow: var(--cell-stripe, 0 0 transparent), var(--cell-edge); }
 /* an empty table keeps its header; one muted line says what would fill it */
 .pfas-empty-row td { color: var(--text-muted); }
 /* the scroll cue: a chip at the top right of a box whose table runs past it
@@ -2239,6 +2391,23 @@ td .pfas-inline > input.is-short { width: 9ch; }
 .mp-stage-clear { margin-top: var(--sp-2); }
 .mp-stage-actions { flex: 1; }
 .mp-stage-remove { margin-left: auto; }
+/* the drawer's per-matrix amounts and per-member columns: one block for each
+   listed role or consumable (its unit, basis and kind, then an amount for
+   each matrix), and the equipment's matrices as chips that stay pressed */
+.mp-qty-quantities, .mp-qty-columns, .mp-qty-equipment_matrices { display: flex; flex-direction: column; gap: var(--sp-3); }
+.mp-qty-columns { flex-direction: row; flex-wrap: wrap; gap: var(--sp-2); }
+.mp-qty-role { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius); }
+.mp-qty-name, .mp-eq-name { font-weight: var(--fw-strong); }
+.mp-qty-role > .mp-qty-name { flex: 1 1 100%; }
+.mp-qty-matrix { display: flex; flex: 1 1 100%; align-items: center; gap: var(--sp-3); }
+.mp-qty-matrix-name { flex: 0 0 30%; min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-sm); color: var(--text-muted); }
+.mp-qty-matrix > input[type=number] { width: 8em; max-width: 100%; }
+.mp-qty-none { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); cursor: pointer; }
+.mp-eq-matrices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.mp-eq-name { flex: 1 1 100%; }
+.mp-chips { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); }
+.mp-chip[aria-pressed="true"] { background: var(--accent-text); border-color: var(--accent-text); color: var(--on-accent); }
 /* a switch with its words on one line, inside a column of captions */
 .cb-label { flex-direction: row !important; align-items: center !important; gap: 6px !important;
   font-size: var(--fs-base) !important; font-weight: var(--fw-body) !important; color: var(--s-text) !important;
@@ -2363,6 +2532,7 @@ td[data-limit-box] .pfas-placard, tr[data-limit-box] .pfas-placard { margin-left
 .pfas-fp-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-1) var(--sp-4); margin: 0; }
 .pfas-fp-facts dt { color: var(--text-muted); }
 .pfas-fp-facts dd { margin: 0; }
+.pfas-modal-box .pfas-fp-facts { margin-bottom: var(--sp-3); font-size: var(--fs-sm); }   /* the sign box's four facts */
 .pfas-fp-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) 0;
   border-top: 1px solid var(--line); }
 .pfas-fp-row:first-of-type { border-top: 0; }
@@ -2551,3 +2721,10 @@ td img.pfas-core-img { display: none; }
 .pfas-keypad-side .pfas-keypad-key { font-size: var(--fs-md); }
 .pfas-keypad-side .pfas-keypad-key.is-tall { flex: 1; }
 .pfas-keypad-key[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+
+/* A key/value table (label column, value column): one rule weight across the
+   full width, the last row's rule included, labels in the row header. */
+.pfas-table.is-kv { width: 100%; }
+.pfas-table.is-kv th, .pfas-table.is-kv td { border-bottom: 1px solid var(--s-border); }
+.pfas-table.is-kv tr:last-child th, .pfas-table.is-kv tr:last-child td { border-bottom: 1px solid var(--s-border); }
+.pfas-table.is-kv tbody th { width: 30%; text-align: left; }

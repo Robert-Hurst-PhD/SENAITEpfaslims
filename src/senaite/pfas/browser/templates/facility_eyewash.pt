@@ -12,7 +12,8 @@
   <tal:def tal:define="purl view/portal_url">
   <div class="alert alert-danger" tal:condition="view/error|nothing" tal:content="view/error">error</div>
 
-  <div class="pfas-card">
+  <!-- a reader (perms.reads_only) reads the log and records nothing -->
+  <div class="pfas-card" tal:condition="not:view/read_only">
     <h3>New Entry</h3>
     <form method="POST" tal:attributes="action string:${purl}/@@pfas-eyewash-log">
       <div class="pfas-form-row">
@@ -43,7 +44,7 @@
         <div class="pfas-form-field">
           <label for="ew-temp">Flush water temp (&deg;C)</label>
           <input type="number" step="0.1" name="temperature" id="ew-temp" required="required"/>
-          <span class="pfas-hint" tal:content="view/required_range">Required 15-25 &deg;C</span>
+          <span class="pfas-hint" tal:content="view/required_range"></span>
         </div>
       </div>
       <div class="pfas-form-row">

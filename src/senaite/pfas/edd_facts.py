@@ -98,6 +98,47 @@ def quantified_by(portal, method_id, library):
     return composite_standards.quantified_by(profile, lambda kw: (comps.get(kw) or {}).get("name") or kw)
 
 
+PREP_KEYS = ("prep_amount", "prep_amount_unit", "final_volume", "final_volume_unit", "prep_measured_by",
+             "prep_bottle_full_g", "prep_bottle_empty_g")
+
+
+def prep_facts(row):
+    """What the worksheet's samples row says of the sample's preparation, for
+    the prep sources: the amount and its unit, the final volume (mL), how the
+    amount was measured in words and, for a weighed bottle, both masses. Each
+    is empty where the row holds none."""
+    row = row if isinstance(row, dict) else {}
+    by = row.get("measured_by") or u""
+    if by:
+        from senaite.pfas.method_profile_sections import MEASURED_BY
+        by = dict(MEASURED_BY).get(by, u"")
+    amount = u"%s" % (row.get("amount") or u"")
+    volume = u"%s" % (row.get("final_volume_ml") or u"")
+    return {"prep_amount": amount, "prep_amount_unit": (row.get("amount_unit") or u"") if amount else u"",
+            "final_volume": volume, "final_volume_unit": u"mL" if volume else u"",
+            "prep_measured_by": by,
+            "prep_bottle_full_g": u"%s" % (row.get("bottle_full_g") or u""),
+            "prep_bottle_empty_g": u"%s" % (row.get("bottle_empty_g") or u"")}
+
+
+def _prep_row(builder, ws, sample_id):
+    """The samples row of `sample_id` on a worksheet's extraction record,
+    each worksheet read once per build. A record that cannot be read gives
+    no row: the prep sources are then blank, never a failed delivery."""
+    if ws is None:
+        return None
+    try:
+        cache = builder.__dict__.setdefault("_prep_rows", {})
+        key = ws.UID()
+        if key not in cache:
+            from senaite.pfas.analysis_display import worksheet_rows
+            cache[key] = worksheet_rows(ws)
+        return next((r for r in cache[key] if (r.get("sample_id") or u"").strip() == sample_id), None)
+    except Exception:                                       # noqa: BLE001
+        logger.warning("samples rows of a worksheet not read for %s", sample_id, exc_info=True)
+        return None
+
+
 def field_sample(builder, ar, batch_profile_id, library):
     """{sample facts, "results": [...]} of one batch sample, or None (a
     dilution is the same extract, folded into its parent)."""
@@ -177,6 +218,7 @@ def field_sample(builder, ar, batch_profile_id, library):
             "mdl": row.get("mdl") or u"", "dilution_factor": factor, "qualifiers": codes,
             "reportable": u"reported", "prep_date": _py(builder._extracted(analysis)),
             "precision": precision, "qc": {}})
+        s["results"][-1].update(prep_facts(_prep_row(builder, ws, ar.getId())))
     return s
 
 

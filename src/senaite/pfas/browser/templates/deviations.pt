@@ -830,7 +830,7 @@
                 <td>
                   <span tal:replace="python:', '.join(dev['worksheets_shown']) or u'\u2014'">WS-1</span>
                   <div class="cf-hint" tal:condition="dev/worksheets_more"
-                       tal:content="string:and ${dev/worksheets_more} more">and 3 more</div>
+                       tal:content="string:and ${dev/worksheets_more} more"></div>
                 </td>
                 <td>
                   <span tal:define="rscore dev/risk_score; ic context/@@pfas-icons;

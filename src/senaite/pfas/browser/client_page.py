@@ -53,7 +53,12 @@ def report_uids(samples):
                       for e in log if e.get("report_uid")))
 
 
-def certificate_rows(samples, report_urls):
+def core_download(uid, url):
+    """A certificate's PDF through core's own download (a client's way)."""
+    return url + "/download_pdf"
+
+
+def certificate_rows(samples, report_urls, pdf_for=core_download):
     """One row per issue of a certificate, newest first.
 
     samples      [(sample id, client sample id, issue log)], the log as
@@ -62,6 +67,8 @@ def certificate_rows(samples, report_urls):
     report_urls  {certificate uid: its address}, as the user's own search
                  of the report catalogue found them: a certificate the
                  user may not open has no address, so no PDF button
+    pdf_for      (uid, address) -> the PDF's address: core's download by
+                 default; staff read through @@pfas-certificate-pdf
     """
     rows = []
     for sid, csid, log in samples:
@@ -77,7 +84,7 @@ def certificate_rows(samples, report_urls):
                          "sample_id": sid, "client_sid": csid or u"",
                          "issued_at": e.get("issued_at") or u"",
                          "interim": bool(e.get("interim")), "marks": marks,
-                         "pdf_url": (url + "/download_pdf") if url else None})
+                         "pdf_url": pdf_for(uid, url) if url else None})
     rows.sort(key=lambda r: r["issued_at"], reverse=True)
     return rows
 

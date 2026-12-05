@@ -451,6 +451,17 @@ def _apply_resolved_overlay(batch_id, profiles_path):
 # Profile base
 # ─────────────────────────────────────────────────────────────────────────────
 
+def sample_volume_figures(amounts, sample):
+    """The figures of one sample's volume from the samples rows the worker
+    receives ({sample: {"amount_sig_figs": n, ...}}); None where it has none."""
+    row = (amounts or {}).get(sample) or {}
+    try:
+        n = int(row.get("amount_sig_figs"))
+    except (TypeError, ValueError, AttributeError):
+        return None
+    return n if n > 0 else None
+
+
 class MethodProfile:
     """Base class.  Subclasses override the rule methods."""
     method_id: str = ""
@@ -483,15 +494,16 @@ class MethodProfile:
     # setting, read from this profile). rounding.py, report_format.py and
     # method_engine.py are the add-on's own files.
 
-    def rounding(self, matrix=""):
-        """(rule, significant figures) for this method x matrix."""
+    def rounding(self, matrix="", volume_figures=None):
+        """(rule, significant figures) for this method x matrix; with the
+        figures of one sample's volume, no more than they."""
         from .addon import load
         data = self._profile_data()
         # the matrix as the certificate names it (report_limits.canonical_
         # matrix: exact title, then the profile's aliases), so a per-matrix
         # rule is the same row on both sides
         matrix = load("report_limits").canonical_matrix(data, matrix or "")
-        fmt = load("report_format").resolve(data, matrix)
+        fmt = load("report_format").resolve(data, matrix, volume_figures=volume_figures)
         try:
             n = int(fmt.get("coa_sig_figs") or 3)
         except (TypeError, ValueError):
@@ -533,13 +545,14 @@ class MethodProfile:
         """A judged recovery as an issue text prints it: "69.6"."""
         return "{0:.{1}f}".format(judged, self.recovery_places())
 
-    def judged_conc(self, value, matrix=""):
+    def judged_conc(self, value, matrix="", volume_figures=None):
         """A measured concentration as judged: the reported significant
-        figures by the rule (None stays None)."""
+        figures by the rule (None stays None); with the figures of the
+        sample's volume, no more than they (the certificate's cap)."""
         from .addon import load
         if value is None:
             return None
-        rule, n = self.rounding(matrix)
+        rule, n = self.rounding(matrix, volume_figures)
         return load("rounding").judged_conc(value, n, rule)
 
     def ccv_frequency(self):

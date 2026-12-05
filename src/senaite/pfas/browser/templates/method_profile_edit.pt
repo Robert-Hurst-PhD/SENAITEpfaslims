@@ -711,7 +711,10 @@
           <details class="pfas-sec" data-sec="stages">
             <summary><span class="pfas-sec-t">Extraction stages</span><span class="pfas-sec-s" tal:content="python:view.section_summary('stages')"></span><tal:h define="hid python:view.section_help('stages')"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></summary>
             <div class="pfas-sec-b" tal:define="stages_json view/extraction_stages_json">
-              <p class="pane-intro">Each worksheet&#8217;s guided extraction follows these stages; drag a stage to reorder.</p>
+              <p class="pane-intro"><span tal:condition="not:view/form_issued">Each worksheet&#8217;s guided extraction follows these stages; drag a stage to reorder.</span>
+                <span tal:condition="view/form_issued">The issued extraction form sets the stages.</span>
+                <a class="btn-sm btn-secondary" id="stage-form-edit" tal:condition="view/form_issued"
+                   tal:attributes="href view/form_url">Edit in Extraction Forms</a></p>
               <!-- one row per stage, drawn by method_profile_edit.js from the
                    list below; the row (or Edit, its menu) opens the stage's drawer -->
               <table class="pfas-table pfas-cf mp-stages" data-sheet="stages">
@@ -747,7 +750,8 @@
           </details>
           <details class="pfas-sec" data-sec="solv_spe">
             <summary><span class="pfas-sec-t">SPE channels</span><span class="pfas-sec-s" tal:content="python:view.section_summary('solv_spe')"></span><tal:h define="hid python:view.section_help('solv_spe')"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></summary>
-            <div class="pfas-sec-b" tal:define="cf_rows python:view.section_groups('solv_spe'); cf_form string:section-run">
+            <div class="pfas-sec-b" tal:define="cf_rows python:view.section_groups('solv_spe'); cf_form string:section-run; stage_words view/spe_stage_words">
+              <p class="hint" tal:condition="stage_words" tal:content="stage_words"></p>
               <metal:c use-macro="context/@@pfas-config-form-macros/macros/collection" />
             </div>
           </details>
@@ -1465,6 +1469,14 @@
     <script>
     /* Endpoint for stage action GIFs — shared with the logbook step builder. */
     var MP_MEDIA_URL = "<tal:m tal:replace="string:${view/portal_url}/@@pfas-logbook-media" />";
+    /* the method's matrices: the stage drawer draws an amount for each */
+    window.MP_MATRICES = <tal:m tal:replace="structure view/matrices_json" />;
+    /* an issued extraction form owns its stages: the stages in force are drawn
+       read-only, the draft's are marked, and a renamed label is followed */
+    window.MP_FORM_ISSUED = <tal:m tal:replace="structure view/form_issued_json" />;
+    window.MP_STAGES_IN_FORCE = <tal:m tal:replace="structure view/stages_in_force_json" />;
+    window.MP_DRAFT_STAGES = <tal:m tal:replace="structure view/draft_stages_json" />;
+    window.MP_RENAMES = <tal:m tal:replace="structure view/renames_json" />;
     </script>
     <!-- the salt factor calculator draws its equation as the value drawer does -->
     <link rel="stylesheet" type="text/css"

@@ -8,6 +8,9 @@ role ("Bench phase 2").
     item_index(portal)               -> {(kind, uid): item}
     role_picks(portal, method_id)    -> {role: {"uid", "kind", "name"}}
     remember_picks(portal, method_id, rows)
+    set_lot_status(portal, kind, uid, status) -> u"" or why it is refused
+    unit_picks(portal, method_id)    -> {equipment family: serial number}
+    remember_units(portal, method_id, equipment_sns)
 
 item = {"uid", "kind" ("reagent" | "prepared_standard"), "kind_label", "name",
         "lot_number", "expiry", "status", "category", "received", "supplier",
@@ -32,23 +35,28 @@ from zope.annotation.interfaces import IAnnotations
 logger = logging.getLogger("senaite.pfas.browser.bench_inventory")
 
 ROLE_PICKS_KEY = u"senaite.pfas.extraction.role_picks"
+UNIT_PICKS_KEY = u"senaite.pfas.extraction.unit_picks"
+CONSUMABLE = u"consumable"
+NO_COUNT = u"no count"
 from senaite.pfas.run_lots import KIND_LABELS, PREPARED, REAGENT  # noqa: E402,F401  (one definition)
 
 
 def _stock(received_text, unit, low_text, uses):
     """quantity_value / quantity_unit = what is left (inventory_ledger.
     remaining); low_stock_level converted to that unit; remaining_text for
-    display. All None/"" when the received amount is not a number + unit."""
+    display. "no count" when the received amount is not a number + unit, or a
+    use is in a unit of another kind than the stock's."""
     from senaite.pfas.inventory_ledger import convert, parse_amount, remaining
     left = remaining(received_text, unit, uses)
     if left is None:
         return {"quantity_value": None, "quantity_unit": unit or u"",
-                "low_stock_level": None, "remaining_text": u""}
+                "low_stock_level": None, "remaining_text": NO_COUNT}
     low = parse_amount(low_text, left["unit"]) if low_text else None
     low_v = convert(low[0], low[1], left["unit"]) if low else None
     return {"quantity_value": left["value"], "quantity_unit": left["unit"],
             "low_stock_level": low_v,
-            "remaining_text": u"{0:g} {1} left".format(left["value"], left["unit"])}
+            "remaining_text": NO_COUNT if left["unconverted"] else
+            u"{0:g} {1} left".format(left["value"], left["unit"])}
 
 
 def inventory_items(portal):
@@ -138,3 +146,70 @@ def remember_picks(portal, method_id, rows):
                 changed = True
     if changed:
         IAnnotations(portal)[ROLE_PICKS_KEY] = json.dumps(data)
+
+
+def _lot_store(kind):
+    """(get, save) of the folder that holds a lot of this kind: a consumable
+    is a reagent lot filed in the Consumable category."""
+    if kind == PREPARED:
+        from senaite.pfas.browser import prepared_standards as ps
+        return ps._get, ps._save
+    from senaite.pfas.browser import reagents
+    return reagents._get_reagent, reagents._save_reagent
+
+
+def set_lot_status(portal, kind, uid, status):
+    """Set the status on the lot's own record, whatever its kind (reagent,
+    prepared standard or consumable). u"" (Acceptable) changes nothing.
+    Returns u"" or why it is refused (lot_status.status_change_problem)."""
+    from senaite.pfas.bench_queue import LOT_STATUS_CHOICES
+    status = status or u""
+    if not status:
+        return u""
+    if status not in [k for k, _l in LOT_STATUS_CHOICES]:
+        return u"That lot status is not one the bench sets."
+    get, save = _lot_store(kind)
+    rec = get(portal, uid) if uid else None
+    if not rec:
+        return u"That lot is not in the inventory."
+    from senaite.pfas import lot_status
+    current = rec.get("status") or lot_status.ACTIVE
+    manager = False
+    if current == lot_status.QUARANTINE and status != lot_status.QUARANTINE:
+        from senaite.pfas.browser.perms import MANAGER_ROLES, has_role_at_portal
+        manager = has_role_at_portal(portal, MANAGER_ROLES)
+    why = lot_status.status_change_problem(current, status, manager)
+    if why:
+        return why
+    rec["status"] = status
+    save(portal, rec)
+    return u""
+
+
+def unit_picks(portal, method_id):
+    """The unit the lab last used for each equipment family on this method."""
+    return dict(_load_units(portal).get(method_id or u"", {}))
+
+
+def remember_units(portal, method_id, equipment_sns):
+    """Remember, per method and equipment family, the unit each stage used
+    (`equipment_sns` = {equipment label: serial number}). A blank serial
+    number forgets nothing."""
+    if not method_id:
+        return
+    from senaite.pfas.bench_queue import equipment_family
+    data = _load_units(portal)
+    picks = data.setdefault(method_id, {})
+    changed = False
+    for label, serial in (equipment_sns or {}).items():
+        family, serial = equipment_family(label), (serial or u"").strip()
+        if family and serial and picks.get(family) != serial:
+            picks[family] = serial
+            changed = True
+    if changed:
+        IAnnotations(portal)[UNIT_PICKS_KEY] = json.dumps(data)
+
+
+def _load_units(portal):
+    from senaite.pfas.annotation_store import read_json
+    return read_json(portal, UNIT_PICKS_KEY, {})

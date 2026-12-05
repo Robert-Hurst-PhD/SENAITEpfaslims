@@ -140,9 +140,10 @@ def _connect(path=None):
 def record_stage(path, batch_uid, batch_id, stage_order, stage_name, rows, by, at,
                  stock_units=None):
     """Replace what one extraction stage used. Only inventory-linked rows
-    with a lot are recorded; the amount is parsed in the lot's stock unit
-    when the chemist gave a bare number (`stock_units` = {(kind, uid): unit})."""
-    stock_units = stock_units or {}
+    with a lot are recorded. The amount is the total with its own unit ("35
+    mL"); a bare number books no amount, because the lot's stock unit says
+    what the lot is held in, never what was used. `stock_units` stays in the
+    signature and is not read."""
     conn = _connect(path)
     try:
         with conn:
@@ -153,7 +154,7 @@ def record_stage(path, batch_uid, batch_id, stage_order, stage_name, rows, by, a
                     continue
                 kind = r.get("kind") or u"reagent"
                 text = (r.get("qty_used") or u"").strip()
-                amt = parse_amount(text, stock_units.get((kind, r["inventory_uid"]), u""))
+                amt = parse_amount(text, u"")
                 conn.execute(
                     "INSERT INTO inventory_usage (kind, uid, lot, item_name, batch_uid, batch_id, "
                     "stage_order, stage_name, role, amount_text, amount_value, amount_unit, "

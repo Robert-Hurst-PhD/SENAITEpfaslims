@@ -175,6 +175,28 @@
       factory=".analysis_display.SampleAnalysesColumnsAdapter"
       />
 
+  <!-- the shared guest accounts take no workflow transition, by SENAITE's
+       guard and before any transition runs (guest_guard.py) -->
+  <adapter
+      for="*"
+      provides="bika.lims.interfaces.IGuardAdapter"
+      factory=".guest_guard.GuestGuardAdapter"
+      name="senaite.pfas.guest_guard"
+      />
+  <subscriber
+      for="* Products.DCWorkflow.interfaces.IBeforeTransitionEvent"
+      handler=".guest_guard.refuse_guest_transition"
+      />
+
+  <!-- every list, for a reader (the inspector's role, a guest account): no
+       select column and no workflow buttons (reader_listing.py) -->
+  <subscriber
+      for="senaite.app.listing.view.ListingView
+           *"
+      provides="senaite.app.listing.interfaces.IListingViewAdapter"
+      factory=".reader_listing.ReaderListingAdapter"
+      />
+
   <!-- A samples list: Matrix, Sampled and Client sample ID as the column
        titles (sample_listing.py) -->
   <subscriber

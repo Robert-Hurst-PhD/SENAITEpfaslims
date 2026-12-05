@@ -127,7 +127,8 @@ def qc_standards_state(sample):
     snap, _rev = issued_snapshot(portal)
     src = ({report_format.KEY: (snap.get("report_formats") or {}).get(mid) or {}}
            if snap is not None else (profile_for_batch(portal, sample.getBatch(), mid, matrix) or bare))
-    fmt = report_format.resolve(src, matrix)
+    from senaite.pfas.analysis_display import sample_volume_figures
+    fmt = report_format.resolve(src, matrix, volume_figures=sample_volume_figures(sample))
     rows, names = injection_rows(sample)
     # the places recoveries were judged at are part of the rule a run is checked against
     from senaite.pfas import method_engine
@@ -391,6 +392,12 @@ class PFASCoASectionsView(BrowserView):
         from senaite.pfas.report_templates import certificate_format
         snap, _rev = self.template_revision()
         merged, fmt = certificate_format(snap, method_id, profile, matrix, self.settings())
+        # no result carries more figures than the volume it was made from
+        from senaite.pfas import report_format
+        from senaite.pfas.analysis_display import sample_volume_figures
+        volume_figures = sample_volume_figures(sample)
+        merged = report_format.with_volume_figures(merged, volume_figures)
+        fmt = report_format.with_volume_figures(fmt, volume_figures)
         rows = coa_format.build_rows(data, profile, matrix, merged, cas)
         batch_codes = []
         for code, _s in batch_items:

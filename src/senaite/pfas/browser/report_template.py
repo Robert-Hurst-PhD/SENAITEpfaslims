@@ -21,6 +21,7 @@ from Products.Five.browser import BrowserView
 from senaite.pfas.browser.view_helpers import ViewHelpers
 from Products.Five.browser.pagetemplatefile import ViewPageTemplateFile
 from senaite.pfas.browser.formutil import flatten_form
+from senaite.pfas.browser.perms import ReaderMixin
 from senaite.pfas.browser.perms import MANAGER_ROLES, has_role_at_portal
 from senaite.pfas.browser.perms import refuse
 from senaite.pfas.browser.view_helpers import send_pdf
@@ -105,11 +106,15 @@ def designed_draft(portal):
     return entry.get("draft")
 
 
-class PFASReportTemplateView(ViewHelpers, BrowserView):
+class PFASReportTemplateView(ReaderMixin, ViewHelpers, BrowserView):
 
     template = ViewPageTemplateFile("templates/report_template.pt")
 
     def __call__(self):
+        # a reader (perms.reads_only) posts nothing here, before any handler
+        refused = self.refused_reader()
+        if refused is not None:
+            return refused
         flatten_form(self.request)
         if self.request.method == "POST" and self.request.form.get("action") == "issue":
             return self._handle_issue()
@@ -130,7 +135,7 @@ class PFASReportTemplateView(ViewHelpers, BrowserView):
                 or rt.designed_layout(rt.issued_snapshot(portal)[0]) is not None)
 
     def can_issue(self):
-        return has_role_at_portal(self.context, MANAGER_ROLES)
+        return has_role_at_portal(self.context, MANAGER_ROLES) and not self.read_only()
 
     def state(self):
         from senaite.pfas import report_templates as rt

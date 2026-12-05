@@ -115,6 +115,44 @@ def plan_qc(profile, comp, n_samples):
     return out
 
 
+def qc_sources(method_plan, project_plan):
+    """{role: "method"|"project"} for every QC type either plan names: a
+    count the project's plan changed, added or dropped is the project's;
+    one it left as the method has it is the method's."""
+    method_plan, project_plan = method_plan or {}, project_plan or {}
+    return dict((role, u"method" if method_plan.get(role, 0) == project_plan.get(role, 0) else u"project")
+                for role in set(method_plan) | set(project_plan))
+
+
+# the extraction record's key for the spike volumes the analyst changed from
+# the method's: {injection name: the method's volume in uL}
+SPIKE_PREFILL_KEY = "spike_prefill"
+
+
+def spike_prefill_changes(posted, method_ul):
+    """{injection: method_ul} for each posted spike volume (text, uL) that is
+    a number differing from `method_ul`, the native spike volume the method
+    names. Blank and unreadable volumes, and a method naming none, change
+    nothing."""
+    try:
+        method = float(method_ul)
+    except (TypeError, ValueError):
+        return {}
+    if not method > 0:
+        return {}
+    out = {}
+    for injection, text in (posted or {}).items():
+        try:
+            value = float((u"%s" % (text if text is not None else u"")).strip())
+        except ValueError:
+            continue
+        if value != value or value in (float("inf"), float("-inf")):
+            continue
+        if value != method:
+            out[injection] = method
+    return out
+
+
 def _next_id(members):
     n = 0
     for m in members:
@@ -442,16 +480,70 @@ def over_size_words(size, limit):
                size[1], size[0] - size[1]))
 
 
-def size_advisory(members, limit=None):
+def capacity(limit, ports, n_samples, planned_qc):
+    """{"counted", "top", "by"} of the limit with the least headroom (top -
+    counted) for a worksheet of `n_samples` samples and `planned_qc` QC
+    members, or None when nothing is judged.
+
+    Two limits, each on its own basis:
+      * the manifold's `ports` (a list), over every member, the samples and
+        the QC. Ports win a tie, and they still cap with the Worksheet size
+        box Off;
+      * the method's maximum (`limit`: max_size, count_qc), over what its
+        count_qc counts. Not judged with the box Off or with no maximum."""
+    limit = limit or {}
+    judged = []
+    if ports:
+        judged.append({"counted": n_samples + planned_qc, "top": len(ports), "by": u"ports"})
+    top = _int(limit.get("max_size")) if limit.get("state") != "off" else None
+    if top is not None and top >= 1:
+        judged.append({"counted": n_samples + (planned_qc if limit.get("count_qc") else 0),
+                       "top": top, "by": u"method"})
+    if not judged:
+        return None
+    return min(judged, key=lambda c: c["top"] - c["counted"])
+
+
+def add_verdict(limit, ports, n_samples, planned_qc):
+    """(refusal, note) for an Add that would leave `n_samples` samples and
+    `planned_qc` QC members on the worksheet; u"" for each that does not
+    apply. The manifold's ports refuse in every state of the Worksheet size
+    box; the method's maximum refuses when Enforced and only warns (note)
+    when the box is on Evaluate. The ports are judged apart from the method
+    so that one cannot hide behind the other."""
+    if ports:
+        held = capacity({"state": u"off"}, ports, n_samples, planned_qc)
+        if held["counted"] > held["top"]:
+            return capacity_words(held, limit), u""
+    cap = capacity(limit, [], n_samples, planned_qc)
+    if cap and cap["counted"] > cap["top"]:
+        words = capacity_words(cap, limit)
+        if (limit or {}).get("state") == u"evaluate":
+            return u"", words
+        return words, u""
+    return u"", u""
+
+
+def capacity_words(cap, limit=None, holds=u"would hold"):
+    """What a worksheet over `cap` is told: "The worksheet would hold 12
+    members; the limit is 8. Move 4 to another worksheet." A method limit
+    that counts samples only says samples."""
+    noun = u"samples" if cap["by"] == u"method" and not (limit or {}).get("count_qc") else u"members"
+    return (u"The worksheet %s %d %s; the limit is %d. Move %d to another worksheet."
+            % (holds, cap["counted"], noun, cap["top"], cap["counted"] - cap["top"]))
+
+
+def size_advisory(members, limit=None, ports=None):
     """The worksheet over its maximum while the Worksheet size box is in the
-    state Evaluate: what is said, holding nothing; else u''."""
+    state Evaluate: what is said, holding nothing; else u''. The ports are
+    a limit, not an advisory: `problems` holds the worksheet over them."""
     size = batch_size(members, limit)
     if size and size[0] > size[1] and (limit or {}).get("state") == "evaluate":
         return over_size_words(size, limit)
     return u""
 
 
-def problems(members, limit=None, presets=True):
+def problems(members, limit=None, presets=True, ports=None):
     """What stops the batch going to labels: more members than the method
     allows, a QC without its parent, a parent that is not one of the batch's
     samples, an LFSMD without its LFSM, a spike without its level (a method
@@ -459,9 +551,15 @@ def problems(members, limit=None, presets=True):
     True) or a
     level whose amount the method has not set, a spike without its
     whole-number amount (a method without), an amount without a unit, a
-    name used twice."""
+    name used twice. `ports` is the stored manifold's ports: more members
+    than ports holds the worksheet in every state of the size box."""
     out = []
     size = batch_size(members, limit)
+    if ports:
+        held = capacity({"state": u"off"}, ports, len([m for m in members if m.get("role") == u"Sample"]),
+                        len([m for m in members if m.get("role") != u"Sample"]))
+        if held["counted"] > held["top"]:
+            out.append(capacity_words(held, holds=u"holds"))
     state = (limit or {}).get("state") or "enforced"
     # the Worksheet size box: Enforced holds the worksheet over its maximum,
     # and one with no maximum set; Evaluate says so without holding it

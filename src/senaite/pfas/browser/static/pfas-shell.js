@@ -44,6 +44,8 @@ document.addEventListener('click', function (e) {
 /* "+" create menu targets: ?new=<kind> opens the page's own
    create form, through the hook the page registers as window.pfasOpenNew. */
 window.addEventListener('load', function () {
+  /* a reader (an account that changes nothing) is opened no create form */
+  if (document.querySelector('main[data-reader]')) return;
   var m = /[?&]new=([A-Za-z0-9_]+)/.exec(location.search);   /* new=1 too: the Reagent lot entry never opened */
   if (m && typeof window.pfasOpenNew === 'function') window.pfasOpenNew(m[1]);
 });

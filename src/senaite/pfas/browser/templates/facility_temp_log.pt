@@ -9,7 +9,7 @@
 <body>
 <tal:t metal:fill-slot="header-title">Facility Monitoring</tal:t>
 <tal:r metal:fill-slot="header-right">
-  <a class="btn-sm btn-primary" tal:condition="not:view/unit" tal:attributes="href view/add_sensor_url">+ New sensor</a>
+  <a class="btn-sm btn-primary" tal:condition="python:not view.unit() and view.may_open_url(view.add_sensor_url())" tal:attributes="href view/add_sensor_url">+ New sensor</a>
 </tal:r>
 <metal:content metal:fill-slot="content">
   <tal:def tal:define="
@@ -51,13 +51,13 @@
         <div class="pfas-between">
           <a class="btn-sm btn-secondary" tal:attributes="href c/url" tal:content="c/name">Fridge 1</a>
         </div>
-        <div class="pfas-hint" tal:content="python:u'Sensor %s' % c['sensor'] if c['sensor'] else u'No sensor ID'">Sensor PI-1</div>
+        <div class="pfas-hint" tal:content="python:u'Sensor %s' % c['sensor'] if c['sensor'] else u'No sensor ID'"></div>
         <div class="pfas-mon-now">
           <span class="pfas-mon-value"
                 tal:content="python:u'%.1f \u00b0C' % c['value'] if c['value'] is not None else u'No reading'">4.2 °C</span>
           <tal:pf define="pf_ok c/ok"><span metal:use-macro="context/@@pfas-macros/macros/pass-mark"></span></tal:pf>
           <span class="pfas-hint" tal:condition="python:c['humidity'] is not None"
-                tal:content="python:u'%.0f %% RH' % c['humidity']">45 % RH</span>
+                tal:content="python:u'%.0f %% RH' % c['humidity']"></span>
         </div>
         <div class="alert alert-warning" tal:condition="c/conflict" tal:content="c/conflict">ranges do not overlap</div>
         <div class="pfas-hint" tal:condition="not:c/conflict">
@@ -69,7 +69,7 @@
           <span class="cf-chip" tal:repeat="m c/profiles" tal:content="m">EPA_537_1</span>
         </div>
         <div class="pfas-mon-chart"><canvas></canvas></div>
-        <a class="btn-sm btn-secondary" tal:condition="python:c['ok'] is False"
+        <a class="btn-sm btn-secondary" tal:condition="python:c['ok'] is False and not view.read_only()"
            tal:attributes="href view/deviation_url">Open deviation</a>
       </div>
       <div class="pfas-empty is-boxed" tal:condition="not:cards">None registered.</div>
@@ -172,6 +172,7 @@
                 tal:attributes="action string:${purl}/@@pfas-temperature-log?unit_id=${unit/id}&amp;study_id=${det/study/id}">
             <input type="hidden" name="action" value="save_points"/>
             <input type="hidden" name="study_id" tal:attributes="value python:det['study']['id']"/>
+            <fieldset class="pfas-ro" tal:attributes="disabled python:'disabled' if view.read_only() else None">
             <table class="pfas-table pfas-table-form" data-col-resize="facility-temp-log-3">
               <thead><tr><th>Point</th><th>When</th><th>Unit reading (&deg;C)</th><th>Reference reading (&deg;C)</th>
                 <th>Deviation (&deg;C)</th><th class="is-center">Result</th></tr></thead>
@@ -196,13 +197,14 @@
                 </tr>
               </tbody>
             </table>
-            <div class="form-actions"><button type="submit" class="btn btn-primary">Save readings</button></div>
+            </fieldset>
+            <div class="form-actions" tal:condition="not:view/read_only"><button type="submit" class="btn btn-primary">Save readings</button></div>
           </form>
         </div>
       </tal:detail>
 
-      <!-- New study form -->
-      <details class="pfas-mt-md">
+      <!-- New study form: none for a reader (perms.reads_only) -->
+      <details class="pfas-mt-md" tal:condition="not:view/read_only">
         <summary class="pfas-summary-link">
           + New Temperature Study
         </summary>

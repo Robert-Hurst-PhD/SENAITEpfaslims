@@ -106,7 +106,7 @@
     <div class="section-group-hdr">Field data EDD</div>
     <p class="pfas-muted" tal:condition="p/field_edd"
        tal:content="python:u'%s, made %s' % (p['field_edd']['filename'], p['field_edd']['generated'][:16])"></p>
-    <form method="post" class="pfas-inline-form"
+    <form method="post" class="pfas-inline-form" tal:condition="not:view/read_only"
           tal:attributes="action string:${purl}/@@pfas-coc-receive?coc=${rec/number}">
       <input tal:replace="structure context/@@authenticator/authenticator" />
       <input type="hidden" name="action" value="field_edd" />
@@ -114,6 +114,12 @@
       <a class="btn btn-secondary btn-sm" tal:condition="p/field_edd"
          tal:attributes="href string:${purl}/@@pfas-coc-receive?coc=${rec/number}&amp;download=field_edd">Download</a>
     </form>
+    <!-- a reader downloads what was made, and makes nothing -->
+    <div class="pfas-inline-form" tal:condition="view/read_only">
+      <a class="btn btn-secondary btn-sm" tal:condition="p/field_edd"
+         tal:attributes="href string:${purl}/@@pfas-coc-receive?coc=${rec/number}&amp;download=field_edd">Download</a>
+      <span class="pfas-muted" tal:condition="not:p/field_edd">No field data EDD made yet.</span>
+    </div>
   </div>
   <form method="post" id="field-correct" tal:condition="python:getattr(view, 'lab_actions', None) and view.can_correct()"
         tal:attributes="action string:${purl}/@@pfas-coc-receive?coc=${rec/number}">

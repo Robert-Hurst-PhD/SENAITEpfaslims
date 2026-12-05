@@ -328,6 +328,35 @@
           --sp-3: 10px; --sp-4: 12px; --sp-5: 20px; --sp-6: 24px;
           --ctl-h: 32px; --ctl-h-sm: 26px; --frame-gutter-x: 16px; }
 }
+/* A form's own scopes. .ef-compact is the compact step above for a box that is narrower
+   than the window (the designer's tablet previews); it sets the same tokens. The two text
+   scopes lift the text and controls of a form, a block or an element, and never go below
+   the normal step. */
+.ef-compact {
+  --fs-sm: 12px; --fs-base: 13px; --fs-md: 14px; --fs-lg: 15px; --fs-xl: 18px; --fs-2xl: 24px;
+  --sp-3: 10px; --sp-4: 12px; --sp-5: 20px; --sp-6: 24px;
+  --ctl-h: 32px; --ctl-h-sm: 26px; --frame-gutter-x: 16px;
+}
+.ef-text-large {
+  --fs-xs: 12px; --fs-sm: 14px; --fs-base: 16px; --fs-md: 17px; --fs-lg: 18px; --fs-xl: 22px; --ctl-h: 40px;
+}
+.ef-text-larger {
+  --fs-xs: 13px; --fs-sm: 16px; --fs-base: 18px; --fs-md: 19px; --fs-lg: 20px; --fs-xl: 24px; --ctl-h: 44px;
+}
+.ef-compact .ef-text-large, .ef-compact.ef-text-large {
+  --fs-xs: 12px; --fs-sm: 13px; --fs-base: 15px; --fs-md: 16px; --fs-lg: 17px; --fs-xl: 20px; --ctl-h: 36px;
+}
+.ef-compact .ef-text-larger, .ef-compact.ef-text-larger {
+  --fs-xs: 12px; --fs-sm: 14px; --fs-base: 17px; --fs-md: 18px; --fs-lg: 19px; --fs-xl: 22px; --ctl-h: 40px;
+}
+@media screen and (max-width: 1279.98px) {
+  .ef-text-large {
+    --fs-xs: 12px; --fs-sm: 13px; --fs-base: 15px; --fs-md: 16px; --fs-lg: 17px; --fs-xl: 20px; --ctl-h: 36px;
+  }
+  .ef-text-larger {
+    --fs-xs: 12px; --fs-sm: 14px; --fs-base: 17px; --fs-md: 18px; --fs-lg: 19px; --fs-xl: 22px; --ctl-h: 40px;
+  }
+}
 @media screen and (max-height: 719.98px) {
   :root { --pfas-header-h: 44px; --frame-gutter-y: 10px; }
 }

@@ -12,7 +12,8 @@
   <tal:def tal:define="purl view/portal_url">
 
   <div class="alert alert-danger" tal:condition="view/error|nothing" tal:content="view/error">error</div>
-  <div class="pfas-card">
+  <!-- a reader (perms.reads_only) reads the log and records nothing -->
+  <div class="pfas-card" tal:condition="not:view/read_only">
     <h3>New Entry</h3>
     <form method="POST" tal:attributes="action string:${purl}/@@pfas-waste-log">
       <div class="pfas-form-row">
@@ -34,7 +35,7 @@
                 <option tal:attributes="value u/id" tal:content="u/name"></option>
               </tal:each>
             </select>
-            <a class="btn btn-secondary" tal:attributes="href view/add_saa_url">+ Add SAA</a>
+            <a class="btn btn-secondary" tal:condition="python:view.may_open_url(view.add_saa_url())" tal:attributes="href view/add_saa_url">+ Add SAA</a>
           </div>
         </div>
         <div class="pfas-form-field"><label>Condition</label>

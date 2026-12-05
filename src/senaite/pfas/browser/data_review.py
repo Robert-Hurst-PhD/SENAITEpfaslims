@@ -38,7 +38,7 @@ from Products.Five.browser.pagetemplatefile import ViewPageTemplateFile
 from zope.annotation.interfaces import IAnnotations
 from senaite.pfas.browser.formutil import flatten_form
 from senaite.pfas.browser.perms import (
-    ANALYST_ROLES, MANAGER_ROLES, disable_csrf, has_role_at_portal, refuse)
+    ANALYST_ROLES, MANAGER_ROLES, disable_csrf, has_role_at_portal, refuse, refuse_reader_post)
 from senaite.pfas.qc_qualification import format_remark_codes
 # Safe at module scope BECAUSE holding_time, lab_time and print_doc import
 # nothing from Plone at load -- there is no import-order hazard. Most add-on helpers in this file are imported
@@ -134,10 +134,42 @@ def on_after_transition(instance, event):
 _CHECKLIST_ITEMS = [
     ("coc",               u"Chain of Custody",              False),
     ("traceability",      u"Reagent/Standard Traceability", True),
+    ("extraction",        u"Extraction record",             True),
     ("qc_summary",        u"QC Summary",                    True),
     ("final_data",        u"Final Data Summary",            False),
     ("instrument_report", u"Instrument Report",             False),
 ]
+
+
+def _checklist_items_for(verified_before=False):
+    """The checklist items a worksheet is judged by: all of them, but for a
+    worksheet verified before the Extraction record item existed, which is
+    never asked it (extraction_hold.verified_before_gate)."""
+    return [i for i in _CHECKLIST_ITEMS if not (verified_before and i[0] == "extraction")]
+
+
+def _blank_lot_notes(session):
+    """["Stage 3: no lot recorded for Methanol."] for each lot row left blank
+    on a pinned extraction record; none on an unpinned one."""
+    from senaite.pfas import stage_plan
+    if stage_plan.form_of(session) is None:
+        return []
+    out = []
+    stages = (session or {}).get("stages") or {}
+
+    def order(k):
+        try:
+            return (0, int(k))
+        except (TypeError, ValueError):
+            return (1, utext(k))
+    for key in sorted(stages, key=order):
+        for r in (stages[key] or {}).get("reagents") or []:
+            if isinstance(r, dict) and not utext(r.get("lot")).strip():
+                out.append(u"Stage %s: no lot recorded for %s." % (
+                    utext(key), utext(r.get("name") or r.get("role")).strip() or u"a reagent"))
+    return out
+
+
 # manual sign-offs asked only when their rows exist: the reported results
 # Final Data leaves to the Blanks tab and to Spike QC; each is signed as Final
 # Data is, and release waits on each one asked (key, the rows it covers; its
@@ -320,6 +352,11 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         if self.request.method == "POST":
             if self.request.form.get("action", "") == "download_report":
                 return self._handle_download_report()
+            # a reader (the inspector's role, a guest account) posts nothing
+            # else, whatever lab role is held beside it
+            refused = refuse_reader_post(self.context, self.request)
+            if refused is not None:
+                return refused
             if not self.can_act():
                 if (self.request.form.get("action", "") in ("raw_edit", "raw_apply_all", "raw_processing_undo")
                         and self._wants_json()):
@@ -737,7 +774,17 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         return _is_analyst(self.context)
 
     def can_act(self):
+        """Whether the page offers and takes its changes: an analyst or a
+        manager, never a reader (perms.reads_only), who reads it all."""
+        if self.read_only():
+            return False
         return self.is_analyst() or self.is_manager()
+
+    def read_only(self):
+        if not hasattr(self, "_read_only"):
+            from senaite.pfas.browser.perms import reads_only
+            self._read_only = reads_only(self.context)
+        return self._read_only
 
     # ── SQLite helpers ────────────────────────────────────────────────────
 
@@ -3146,6 +3193,46 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
             return (qq.get_library(self._portal()).get(kind) or {}).get("code")
         return qq.marked_qualifiers(items, read, code_of)
 
+    def _matrix_qualifiers(self, ws):
+        """(rows, holds) for each sample whose primary and secondary chlorine
+        checks were both Positive (qc_qualification.chlorine_qualified): the
+        matrix-not-acceptable qualifier on every result of it, fail-closed as
+        _marked_qualifiers is. The record that cannot be read qualifies and
+        holds nothing it cannot name."""
+        from senaite.pfas import extraction_batch as eb, extraction_store
+        from senaite.pfas import qc_qualification as qq
+        try:
+            batch = self._extraction_home(ws)
+            if batch is None:
+                return [], []
+            log = extraction_store.load_table(batch) or {}
+            if not log.get("member_values"):
+                return [], []
+            names = {}
+            for m in eb.members_in_force(batch):
+                if m.get("role") == u"Sample" and m.get("sample_uid"):
+                    names.setdefault(m["sample_uid"], set()).add(utext(m.get("injection") or m.get("id")).strip())
+            samples, seen = [], set()
+            for a in (ws.getAnalyses() or []):
+                if getattr(a, "portal_type", u"") == "ReferenceAnalysis":
+                    continue
+                s = a.getRequest()
+                if s.UID() in seen:
+                    continue
+                seen.add(s.UID())
+                samples.append((s.getId(), sorted(names.get(s.UID(), set()) | set([s.getId()]))))
+        except Exception as exc:                            # noqa: BLE001
+            # no result is known to be unqualified: the release is held
+            logger.warning("matrix qualifiers: %s", exc)
+            return [], [qq.MARKS_UNREAD]
+
+        def read(kind):
+            return qq.qualifier_for(self._portal(), kind)
+
+        def code_of(kind):
+            return (qq.get_library(self._portal()).get(kind) or {}).get("code")
+        return qq.matrix_not_acceptable(samples, log, read, code_of, self.ALL_ANALYTES)
+
     def _receipt_qualifiers(self, ws):
         """The receipt qualifier (qc_qualification "receipt") on every result
         of each sample received out of compliance with its method: its own
@@ -3341,10 +3428,13 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
             items["traceability"]["checked"] = self._compute_traceability_status(ws)
         if "qc_summary" in items:
             items["qc_summary"]["checked"] = self._compute_qc_status(ws)
+        before = self.verified_before_gate()
+        if "extraction" in items and not before:
+            items["extraction"]["checked"] = self.extraction_record_status()["verdict"] == "pass"
 
         study = self.study_run()
         result = []
-        for key, label, auto in _CHECKLIST_ITEMS:
+        for key, label, auto in _checklist_items_for(before):
             item = dict(items.get(key, {
                 "label": label, "auto": auto, "checked": False,
                 "checked_by": None, "checked_at": None, "notes": u"",
@@ -3432,7 +3522,14 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         results carrying a certificate qualifier — a pass that has something to
         say, and saying it is the whole point of a qualified release.
         """
+        if key == "extraction":
+            st = self.extraction_record_status()
+            if st["verdict"] == "pass":
+                return "pass", u" ".join(st["notes"] or [st["words"]])
+            return st["verdict"], u" ".join([st["words"]] + st["notes"])
         if item.get("checked"):
+            if key == "traceability":
+                return "pass", u" ".join(_blank_lot_notes(self._extraction_session()))
             if key == "qc_summary":
                 summary = self._get_qc_summary(ws) or {}
                 # a study's own replicates are judged by the study: their
@@ -4007,7 +4104,8 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         from six.moves.urllib.parse import quote
         from senaite.pfas import manual_integration as mi
         from senaite.pfas import method_proposals as mp
-        from senaite.pfas import raw_review, row_menu
+        from senaite.pfas import raw_review
+        from senaite.pfas.browser.row_menu_gate import for_view as row_menu_for
         from senaite.pfas.browser import manual_integration_view as miv
         from senaite.pfas.browser import staff
         state = miv.load_state(ws)
@@ -4071,7 +4169,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                          "undone": ({"who": name(undone.get("by") or u""),
                                      "when": lab_time.show(undone.get("at")) if undone.get("at") else u""}
                                     if undone else None),
-                         "actions": row_menu.actions(
+                         "actions": row_menu_for(self).actions(
                              undo, propose,
                              (u"Open in Integration Review", "href", base + quote(r["analyte"].encode("utf-8"), safe="")))})
         for key in orphans:
@@ -4089,7 +4187,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                          "before": self.NOT_RECORDED, "after": after,
                          "major": rec.get("kind") in mi.PROCESSING_MAJOR_KINDS, "in_force": True,
                          "recorded": False, "held": None, "verifier": None, "undone": None, "verdicts": [],
-                         "actions": row_menu.actions(
+                         "actions": row_menu_for(self).actions(
                              undo, (u"Open in Integration Review", "href", base + quote(analyte.encode("utf-8"), safe="")))})
         phase = self.readiness_phase()
         if unread:
@@ -4115,7 +4213,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                          "held": held_text[:1].upper() + held_text[1:],
                          "verifier": signed.get(h["key"]) if mi.method_held_signed(state, h) else None,
                          "verdicts": [], "undone": None,
-                         "actions": row_menu.actions(
+                         "actions": row_menu_for(self).actions(
                              (u"Open in Integration Review", "href", base + quote(h["analyte"].encode("utf-8"), safe="")))})
         smoothed, applied = self._stored_smoothing(), self._stored_processing()
         ok, missing = mi.processing_gate(state, u"submit", proc, method, smoothed, label, stored_processing=applied)
@@ -5250,7 +5348,12 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         # split or fitted) under its entry's code; one its entry cannot
         # qualify holds the release gate, with why
         marked, holds = self._marked_qualifiers(ws)
+        # and every result of a sample whose two chlorine checks were Positive
+        # (chlorine_qualified)
+        matrix, matrix_holds = self._matrix_qualifiers(ws)
+        holds = list(holds) + matrix_holds
         out["qualifiers"] = (list(out.get("qualifiers") or []) + self._receipt_qualifiers(ws) + marked)
+        out["qualifiers"] += matrix
         out["qualifier_holds"] = holds
         return out
 
@@ -5822,6 +5925,8 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         if ws is None:
             self._result_checks = empty
             return empty
+        from senaite.pfas.analysis_display import lazy_rows
+        volume_rows = lazy_rows(ws)
         try:
             from bika.lims import api as _api
             from senaite.pfas import report_format, rounding
@@ -5850,7 +5955,10 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                     extra = set()
                     if core_method is not None:
                         extra = project_added(sample)(core_method) or set()
-                    fmt = report_format.resolve(profile, matrix) if profile else {}
+                    fmt = report_format.resolve(
+                        profile, matrix,
+                        volume_figures=report_format.volume_figures(volume_rows(), sample.getId())
+                    ) if profile else {}
                     rec = by_sample[sample.UID()] = {"uid": sample.UID(), "id": sample.getId(),
                                                      "panel": panel, "allowed_extra": extra,
                                                      "format": (int(fmt.get("coa_sig_figs") or 3),
@@ -5932,14 +6040,15 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         finally:
             con.close()
 
-    def _as_reported(self, result, unit, sample_type):
+    def _as_reported(self, result, unit, sample_type, volume_figures=None):
         """(result, unit) as the certificate states them: rounded by the
-        method x matrix rule (rounding.py, report_format.py); the profile's
+        method x matrix rule (rounding.py, report_format.py) and held to the
+        figures of the sample's volume (`volume_figures`); the profile's
         unit when the analysis carries none. Non-numbers pass unchanged."""
         try:
-            from senaite.pfas import rounding
+            from senaite.pfas import report_format, rounding
             from senaite.pfas.report_limits import canonical_matrix
-            fmt = self._certificate_format(sample_type)
+            fmt = report_format.with_volume_figures(self._certificate_format(sample_type), volume_figures)
             text = rounding.round_sig(result, int(fmt.get("coa_sig_figs") or 3),
                                       fmt.get("coa_rounding") or rounding.DEFAULT_RULE)
             profile = self._cert_inputs[1]
@@ -6098,6 +6207,9 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
             return []
         rows = []
         wf_tool = getToolByName(self.context, "portal_workflow")
+        from senaite.pfas import report_format
+        from senaite.pfas.analysis_display import lazy_rows
+        volume_rows = lazy_rows(ws)
         ar_map = {}
         # the QC qualifiers each result will carry: reviewed here, with the
         # result, before "Final Data Reviewed"
@@ -6153,6 +6265,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                         "sample_id": sample_id,
                         "client_sample_id": client_sid,
                         "sample_type": sample_type,
+                        "volume_figures": report_format.volume_figures(volume_rows(), sample_id),
                         "field_qc": field_qc,
                         "field_qc_of": of,
                         "analyses": [],
@@ -6194,7 +6307,10 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                 # shown as the certificate states it:
                 # the lab's rounding for the method x matrix, and the unit
                 # from the profile when core holds none (runs before then)
-                result, unit = self._as_reported(result, unit, ar_map[ar_uid]["sample_type"])
+                figures = ar_map[ar_uid]["volume_figures"]
+                result, unit = self._as_reported(result, unit,
+                                                 ar_map[ar_uid]["sample_type"],
+                                                 *([figures] if figures is not None else []))
                 # the certificate's J: a number between the MDL and the RL
                 cert = self._certificate_row(analysis)
                 from senaite.pfas.coa_format import J_CODE
@@ -6246,7 +6362,9 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                     if raw is None:
                         ch.update(result=u"", unit=a["unit"], qualifier=own, rule_code=u"")
                         continue
-                    shown, unit = self._as_reported(raw, a["unit"], ar_data["sample_type"])
+                    shown, unit = self._as_reported(
+                        raw, a["unit"], ar_data["sample_type"],
+                        *([ar_data["volume_figures"]] if ar_data["volume_figures"] is not None else []))
                     judged, code = (own, u"") if own else self._part_qualifier(a.get("obj"), raw)
                     ch.update(result=u"%s" % shown, unit=unit, qualifier=judged, rule_code=code)
                 kind = final_data.kind_of(ar_data.get("field_qc"), a.get("portal_type"))
@@ -6365,6 +6483,159 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
             return u"loaded on the instrument" + (u", " + part if part else u"")
         return (source or u"").replace(u"_", u" ")
 
+    # ── The Extraction record item (extraction_hold) ──────────────────────
+
+    def verified_at(self):
+        """When the worksheet was verified, as a UTC stamp, or None while it
+        is not (the time of its newest verify transition)."""
+        ws = self._get_worksheet()
+        if ws is None:
+            return None
+        try:
+            from bika.lims import api as _api
+            for entry in reversed(list(_api.get_review_history(ws) or [])):
+                if entry.get("action") == "verify" and entry.get("time"):
+                    when = entry["time"]
+                    return when.HTML4() if hasattr(when, "HTML4") else utext(when)
+        except Exception as exc:                            # noqa: BLE001
+            logger.warning("worksheet release time: %s", exc)
+        return None
+
+    def verified_before_gate(self):
+        """True for a worksheet verified before the extraction gate was put in
+        place: it is never asked the Extraction record item."""
+        if "_verified_before_gate" not in self.__dict__:
+            from senaite.pfas import extraction_forms, extraction_hold as eh
+            try:
+                self._verified_before_gate = eh.verified_before_gate(
+                    self.verified_at(), extraction_forms.gate_since(self._portal()))
+            except Exception as exc:                        # noqa: BLE001
+                logger.warning("extraction gate date: %s", exc)
+                self._verified_before_gate = False
+        return self._verified_before_gate
+
+    def _extraction_session(self):
+        """The worksheet's extraction session, or None."""
+        try:
+            from senaite.pfas.browser.extraction_guide import _load_session
+            return _load_session(self._extraction_home(self._get_worksheet()))
+        except Exception:                                   # noqa: BLE001
+            return None
+
+    def extraction_record_status(self):
+        """The release verdict of the extraction record (extraction_hold.judge):
+        {"verdict", "words", "missing", "notes", "rows_with", "names", "qc_names"}.
+        Read the way the worker reads it: the rows and members in force, the
+        profile of the worksheet's project, the locks of the pin. Once per
+        request."""
+        if "_extraction_status" in self.__dict__:
+            return self._extraction_status
+        from senaite.pfas import extraction_hold as eh
+        out = {"verdict": "blocked", "words": eh.UNREADABLE, "missing": [], "notes": [],
+               "rows_with": set(), "names": {}, "qc_names": set()}
+        try:
+            out.update(self._extraction_judged(eh))
+        except Exception as exc:                            # noqa: BLE001
+            logger.warning("extraction_record_status: %s", exc)
+        self._extraction_status = out
+        return out
+
+    def _extraction_judged(self, eh):
+        from senaite.pfas import extraction_forms, extraction_store, result_inputs, stage_plan
+        from senaite.pfas import extraction_batch as eb
+        from senaite.pfas import sample_correction as sc
+        from senaite.pfas.project_specs import profile_for_batch
+        from senaite.pfas.browser.extraction_guide import _load_session
+        ws = self._get_worksheet()
+        portal = self._portal()
+        method_id = self.batch_method()
+        first = extraction_forms.first_issued_at(portal, method_id) if method_id else None
+        if not first:
+            return {"verdict": "pass", "words": eh.NOT_HELD}
+        batch = self._extraction_home(ws)
+        session = _load_session(batch) if batch is not None else None
+        if self.study_run() is not None and not session:
+            return {"verdict": "pass", "words": eh.NO_RECORD}
+        if batch is None:
+            return {}
+        matrix = self._batch_matrix()
+        profile = profile_for_batch(portal, eb.linked_batch(ws), method_id, matrix) or {}
+        live = result_inputs.needed(profile, matrix)
+        unit = (profile.get("unit_map") or {}).get(matrix) or u""
+        members = eb.members_in_force(batch)
+        table = extraction_store.load_table(batch) or {}
+        rows = eb.samples_in_force(batch, eb.rekey_rows(active_rows(table.get("samples") or []),
+                                                        eb.load(batch)))
+        plan_locks = None
+        if session and stage_plan.form_of(session) is not None:
+            # a pin whose locks cannot be read is judged on the live set
+            plan_locks = stage_plan.locks_of(session)
+            plan_locks = live if plan_locks is None else plan_locks
+        # what the run adds: the method blanks that ran and the spike lots that cannot be read, so L14
+        # and the unreadable-lot check hold at Data Review, the strip and Issue; the method settings
+        # the sample correction needs are held on a pinned record too
+        run = eh.run_of(members, self._ran_injection_names(), self._lot_unreadable())
+        res = eh.judge(plan_locks, live, rows, members, table.get("member_values"), session or {}, matrix,
+                       unit, True, first, run=run, lims=utext(profile.get("sample_correction")) == sc.LIMS,
+                       prerequisites=result_inputs.prerequisites(profile, matrix),
+                       renames=extraction_forms.composed_renames(portal, method_id))
+        names, qc = {}, set()
+        for m in members:
+            name = utext(m.get("injection") or m.get("id")).strip()
+            if m.get("role") == u"Sample":
+                names.setdefault(utext(m.get("sample_uid")), set()).add(name)
+            else:
+                qc.add(name)
+        res.update(rows_with=set(utext(r.get("sample_id")) for r in rows if isinstance(r, dict)),
+                   names=names, qc_names=qc, session=session)
+        return res
+
+    def _ran_injection_names(self):
+        """The injection names the run holds results for, None where the store cannot say."""
+        if not self.batch_id() or not self.db_available:
+            return None
+        return [utext(r.get("injection_name")).strip() for r in self._injection_rows()
+                if r.get("injection_name")]
+
+    def _lot_unreadable(self):
+        """lot number -> True when the lot's concentrations cannot be read (the worker's reading)."""
+        from senaite.pfas.browser.batch_api import spike_lot_values
+        values = spike_lot_values(self._portal())
+        return lambda lot: values(lot) is None
+
+    def extraction_hold(self):
+        """None while nothing holds the extraction record; else what Issue
+        needs to refuse it: {"ws_id", "verdict", "words", "missing", "names",
+        "qc_names"}. A worksheet verified before the gate, one whose method
+        has no issued form and an unpinned record the gate does not hold
+        pass, so are none."""
+        if self.verified_before_gate():
+            return None
+        st = self.extraction_record_status()
+        if st["verdict"] == "pass":
+            return None
+        ws = self._get_worksheet()
+        return dict(st, ws_id=ws.getId() if ws is not None else u"")
+
+    def _extraction_gate_rows(self):
+        """[(text, fix_label, fix_url)] of the strip: one Blocks release row
+        per value the extraction record lacks, its fix the batch record's
+        Amend where the sample has a samples row, else Send back."""
+        if self.verified_before_gate():
+            return []
+        from senaite.pfas import extraction_hold as eh
+        st = self.extraction_record_status()
+        if st["verdict"] != "fail":
+            return []
+        ws = self._get_worksheet()
+        out = []
+        for row in eh.strip_rows(st["missing"], rows_with=st["rows_with"]):
+            if row["fix"] == "amend":
+                out.append((row["words"], u"Amend", self._record_url(ws, u"amend")))
+            else:
+                out.append((row["words"], u"Send back", self.extraction_guide_url()))
+        return out
+
     def extraction_record(self):
         """The guided extraction of this worksheet, for review: every
         stage (extraction_review.review), the per-sample amounts and final
@@ -6390,9 +6661,20 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
             from senaite.pfas.stage_plan import stages_for
             stages = stages_for(sess, get_profile(self._portal(), sess.get("method_id", "")))
             rv = review(sess, stages)
-            rows = extraction_store.load_table(batch).get("samples") or []
+            table = extraction_store.load_table(batch)
+            rows = table.get("samples") or []
             samples = sample_table.rows_for_card(rows, [])
+            # what was measured and the range it was judged by: the rows and
+            # members in force, as the print and the checks read them
+            from senaite.pfas import extraction_batch as eb, extraction_logbook, stage_plan
+            from senaite.pfas.extraction_review import criteria_lines, measured_table
+            members = eb.members_in_force(batch)
+            log = dict(table, samples=eb.samples_in_force(batch, eb.rekey_rows(active_rows(rows), eb.load(batch))))
+            columns, measured = extraction_logbook.measured_view(measured_table(sess, members, log), stages,
+                                                                 members, log)
             return {
+                "form": stage_plan.form_words(sess), "criteria": criteria_lines(sess),
+                "measured_columns": columns, "measured": measured,
                 "started": True, "batch_uid": batch.UID(), "batch_id": batch.getId(), "kind": kind,
                 "finalized": bool(sess.get("finalized")),
                 "finalized_at": sess.get("finalized_at") or u"",
@@ -7070,6 +7352,14 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         # the gate's own reasons, so the strip and its verdicts agree: each
         # QC kind and each whole-run flag that holds it (_gate_rows)
         for text, fix_label, fix_url in self._gate_rows(summary):
+            add(self.BLOCKS, text, fix_label, fix_url)
+        # the values the extraction record lacks (extraction_hold)
+        try:
+            extraction_rows = self._extraction_gate_rows()
+        except Exception as exc:                            # noqa: BLE001
+            logger.warning("extraction strip rows: %s", exc)
+            extraction_rows = []
+        for text, fix_label, fix_url in extraction_rows:
             add(self.BLOCKS, text, fix_label, fix_url)
         # a whole-run flag that holds nothing (advisory) is a note
         for f in self.run_level_flags(summary.get("run_flags") or []):
@@ -7790,25 +8080,50 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
             url += u"&member=%s" % quote(member.encode("utf-8"), safe="")
         return url
 
+    def _correction_offers(self):
+        """What this person may start on the worksheet's extraction record: the
+        one rule the batch record's Corrections card offers by
+        (extraction_amendments.offers), read the same way (the corrections'
+        Facts: the worksheet's own review state, the session finalised) with the
+        same roles, so Data Review never offers a window the record refuses."""
+        if "_correction_offers_memo" in self.__dict__:
+            return self._correction_offers_memo
+        from senaite.pfas import extraction_amendments as ea
+        ws = self._get_worksheet()
+        if ws is None:
+            offer = ea.offers(u"", False, False, False, False, ea.empty())
+        else:
+            from senaite.pfas.browser import extraction_corrections as xc
+            from senaite.pfas.browser.extraction_batch_view import EDIT_ROLES
+            from senaite.pfas.browser.perms import ANALYST_ROLES, MANAGER_ROLES, has_role_at_portal
+            facts = xc.Facts(ws, self.request)
+            offer = ea.offers(facts.review_state(), facts.finalised(), has_role_at_portal(self.context, EDIT_ROLES),
+                              has_role_at_portal(self.context, ANALYST_ROLES),
+                              has_role_at_portal(self.context, MANAGER_ROLES), facts.state(),
+                              study=facts.study_run() is not None)
+        self.__dict__["_correction_offers_memo"] = offer
+        return offer
+
     def _extraction_to_confirm(self):
         """The extraction corrections in force, as Verify lists them beside
         the identity corrections ({injection, change, reason, by, when,
-        confirmed, confirmed_text, actions}). Only a submitted worksheet's
-        verifier acts on them; one made by the verifier is shown, refused."""
+        confirmed, confirmed_text, actions}). A Lab Manager confirms the ones
+        the shared rule makes due (_correction_offers: once submitted; a whole
+        batch re-extracted while open); one made by them is shown, refused."""
         from senaite.pfas import extraction_amendments as ea
-        from senaite.pfas import row_menu
+        from senaite.pfas.browser.row_menu_gate import for_view as row_menu_for
         ws = self._get_worksheet()
         state = self._extraction_state()
         if ws is None or not state["log"]:
             return []
         members = self._extraction_members(ws)
         who = getSecurityManager().getUser().getId()
-        mine = self.is_manager() and self.ws_state() == "to_be_verified"
+        due = self._correction_offers()["confirm"]
         out = []
         for e in ea.to_confirm(state):
             act = None
-            if mine:
-                act = (u"Confirm the correction", "form", "dr-extraction-confirm",
+            if e.get("id") in due:
+                act = (ea.CONFIRM_LABEL, "form", "dr-extraction-confirm",
                        {"values": {"entry": e.get("id")},
                         "off": ea.OWN.format(e.get("id")) if e.get("by") == who else None})
             change = ea.describe(e, members)
@@ -7818,15 +8133,18 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                         "reason": e.get("reason") or u"", "by": e.get("name_by") or e.get("by") or u"",
                         "when": lab_time.show(e.get("at")) if e.get("at") else u"",
                         "confirmed": None, "confirmed_text": u"Not confirmed",
-                        "actions": row_menu.actions(act, (u"Open the batch record", "href",
+                        "actions": row_menu_for(self).actions(act, (u"Open the batch record", "href",
                                                           self._record_url(ws)))})
         return out
 
     def _amend_links(self, ws):
         """{injection name: the batch record's Amend window for its member}:
-        every name a member answers to (in force, and the name issued)."""
+        every name a member answers to (in force, and the name issued); none
+        when the record offers no Amend (_correction_offers)."""
         out = {}
-        for m in self._extraction_members(ws) if ws is not None else []:
+        if ws is None or not self._correction_offers()["amend"]:
+            return out
+        for m in self._extraction_members(ws):
             url = self._record_url(ws, u"amend", m.get("id") or u"")
             for name in [m.get("injection")] + list(m.get("aliases") or []):
                 if name:
@@ -7834,14 +8152,13 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         return out
 
     def send_back_url(self):
-        """Overview's Send back: the batch record's window, for an Analyst
-        or a Lab Manager while open, a Lab Manager once submitted; u""
-        otherwise."""
+        """Overview's Send back: the batch record's window when the record
+        offers it (_correction_offers: an Analyst or a Lab Manager while open,
+        a Lab Manager once submitted, never a study run's); u"" otherwise."""
         ws = self._get_worksheet()
-        state = self.ws_state()
-        if ws is None or self.study_run() is not None:
+        if ws is None:
             return u""
-        if not ((self.can_act() and state == "open") or (self.is_manager() and state == "to_be_verified")):
+        if not self._correction_offers()["send_back"]:
             return u""
         return self._record_url(ws, u"send_back")
 
@@ -7850,12 +8167,12 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         listed, greyed and tagged (a withheld sample's analyses have left the
         worksheet: its row is drawn from the instrument's rows, values
         still readable); every other sample's rows offer Needs
-        re-extraction."""
+        re-extraction when the record offers it (_correction_offers)."""
         ws = self._get_worksheet()
         members = [m for m in self._extraction_members(ws) if m.get("role") == u"Sample"] if ws else []
         held = dict((m.get("sample_id"), m) for m in members if m.get("withheld"))
         ask = dict((m.get("sample_id"), self._record_url(ws, u"reextract", m.get("id") or u""))
-                   for m in members if not m.get("withheld")) if self.can_act() else {}
+                   for m in members if not m.get("withheld")) if self._correction_offers()["reextract"] else {}
         seen = set()
         for r in rows:
             sid = r.get("sample_id")
@@ -7978,7 +8295,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         change, reason, by, when, confirmed (the confirm entry or None),
         actions}. Only a submitted worksheet's verifier acts on them."""
         from senaite.pfas import injection_identity as ii
-        from senaite.pfas import row_menu
+        from senaite.pfas.browser.row_menu_gate import for_view as row_menu_for
         state = self._identity_state()
         done = ii.confirmed(state)
         who = getSecurityManager().getUser().getId()
@@ -8003,7 +8320,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                         "confirmed_text": (u"{0}, {1}".format(c.get("name") or c.get("by"),
                                                               lab_time.show(c.get("at")))
                                            if c else u"Not confirmed"),
-                        "actions": row_menu.actions(act)})
+                        "actions": row_menu_for(self).actions(act)})
         # the extraction corrections are confirmed in the same list
         out.extend(self._extraction_to_confirm())
         return out
@@ -8055,7 +8372,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         if "_identity_rows" in self.__dict__:
             return self._identity_rows
         from senaite.pfas import injection_identity as ii
-        from senaite.pfas import row_menu
+        from senaite.pfas.browser.row_menu_gate import for_view as row_menu_for
         ws = self._get_worksheet()
         rows = _run_order(self._injection_rows())
         state = self._identity_state()
@@ -8121,7 +8438,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                 "entry": entry,
                 "marker": ii.marker(entry, name in waiting,
                                     lab_time.show(entry.get("at")) if entry else None) if entry else None,
-                "actions": row_menu.actions(*acts)})
+                "actions": row_menu_for(self).actions(*acts)})
         self._identity_rows = out
         return out
 

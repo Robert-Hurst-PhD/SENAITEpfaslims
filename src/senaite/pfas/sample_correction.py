@@ -11,7 +11,7 @@
 
     factor_for(row, reported_unit) -> float or None
 
-`row` = {"amount", "amount_unit" (g | mL), "final_volume_ml"}; the extract
+`row` = {"amount", "amount_unit" (g | mL; none gives no factor), "final_volume_ml"}; the extract
 concentration is in ng/mL (the calibration unit). None -- never a guess --
 when a value is missing, not positive, or the amount's kind does not fit the
 reporting unit (a mass for a per-litre unit). Pure, no imports: the worker
@@ -42,7 +42,8 @@ def factor_for(row, reported_unit):
     if amount is None or volume is None:
         return None
     unit = (reported_unit or u"").strip().lower()
-    kind = (row.get("amount_unit") or u"g").strip().lower()
+    # no unit is no factor: a bare amount is never read as grams
+    kind = (row.get("amount_unit") or u"").strip().lower()
     table = _PER_GRAM if kind == u"g" else _PER_ML if kind == u"ml" else None
     if not table or unit not in table:
         return None

@@ -55,6 +55,23 @@ class UnknownMethod(ValueError):
     """No profile is stored for the method: nothing to issue."""
 
 
+def form_gate(portal, mid, profile):
+    """The warnings for a method revision about to be issued, [] for none.
+    Refused with WidenedRefusal while the issued form lacks a value the
+    results need; the method-class gaps only warn."""
+    from senaite.pfas import extraction_forms
+    from senaite.pfas.method_profile_sections import WidenedRefusal
+    refusal = extraction_forms.widened_refusal(portal, mid, profile, words=u"method")
+    if refusal:
+        raise WidenedRefusal(refusal)
+    return list(extraction_forms.widened_warnings(portal, mid, profile))
+
+
+def warning_words(warnings):
+    """The warnings as a sentence to follow a message, " " first; "" for none."""
+    return u" Warning: %s." % u"; ".join(warnings) if warnings else u""
+
+
 class NothingToIssue(ValueError):
     """Nothing changed since the last revision, `label`."""
 
@@ -69,7 +86,8 @@ def issue_revision(portal, mid, who, reason, source=None):
     the run's processing change it came from (method_proposals), else None.
     The level follows from what changed since the last revision, never from
     the person issuing. Returns the record. Refused before anything is
-    written: UnknownMethod, NothingToIssue, ImportError (WeasyPrint is not
+    written: UnknownMethod, WidenedRefusal (the issued extraction form lacks a
+    value the results need), NothingToIssue, ImportError (WeasyPrint is not
     installed) and DesignedReportError (the issued design cannot print it);
     the caller aborts its transaction on any."""
     from senaite.pfas import method_revisions as mr
@@ -78,6 +96,7 @@ def issue_revision(portal, mid, who, reason, source=None):
     profile = raw_profile(portal, mid) if mid else {}
     if not mid or not profile:
         raise UnknownMethod(mid)
+    warnings = form_gate(portal, mid, profile)
     recs = mr.records(portal, mid)
     toggles = method_toggles(profile, mid)
     fp = mr.fingerprint(profile, toggles)
@@ -101,7 +120,7 @@ def issue_revision(portal, mid, who, reason, source=None):
     rec = mr.issue(portal, mid, pdf, fp, who, when, reason, rev=rev, major=nxt["major"], sub=nxt["sub"],
                    snapshot=nxt["snapshot"], level=nxt["level"], changed=nxt["groups"], source=source)
     logger.info("method %s: revision %s (%s, %s) issued by %s", mid, label, rev, nxt["level"], who)
-    return rec
+    return dict(rec, warnings=warnings)
 
 
 class PFASSettingsReportView(ViewHelpers, BrowserView):
@@ -109,9 +128,14 @@ class PFASSettingsReportView(ViewHelpers, BrowserView):
     print_template = ViewPageTemplateFile("templates/settings_report_print.pt")
     body_template = ViewPageTemplateFile("templates/settings_report_body.pt")
 
+    def may_open(self):
+        """A manager; the read-only inspector by GET (perms.may_read_config).
+        Help draws its link only when this holds."""
+        return may_read_config(self.context, self.request)
+
     def __call__(self):
         # a manager; the read-only inspector reads the revision PDFs by GET
-        if not may_read_config(self.context, self.request):
+        if not self.may_open():
             return refuse(self.request, "Forbidden")
         form = self.request.form
         if self.request.method == "POST" and not require_manager(self.context, self.request):
@@ -390,6 +414,7 @@ class PFASSettingsReportView(ViewHelpers, BrowserView):
         from senaite.pfas import method_revisions as mr
         from senaite.pfas import revision_level
         from senaite.pfas.browser.report_designs import DesignedReportError
+        from senaite.pfas.method_profile_sections import WidenedRefusal
         try:
             rec = issue_revision(api.get_portal(), mid, who, reason)
         except UnknownMethod:
@@ -398,6 +423,9 @@ class PFASSettingsReportView(ViewHelpers, BrowserView):
         except NothingToIssue as exc:
             self.request.response.redirect(back + "?error=%s" % quote_text(
                 u"%s: nothing changed since Revision %s" % (self.method_name(mid), exc.label)))
+            return ""
+        except WidenedRefusal as exc:
+            self.request.response.redirect(back + "?error=%s" % quote_text(u"%s: %s" % (mid, exc)))
             return ""
         except ImportError:
             self.request.response.setStatus(501)
@@ -410,7 +438,8 @@ class PFASSettingsReportView(ViewHelpers, BrowserView):
             return ""
         why = revision_level.why(rec["changed"])
         self.request.response.redirect(back + "?ok=%s" % quote_text(
-            u"%s Revision %s issued%s." % (mid, mr.label(rec), u": %s" % why if why else u"")))
+            u"%s Revision %s issued%s.%s" % (mid, mr.label(rec), u": %s" % why if why else u"",
+                                              warning_words(rec.get("warnings")))))
         return ""
 
     def _pdf(self):

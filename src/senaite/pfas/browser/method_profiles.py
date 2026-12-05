@@ -84,12 +84,23 @@ def _portal(context):
 # ── List view ─────────────────────────────────────────────────────────────────
 
 
-def _stages_from_form(stages):
+def _stages_from_form(stages, in_force=None, draft=None, aliases=None, stored=None, matrices=None):
     """The Lab workflow stages as saved: a stage designed as questions gets
     the keys the rest of the system reads derived from them
-    (stage_form.apply_fields); a stage id appears once (an extraction keeps
-    its records by stage). A ValueError refuses the save with its reason."""
-    from senaite.pfas import stage_form
+    (stage_form.apply_fields); a stage's quantities, final volume target and
+    equipment by matrix must pass stage_quantities.problems, with `matrices`
+    (the method's) when it holds any; a stage id appears once (an extraction
+    keeps its records by stage). A ValueError refuses the save with its reason.
+    With `in_force` (the stages of the issued form, with the method's facts)
+    the post carries facts only: they are merged by stage id into the `stored`
+    stages, every other stored key is kept, and a post that changes what the
+    form owns is refused. A stage of the form the profile lacks is written as
+    a stub of its id, order and name plus its facts, at the highest stored
+    order plus one; a stage only the `draft` holds is not written. A label the
+    `aliases` ({stage id: {old: new}}) carry to a new one is accepted."""
+    from senaite.pfas import stage_form, stage_quantities
+    if in_force is not None:
+        return _facts_into_stored(stages, in_force, draft, aliases, stored, matrices)
     out, ids = [], set()
     for st in stages or []:
         if not isinstance(st, dict):
@@ -103,8 +114,79 @@ def _stages_from_form(stages):
             if errors:
                 raise ValueError(u"stage '%s': %s" % (st.get("name") or sid, u" ".join(errors)))
             st = stage_form.apply_fields(st, st["fields"])
+        problems = stage_quantities.problems(st, matrices=matrices or None)
+        if problems:
+            raise ValueError(u"stage '%s': %s" % (st.get("name") or sid, u" ".join(problems)))
         out.append(st)
     return out
+
+
+def _empty_fact(value):
+    return value in (None, u"", [], {})
+
+
+def _facts_into_stored(posted, in_force, draft, aliases, stored, matrices):
+    """_stages_from_form for a method with an issued form: the post's fact
+    keys merged into the stored stages."""
+    import copy
+    from senaite.pfas import doc_fields, form_definition as fd, stage_quantities
+    text = doc_fields.utext
+    held = dict((text(s.get("id")), s) for s in in_force or [] if isinstance(s, dict))
+    drafted = dict((text(s.get("id")), s) for s in draft or [] if isinstance(s, dict))
+    out = [copy.deepcopy(s) for s in stored or [] if isinstance(s, dict)]
+    place = dict((text(s.get("id")), i) for i, s in enumerate(out))
+    top = max([s.get("order") for s in out if isinstance(s.get("order"), int)] or [0])
+    seen = set()
+    for st in posted or []:
+        if not isinstance(st, dict):
+            continue
+        sid = text(st.get("id")).strip()
+        if not sid or sid in seen:
+            raise ValueError(u"two stages share the id '%s'." % sid if sid else u"a stage has no id.")
+        seen.add(sid)
+        frozen = held.get(sid)
+        if frozen is None:
+            if sid in drafted:
+                continue
+            raise ValueError(u"stage '%s' is not a stage of the issued form." % sid)
+        name = text(frozen.get("name")) or sid
+        for key, value in st.items():
+            if key == "id" or key in fd.FACT_KEYS:
+                continue
+            if frozen.get(key) != value and not (key not in frozen and _empty_fact(value)):
+                raise ValueError(u"stage '%s': its content is edited in Extraction Forms, not here." % name)
+        facts = dict((k, copy.deepcopy(st[k])) for k in fd.FACT_KEYS if k in st)
+        base = out[place[sid]] if sid in place else None
+        names = {}
+        for key in ("reagent_roles", "consumables", "equipment"):
+            names[key] = list(frozen.get(key) or []) + list((drafted.get(sid) or {}).get(key) or [])
+        for old in (aliases or {}).get(sid) or {}:
+            names["reagent_roles"].append(old)
+            names["consumables"].append(old)
+            names["equipment"].append(old)
+        # a fact for a name no stage uses, kept as stored, is an orphan to remove, not a refusal
+        check = copy.deepcopy(facts)
+        for key in ("quantities", "equipment_matrices"):
+            kept = (base or {}).get(key)
+            if isinstance(check.get(key), dict) and isinstance(kept, dict):
+                listed = set(text(n) for k in names for n in names[k])
+                for n in list(check[key]):
+                    if text(n) not in listed and kept.get(n) == check[key][n]:
+                        del check[key][n]
+        problems = stage_quantities.problems(check, matrices=matrices or None, roles=names["reagent_roles"],
+                                             consumables=names["consumables"], equipment=names["equipment"])
+        if problems:
+            raise ValueError(u"stage '%s': %s" % (name, u" ".join(problems)))
+        if base is None:
+            top += 1
+            out.append({"id": sid, "order": top, "name": frozen.get("name")})
+            place[sid] = len(out) - 1
+            base = out[-1]
+        for key, value in facts.items():
+            if key in base or not _empty_fact(value):
+                base[key] = value
+    return out
+
 
 def standard_lots(portal, named=()):
     """Standard / Reference-Material lots from the reagent inventory: what a
@@ -193,9 +275,13 @@ class PFASMethodProfilesView(ViewHelpers, BrowserView):
 
     def __call__(self):
         flatten_form(self.request)
-        if not _may_read(self.context, self.request):
+        if not self.may_open():
             return refuse(self.request, "Forbidden: Manager, LabManager, or Owner role required")
         return self.template()
+
+    def may_open(self):
+        """Who opens the list (_may_read). Help draws its link only when this holds."""
+        return _may_read(self.context, self.request)
 
     def matrix_problems(self):
         """Profile matrices out of step with core's Sample Types (a rename
@@ -463,6 +549,12 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
         the CoA-lot dropdown (standard_lots)."""
         return standard_lots(_portal(self.context), lots_named_by([self.profile()]))
 
+    def matrices_json(self):
+        """The method's matrices as JSON for the page's script; `<` is escaped
+        so a name can never close the script tag."""
+        names = list(self.profile().get("supported_matrices") or [])
+        return json.dumps(names).replace(u"<", u"\\u003c")
+
     def extraction_stages_json(self):
         stages = self.profile().get("extraction_stages", [])
         return json.dumps(sorted(stages, key=lambda s: s.get("order", 0)), indent=2)
@@ -537,9 +629,10 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
         profile = get_profile(portal, mid)
         for t in found["types"]:
             profile.setdefault("qc_acceptance", {})[t["qc"]] = found["profile"]["qc_acceptance"][t["qc"]]
+        from senaite.pfas.method_profile_sections import run_check
         for watched, check in PROFILE_CHECKS:
             if set(watched) & set(sid for _qc, sid in profile_grids.TIER_SECTIONS):
-                problems = check(profile)
+                problems = run_check(check, portal, mid, profile)
                 if problems:
                     return self._redirect_error(mid, u"Not copied: " + u" ".join(problems), pane)
         profile.pop("_seeded", None)
@@ -967,8 +1060,64 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
                                  # the units that name each matrix among what they hold
                                  "held_by": self._held_by(),
                                  # each rule's Flag: the QC Qualifiers entries its Code offers
-                                 "qualifiers": self._qualifier_library()}
+                                 "qualifiers": self._qualifier_library(),
+                                 # the Stages card counts the stages the form holds
+                                 "stages_in_force": self.stages_in_force()}
         return self._section_env
+
+    def _form_state(self):
+        if getattr(self, "_form_state_cache", None) is None:
+            from senaite.pfas.method_profile_sections import form_state
+            try:
+                self._form_state_cache = form_state(_portal(self.context), self.method_id())
+            except Exception as exc:                        # noqa: BLE001
+                logger.warning("extraction form state of %s: %s", self.method_id(), exc)
+                self._form_state_cache = (None, None, {})
+        return self._form_state_cache
+
+    def stages_in_force(self):
+        """The method's stages as an extraction reads them: the profile's own
+        until a form revision is issued, then the issued form's, with the
+        method's facts. None when no method is open."""
+        if not self.method_id():
+            return None
+        if getattr(self, "_stages_in_force", None) is None:
+            from senaite.pfas import extraction_forms
+            try:
+                self._stages_in_force = extraction_forms.stages_in_force(
+                    _portal(self.context), self.method_id(), self._raw())
+            except Exception as exc:                        # noqa: BLE001
+                logger.warning("stages in force of %s: %s", self.method_id(), exc)
+                self._stages_in_force = list(self._raw().get("extraction_stages") or [])
+        return self._stages_in_force
+
+    def form_issued(self):
+        """True once a revision of the method's extraction form has been issued."""
+        return self._form_state()[0] is not None
+
+    def _script_json(self, value):
+        return json.dumps(value).replace(u"<", u"\\u003c")
+
+    def stages_in_force_json(self):
+        return self._script_json(sorted(self.stages_in_force() or [], key=lambda s: s.get("order") or 0))
+
+    def draft_stages_json(self):
+        return self._script_json(self._form_state()[1] or [])
+
+    def renames_json(self):
+        return self._script_json(self._form_state()[2] or {})
+
+    def spe_stage_words(self):
+        """The stages in force by number, for the SPE channels' extraction stage."""
+        stages = sorted(self.stages_in_force() or [], key=lambda s: s.get("order") or 0)
+        return u"Stages: " + u", ".join(u"%s %s" % (s.get("order"), s.get("name") or s.get("id") or u"")
+                                        for s in stages if s.get("order") is not None) if stages else u""
+
+    def form_issued_json(self):
+        return u"true" if self.form_issued() else u"false"
+
+    def form_url(self):
+        return u"%s/@@pfas-extraction-form?method_id=%s" % (_portal(self.context).absolute_url(), urllib.quote((self.method_id() or u"").encode("utf-8")))
 
     def _qualifier_library(self):
         """The QC Qualifiers library (its seeds when it cannot be read)."""
@@ -1115,14 +1264,20 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
         apply_loose(profile, form, [r["key"] for r in RULE_LIBRARY], current=method_toggles(stored, mid))
         stages = profile.pop("extraction_stages_json_raw", None)
         if stages is not None:
-            profile["extraction_stages"] = _stages_from_form(stages)
+            from senaite.pfas.method_profile_sections import stage_args
+            try:
+                profile["extraction_stages"] = _stages_from_form(stages, **stage_args(portal, mid, profile, stored))
+            except ValueError as exc:
+                from senaite.pfas.doc_fields import utext
+                return self._redirect_error(mid, u"Not saved: %s" % utext(exc.args[0] if exc.args else u""), pane)
         from senaite.pfas.method_profile_sections import LINK_CHECKS, LINKED_RATIO, PROFILE_CHECKS, migrate_linked_ratio
         if LINKED_RATIO.id in ids:
             migrate_linked_ratio(profile)
         # a tab's Save also refuses while a link it holds is missing
+        from senaite.pfas.method_profile_sections import run_check
         for watched, check in PROFILE_CHECKS + LINK_CHECKS:
             if set(watched) & set(ids):
-                problems = check(profile)
+                problems = run_check(check, portal, mid, profile)
                 if problems:
                     return self._redirect_error(mid, u"Not saved: " + u" ".join(problems), pane)
         # A user-saved profile is no longer factory-default (the installer
@@ -1197,9 +1352,10 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
             elif held:
                 done += u" and their limits"
         profile[labelled_standards.KEY] = grid
+        from senaite.pfas.method_profile_sections import run_check
         for watched, check in PROFILE_CHECKS:
             if "ls" in watched:
-                problems = check(profile)
+                problems = run_check(check, portal, mid, profile)
                 if problems:
                     return self._redirect_error(mid, u"Not saved: " + u" ".join(problems), pane)
         profile.pop("_seeded", None)
@@ -1249,9 +1405,10 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
         if blocked:
             return self._redirect_error(mid, u"Cannot remove " + u". ".join(blocked), pane)
         write_matrices(profile, [r for r in read_matrices(profile) if r["name"] not in gone])
+        from senaite.pfas.method_profile_sections import run_check
         for watched, check in PROFILE_CHECKS:
             if "mtx" in watched:
-                problems = check(profile)
+                problems = run_check(check, portal, mid, profile)
                 if problems:
                     return self._redirect_error(mid, u"Not saved: " + u" ".join(problems), pane)
         profile.pop("_seeded", None)
@@ -1299,7 +1456,8 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
         try:
             profile = self._apply_form(profile)
         except ValueError as exc:
-            return self._redirect_error(mid, "Validation error: " + str(exc))
+            from senaite.pfas.doc_fields import utext
+            return self._redirect_error(mid, u"Validation error: %s" % utext(exc.args[0] if exc.args else u""))
         except Exception as exc:
             logger.exception("Error saving method profile %s", mid)
             return self._redirect_error(mid, "Save failed: " + str(exc))
@@ -1370,9 +1528,13 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
         # Labelled standards tab is its own form (declared sections), and a
         # standard is added or removed by its own action.
 
-        profile["extraction_stages"] = _stages_from_form(_json_field(
-            "extraction_stages_json",
-            profile.get("extraction_stages", [])))
+        from senaite.pfas.method_profile_sections import stage_args
+        args = stage_args(_portal(self.context), f.get("method_id", "").strip(), profile)
+        # an issued form's list is the stored stages, which the form's rules would refuse:
+        # left untouched when the list is not posted
+        if args["in_force"] is None or f.get("extraction_stages_json", "").strip():
+            profile["extraction_stages"] = _stages_from_form(_json_field(
+                "extraction_stages_json", profile.get("extraction_stages", [])), **args)
 
         # The analyte x matrix panel is NOT parsed here: its switches are on
         # the Analytes tab's own form (profile_form.apply_loose).
@@ -1439,7 +1601,8 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
         if hasattr(self, "_pending_cache"):
             return self._pending_cache
         from six.moves.urllib.parse import quote
-        from senaite.pfas import lab_time, raw_review, row_menu
+        from senaite.pfas import lab_time, raw_review
+        from senaite.pfas.browser.row_menu_gate import for_view as row_menu_for
         from senaite.pfas.browser import staff
         portal, mid = _portal(self.context), self.method_id()
         rights, me = self._rights(), self._userid()
@@ -1460,7 +1623,7 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
                         "run_url": url, "who": who,
                         "when": lab_time.show(p.get("proposed_at")) if p.get("proposed_at") else u"",
                         "may_decide": decide, "may_withdraw": withdraw,
-                        "actions": row_menu.actions(
+                        "actions": row_menu_for(self).actions(
                             (u"Open the run", "href", url),
                             (u"Countersign", "modal", u"prop-cs-%s" % p["id"]) if decide else None,
                             (u"Refuse", "modal", u"prop-rf-%s" % p["id"], {"danger": True}) if decide else None,
@@ -1490,7 +1653,8 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
         {"trace", "change", "misfit" (why the compound can no longer take
         it: the worker leaves it out), "actions" (Remove, a manager's)}:
         applied to every run's trace that holds none."""
-        from senaite.pfas import raw_review, row_menu
+        from senaite.pfas import raw_review
+        from senaite.pfas.browser.row_menu_gate import for_view as row_menu_for
         raw = self._raw()
         misfit = dict(((a, t), why) for a, t, why in mp.misfits(raw))
         rows = ((raw.get("integration") or {}).get("analytes") or {})
@@ -1510,7 +1674,7 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
                     {"values": {"analyte": kw, "transition": transition or u""}, "danger": True,
                      "confirm": self.REMOVE_CONFIRM % trace})
                 out.append({"trace": trace, "change": words, "misfit": misfit.get((kw, transition), u""),
-                            "actions": row_menu.actions(remove)})
+                            "actions": row_menu_for(self).actions(remove)})
         return out
 
     def _remove_processing(self):
@@ -1585,7 +1749,9 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
         p["revision"] = mr.label(rec)
         mp.save(portal, data)
         logger.info("method %s: proposal %s countersigned by %s, revision %s", mid, pid, who, p["revision"])
-        return self._redirect_saved(mid, pane, note=u"Countersigned: revision %s issued." % p["revision"])
+        warned = rec.get("warnings") or []
+        return self._redirect_saved(mid, pane, note=u"Countersigned: revision %s issued.%s" % (
+            p["revision"], u" Warning: %s." % u"; ".join(warned) if warned else u""))
 
     def _refuse_proposal(self):
         """POST: one who may countersign a proposed change refuses it, with

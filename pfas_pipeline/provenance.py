@@ -931,6 +931,7 @@ def record_summary(batch, profile=None):
         terms.append(defined("result", s.result_ppt, unit, {"computed": True}))
         judged = None
         if profile is not None and s.result_ppt is not None:
+            # no volume figures passed: judged at the method figures (blanks have no sample volume and are judged there)
             judged = profile.judged_conc(s.result_ppt, matrix)
         if judged is not None:
             rule, n = profile.rounding(matrix)

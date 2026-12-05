@@ -260,12 +260,13 @@
       permission="zope2.View"
       />
   <!-- A worksheet's method and matrix, and the received samples of both,
-       added through core (core's EditWorksheet, as its add_analyses) -->
+       added through core (the view asks core's EditWorksheet, as its
+       add_analyses; the read-only inspector reads it by GET) -->
   <browser:page
       name="pfas-worksheet-samples"
       for="bika.lims.interfaces.IWorksheet"
       class=".worksheet_samples.PFASWorksheetSamplesView"
-      permission="senaite.core.permissions.EditWorksheet"
+      permission="zope2.View"
       />
   <!-- a Help figure's screenshot, captured at the release -->
   <browser:page
@@ -589,6 +590,26 @@
       name="pfas-document-designer"
       for="*"
       class=".document_templates.PFASDocumentDesignerView"
+      permission="zope2.View"
+      />
+
+  <!-- Extraction Forms: one controlled form per method, designed on screen -->
+  <browser:page
+      name="pfas-extraction-forms"
+      for="*"
+      class=".extraction_forms.ExtractionFormsView"
+      permission="zope2.View"
+      />
+  <browser:page
+      name="pfas-extraction-form"
+      for="*"
+      class=".extraction_forms.ExtractionFormView"
+      permission="zope2.View"
+      />
+  <browser:page
+      name="pfas-extraction-form-pdf"
+      for="*"
+      class=".extraction_forms.ExtractionFormPdfView"
       permission="zope2.View"
       />
 
@@ -1313,6 +1334,13 @@
       name="pfas-coc-document"
       for="*"
       class=".custody_documents.PFASCoCDocumentView"
+      permission="zope2.View"
+      />
+  <!-- a sample read only, for a reader (sample_read.py) -->
+  <browser:page
+      name="pfas-sample-read"
+      for="bika.lims.interfaces.IAnalysisRequest"
+      class=".sample_read.PFASSampleReadView"
       permission="zope2.View"
       />
   <browser:page

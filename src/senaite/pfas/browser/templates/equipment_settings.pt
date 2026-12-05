@@ -9,7 +9,8 @@
   <tal:c metal:fill-slot="header-context"><span class="pfas-chip" tal:content="python:view.unit()['name']">Balance 1</span></tal:c>
   <tal:r metal:fill-slot="header-right">
     <a class="btn-sm btn-secondary" tal:attributes="href string:${view/portal_url}/@@pfas-equipment">&larr; Equipment</a>
-    <a class="btn-sm btn-secondary" tal:attributes="href python:view.unit()['url'] + '/base_edit'">Edit in SENAITE</a>
+    <a class="btn-sm btn-secondary" tal:condition="view/may_edit_in_senaite"
+       tal:attributes="href python:view.unit()['url'] + '/base_edit'">Edit in SENAITE</a>
   </tal:r>
 
   <!-- the form's Save, pinned at the foot of the window -->
@@ -17,7 +18,8 @@
       metal:use-macro="context/@@pfas-macros/macros/save-bar"></div></tal:sb></tal:ab>
 
   <div metal:fill-slot="content">
-  <div class="page-body-narrow" tal:define="u view/unit; kind u/unit_type">
+  <div class="page-body-narrow" tal:define="u view/unit; kind u/unit_type;
+                                            ro python:None if view.can_configure() else 'disabled'">
 
     <div class="alert alert-success" tal:condition="view/saved">Saved.</div>
     <div class="alert alert-error" tal:condition="view/folder_refused">Not saved: use an absolute path.</div>
@@ -30,10 +32,23 @@
 
     <form method="post" id="equipment-settings-form" tal:attributes="action string:${view/portal_url}/@@pfas-equipment-settings?uid=${u/id}">
       <input type="hidden" name="action" value="save" tal:condition="view/can_configure" />
+      <!-- read-only for anyone who cannot save it: each group of fields in its
+           own lock, so the notes, headings and Help between them stay live -->
+
+      <div class="section-group-hdr">Measures in</div>
+      <fieldset class="pfas-ro" tal:attributes="disabled ro">
+      <div class="pfas-form-row">
+        <div class="pfas-form-field"><label for="es-mi">Units this item reads in</label>
+          <input type="text" name="measures_in" id="es-mi" data-chips="list"
+                 tal:attributes="value view/measures_in_text; data-options view/measures_in_options; disabled python:None if view.can_configure() else 'disabled'" /></div>
+      </div>
+      </fieldset>
+      <p class="form-note">From the lab&rsquo;s measurement units. <tal:h define="hid string:equipment-types"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
 
       <tal:study condition="python:kind in ('thermometer', 'ir_gun', 'nitrogen_evaporator')">
         <div class="section-group-hdr">Temperature study</div>
         <p class="form-note">Corrected to the NIST reference by its quarterly study; the factor in force applies wherever its readings are used. <tal:h define="hid string:temperature-study"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
+        <fieldset class="pfas-ro" tal:attributes="disabled ro">
         <div class="pfas-form-row">
           <div class="pfas-form-field"><label>Study tolerance per reading pair (&deg;C)</label>
             <input type="number" step="0.1" name="study_tolerance" tal:attributes="value u/study_tolerance" /></div>
@@ -41,12 +56,14 @@
             <input type="text" name="working_temps" id="es-wt" data-chips="list" placeholder="-20, 4, 20"
                    tal:attributes="value view/working_temps_text" /></div>
         </div>
+        </fieldset>
       </tal:study>
       <p class="form-note" tal:condition="python:kind == 'reference_thermometer'">
         Checked externally: record its certificate in SENAITE; the certificate&rsquo;s valid-to date is its due date. <tal:h define="hid string:temperature-study"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
 
       <tal:temp condition="python:kind in ('refrigerator', 'freezer', 'water_bath', 'room_sensor')">
         <div class="section-group-hdr">Temperature monitoring</div>
+        <fieldset class="pfas-ro" tal:attributes="disabled ro">
         <div class="pfas-form-row">
           <div class="pfas-form-field"><label>Sensor id</label>
             <input type="text" name="sensor_id" tal:attributes="value u/sensor_id" /></div>
@@ -61,8 +78,10 @@
           <div class="pfas-form-field"><label>Mapping study tolerance (&deg;C)</label>
             <input type="number" step="0.1" name="study_tolerance" tal:attributes="value u/study_tolerance" /></div>
         </div>
+        </fieldset>
         <div class="alert alert-warning" tal:define="hc view/hold_conflict" tal:condition="hc" tal:content="hc">ranges do not overlap</div>
-        <p class="form-note" tal:define="hr view/hold_range" tal:condition="hr" tal:content="hr">Judged at -20 to -10 °C</p>
+        <p class="form-note" tal:define="hr view/hold_range" tal:condition="hr" tal:content="hr"></p>
+        <fieldset class="pfas-ro" tal:attributes="disabled ro">
         <div class="pfas-form-row">
           <div class="pfas-form-field" tal:repeat="m view/kept_choices">
             <span class="pfas-label" tal:content="python:u'Holds, %s' % view.method_name(m['mid'])">Holds, EPA 537.1 Drinking Water</span>
@@ -78,14 +97,16 @@
                 <span tal:replace="x/label">Soil</span></label>
             </div></div>
         </div>
+        </fieldset>
       </tal:temp>
 
       <tal:bal condition="python:kind in ('balance_analytical', 'balance_prep')">
         <div class="section-group-hdr">Weight points (g)</div>
         <p class="form-note">
           Acceptance is the type&rsquo;s tolerance:
-          <strong tal:content="python:'%g %% of nominal' % u['tolerance_pct'] if u['tolerance_pct'] else 'not set'">0.2 % of nominal</strong>.
+          <strong tal:content="python:'%g %% of nominal' % u['tolerance_pct'] if u['tolerance_pct'] else 'not set'"></strong>.
         </p>
+        <fieldset class="pfas-ro" tal:attributes="disabled ro">
         <table class="pfas-table pfas-table-form" data-col-resize="equipment-settings-1">
           <thead><tr><th>Nominal (g)</th><th>Label</th></tr></thead>
           <tbody>
@@ -97,44 +118,72 @@
             </tr>
           </tbody>
         </table>
+        </fieldset>
       </tal:bal>
 
       <tal:water condition="python:kind == 'water_system'">
         <div class="section-group-hdr">Water limits</div>
+        <fieldset class="pfas-ro" tal:attributes="disabled ro">
         <div class="pfas-form-row">
           <div class="pfas-form-field"><label>Maximum conductivity (&micro;S/cm)</label>
             <input type="number" step="0.01" name="conductivity_max" tal:attributes="value view/extra/conductivity_max|nothing" /></div>
           <div class="pfas-form-field"><label>Maximum TOC (ppb)</label>
             <input type="number" step="1" name="toc_max" tal:attributes="value view/extra/toc_max|nothing" /></div>
         </div>
+        </fieldset>
       </tal:water>
 
       <tal:pip condition="python:kind == 'pipette'">
         <div class="section-group-hdr">Calibration limits</div>
+        <fieldset class="pfas-ro" tal:attributes="disabled ro">
         <div class="pfas-form-row">
           <div class="pfas-form-field"><label for="es-acc">Systematic error limit (&#177; %)</label>
             <input type="number" step="any" min="0" name="pipette_accuracy_pct" id="es-acc" tal:attributes="value u/pipette_accuracy_pct" /></div>
           <div class="pfas-form-field"><label for="es-cv">Random error limit (RSD %)</label>
             <input type="number" step="any" min="0" name="pipette_precision_cv" id="es-cv" tal:attributes="value u/pipette_precision_cv" /></div>
         </div>
+        </fieldset>
       </tal:pip>
 
       <tal:spe condition="python:kind == 'spe_manifold'">
         <div class="section-group-hdr">Ports</div>
+        <fieldset class="pfas-ro" tal:attributes="disabled ro">
         <div class="pfas-form-row">
           <div class="pfas-form-field is-wide"><label for="es-ports">Ports</label>
             <input type="text" name="spe_ports" id="es-ports" data-chips="list" placeholder="1, 2, 3"
                    tal:attributes="value view/spe_ports_text" /></div>
+          <div class="pfas-form-field"><label for="es-fill-n">Number of ports</label>
+            <input type="number" min="1" max="999" step="1" id="es-fill-n" /></div>
+          <div class="pfas-form-field">
+            <button class="btn-sm btn-secondary" type="button" id="es-fill">Fill 1 to N</button></div>
         </div>
+        </fieldset>
+        <script>
+        /* Fill 1 to N writes "1, 2, ..., N" into the Ports chips. */
+        (function () {
+          var btn = document.getElementById('es-fill'), n = document.getElementById('es-fill-n'),
+              ports = document.getElementById('es-ports');
+          if (!btn || !n || !ports) { return; }
+          btn.addEventListener('click', function () {
+            var count = parseInt(n.value, 10), out = [], i;
+            if (!(count >= 1)) { n.focus(); return; }
+            for (i = 1; i <= count; i++) { out.push(String(i)); }
+            ports.value = out.join(', ');
+            ports.dispatchEvent(new Event('change', { bubbles: true }));
+          });
+        }());
+        </script>
       </tal:spe>
 
       <tal:raw condition="python:kind == 'analytical'">
         <div class="section-group-hdr">Raw data</div>
+        <fieldset class="pfas-ro" tal:attributes="disabled ro">
         <div class="pfas-form-row">
           <div class="pfas-form-field is-wide"><label for="es-raw">Raw data folder, as mounted in the worker</label>
             <input type="text" name="raw_folder" id="es-raw" placeholder="/mnt/lcms/data/instrument-1"
                    tal:attributes="value u/raw_folder|nothing; disabled python:'disabled' if not view.can_configure() else None" /></div>
         </div>
+        </fieldset>
       </tal:raw>
 
       <p class="form-note" tal:condition="python:kind in ('eyewash', 'other')">

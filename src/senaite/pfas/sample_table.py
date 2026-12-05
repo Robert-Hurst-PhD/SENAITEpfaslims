@@ -16,7 +16,7 @@ re-injected, and the record of it must not change after the result exists.
     capture_column(stage)                 -> "amount" | "final_volume_ml" | "spe_port" | ""
     merge_ports(ports, edits)             -> {injection: port}
     port_warnings(edits, ports)           -> ["needs a note", ...]
-    rows_for_card(rows, batch_samples)    -> the sample rows to show
+    rows_for_card(rows, batch_samples, units=None) -> the sample rows to show
     merge_samples(rows, edits, column)    -> rows with the column recorded
     missing(rows, edits, column)          -> sample ids with no value
     append_dilution(rows, parent, injection, factor, by, at) -> (rows, error)
@@ -50,13 +50,17 @@ def _is_dilution(row):
     return bool((row.get("dilution_of") or u"").strip())
 
 
-def default_unit(matrix):
-    return u"mL" if u"water" in (matrix or u"").lower() else u"g"
+# How the amount was measured and to what precision: kept beside it, as posted.
+MEASURE_KEYS = (u"amount_decimals", u"amount_sig_figs", u"measured_by",
+                u"bottle_full_g", u"bottle_empty_g")
 
 
-def rows_for_card(rows, batch_samples):
+def rows_for_card(rows, batch_samples, units=None):
     """Recorded sample rows first, then the batch's samples not yet listed
-    (`batch_samples` = [{"sample_id", "matrix"}])."""
+    (`batch_samples` = [{"sample_id", "matrix"}]). A new row's amount unit is
+    the method's nominal unit for its matrix (`units` = {matrix: unit}),
+    blank where the method sets none; a matrix name never decides it."""
+    units = units or {}
     out, seen = [], set()
     for r in rows or []:
         if not isinstance(r, dict) or _is_dilution(r):
@@ -73,7 +77,7 @@ def rows_for_card(rows, batch_samples):
         if sid and sid not in seen:
             seen.add(sid)
             out.append({"sample_id": sid, "matrix_type": s.get("matrix") or u"",
-                        "amount_unit": default_unit(s.get("matrix"))})
+                        "amount_unit": units.get(s.get("matrix")) or u""})
     return out
 
 
@@ -106,8 +110,13 @@ def merge_samples(rows, edits, column):
             index[sid] = row
         row[column] = _clean(e.get("value"))
         if column == AMOUNT:
-            row["amount_unit"] = e.get("unit") or row.get("amount_unit") or \
-                default_unit(row.get("matrix_type") or row.get("matrix"))
+            row["amount_unit"] = e.get("unit") or row.get("amount_unit") or u""
+            if u"measured_by" in e:             # a new way of measuring drops the old readings
+                for key in MEASURE_KEYS:
+                    row.pop(key, None)
+            for key in MEASURE_KEYS:
+                if key in e and e[key] not in (None, u""):
+                    row[key] = e[key]
     return out
 
 

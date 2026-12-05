@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html metal:use-macro="context/@@pfas-macros/macros/page"
+      xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:tal="http://xml.zope.org/namespaces/tal"
+      xmlns:metal="http://xml.zope.org/namespaces/metal">
+
+  <title metal:fill-slot="title" tal:content="context/getId">Sample</title>
+  <metal:fill fill-slot="header-title"><tal:t replace="context/getId">DW-0001</tal:t></metal:fill>
+
+  <div metal:fill-slot="content">
+  <div class="page-body" tal:define="coc view/coc_url; batch view/batch; wss view/worksheets">
+
+    <!-- a sample read only: every value as text, nothing to change -->
+    <div class="section-group-hdr">Sample</div>
+    <table class="pfas-table" data-col-resize="sample-read-header">
+      <tbody>
+        <tr tal:repeat="h view/header"><th tal:content="python:h[0]">Sample ID</th><td tal:content="python:h[1]">DW-0001</td></tr>
+      </tbody>
+    </table>
+
+    <div class="form-actions" tal:condition="python:coc or batch or wss">
+      <a class="btn-sm btn-secondary" tal:condition="coc" tal:attributes="href coc/url"
+         tal:content="python:u'CoC %s' % coc['label']">COC-2026-0001</a>
+      <a class="btn-sm btn-secondary" tal:condition="batch" tal:attributes="href batch/url"
+         tal:content="python:u'Batch %s' % batch['label']">B-001</a>
+      <a class="btn-sm btn-secondary" tal:repeat="w wss" tal:attributes="href w/url"
+         tal:content="python:u'Worksheet %s' % w['label']">WS-001</a>
+    </div>
+
+    <div class="section-group-hdr">Analyses</div>
+    <p class="pfas-muted" tal:condition="not:view/results_shown">Results are released with the certificate.</p>
+    <table class="pfas-table" data-col-resize="sample-read-analyses">
+      <thead><tr><th>Analyte</th><th>Result</th><th>Unit</th><th>State</th></tr></thead>
+      <tbody>
+        <tr tal:repeat="a view/analyses">
+          <td tal:content="a/title">PFOA</td><td class="is-right num" tal:content="a/result">1.2</td>
+          <td tal:content="a/unit">ng/L</td><td tal:content="a/state">Received</td>
+        </tr>
+        <tr tal:condition="not:view/analyses"><td colspan="4" class="pfas-muted">No analyses.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="section-group-hdr">Certificates</div>
+    <tal:c define="certs view/certificates">
+    <p class="pfas-muted" tal:condition="not:certs">No certificate issued yet.</p>
+    <table class="pfas-table" data-col-resize="sample-read-certificates" tal:condition="certs">
+      <thead><tr><th>Certificate</th><th>Issued</th></tr></thead>
+      <tbody>
+        <!-- the row opens the certificate's PDF -->
+        <tr tal:repeat="c certs" tal:attributes="data-row-open c/pdf_url">
+          <td tal:content="c/certificate">DW-0001-R1</td>
+          <td tal:content="python:view.lab_at(c['issued_at'], c['issued_at'][:16])">2026-12-01 10:00</td>
+        </tr>
+      </tbody>
+    </table>
+    </tal:c>
+
+  </div>
+  </div>
+</html>

@@ -77,6 +77,17 @@ AMOUNT, FINAL_VOLUME = "amount", "final_volume_ml"
 SAMPLE_FIELDS = (AMOUNT, FINAL_VOLUME)
 FIELD_LABELS = {ROLE: "QC type", LEVEL: "Level", PARENT: "Parent", SAMPLE: "Sample",
                 SPIKE_LOT: "Spike lot", AMOUNT: "Amount", FINAL_VOLUME: "Final volume"}
+# the unit a sample row's fact was recorded in: an amount's is the row's own (amount_unit: g for a
+# solid, mL for a water); a final volume is kept in mL (its column, final_volume_ml)
+ROW_UNIT_KEYS = {AMOUNT: "amount_unit"}
+ROW_FIXED_UNITS = {FINAL_VOLUME: "mL"}
+
+
+def row_unit(row, field):
+    """The unit `field` was recorded in on extraction row `row`, or "" when none is recorded."""
+    if field in ROW_UNIT_KEYS:
+        return (row or {}).get(ROW_UNIT_KEYS[field]) or ""
+    return ROW_FIXED_UNITS.get(field, "")
 
 # the levels an amendment may change: a fortified blank's. A sample's spike
 # given at another level than recorded is the wrong amount added.
@@ -89,7 +100,7 @@ SPIKE_LOT_ROLES = ("LFB", "LCS", "LFSM")
 WHAT = (("surrogate", "Surrogate"), ("spike", "Spike"), ("amount", "Sample amount"), ("other", "Other"))
 SCOPES = (("sample", "This sample"), ("sample_qc", "Sample and its QC"), ("batch", "Whole batch"))
 # where a send back returns to
-TARGETS = (("members", "Members"), ("stages", "Stages"), ("run", "Run build"), ("import", "Data import"))
+TARGETS = (("members", "Samples and QC"), ("stages", "Stages"), ("run", "Run build"), ("import", "Data import"))
 
 OPEN_STATES = ("open",)
 SUBMITTED = "to_be_verified"
@@ -99,13 +110,13 @@ REJECTED = "rejected"
 NO_REASON = "A reason is required. Nothing was saved."
 NOT_ALLOWED = "Only a person who records the extraction corrects it."
 AUTOMATED = "An automated account does not correct an extraction record."
-NOT_FINALISED = ("The extraction is not finalised: its members are edited on the extraction "
+NOT_FINALISED = ("The extraction is not finalised: its samples and QC are edited on the extraction "
                  "worksheet. Nothing was saved.")
 CLOSED = "The worksheet is {0}: send it back first. Nothing was saved."
 REJECTED_CLOSED = "The worksheet is rejected: its record is not corrected. Nothing was saved."
 RELEASED_MANAGER = ("The worksheet is {0}: only a Lab Manager amends a released record, "
                     "signed as its next revision. Nothing was saved.")
-NO_MEMBER = "{0} is not a member of this extraction batch."
+NO_MEMBER = "{0} is not a sample ID of this extraction batch."
 NO_SAMPLE_ROW = "{0} is not a sample of this extraction batch."
 NOT_FIELD = "{0} is not amended here."
 FIELD_ROLE = "The {0} of {1}, a {2}, is not amended."
@@ -116,19 +127,24 @@ SAME = "{0} is already {1}."
 WITHHELD = "{0} is withheld for re-extraction: it is not amended."
 NOT_A_NUMBER = "{0} must be a number greater than zero."
 NOTHING_TO_UNDO = "{0} is not a correction in force."
+UNDO_RELEASED = ("The worksheet is {0}: an amendment to a released record is not undone; "
+                 "amend it again, signed. Nothing was saved.")
 UNDO_CONFIRMED = ("{0} is confirmed: it is not undone. Send the batch back to record "
                   "the fact again.")
 # a whole batch re-extracted is final: every analysis leaves the worksheet
 NO_WHAT = "Choose what went wrong."
 NO_SCOPE = "Choose what is re-extracted."
-NOTHING_WITHHELD = "Nothing to re-extract: no member is named."
+NOTHING_WITHHELD = "Nothing to re-extract: no sample ID is chosen."
 ALREADY_WITHHELD = "{0} is already withheld for re-extraction."
 NO_TARGET = "Choose where the batch goes back to."
 NO_STAGE = "Choose the stage the extraction is reopened from."
 SEND_BACK_MANAGER = "The worksheet is submitted: only a Lab Manager sends it back."
 SEND_BACK_RELEASED = "The worksheet is {0}: it is not sent back."
 SEND_BACK_NOT_ALLOWED = "Only an Analyst or a Lab Manager sends a batch back."
+SEND_BACK_STUDY = "A study run is not sent back: its review is its Data Review checklist. Nothing was saved."
 NOT_VERIFIER = "Only a Lab Manager confirms an extraction correction."
+# the Lab Manager's act, one wording on the batch record and in Data Review
+CONFIRM_LABEL = "Confirm the correction"
 CONFIRM_STATE = "A correction is confirmed at verification, once the worksheet is submitted."
 OWN = "{0} was made by you: a different person confirms it."
 NO_SIGN_RIGHT = "{0} has no reviewer sign right in People & Roles, so does not confirm a correction."
@@ -188,6 +204,15 @@ def _reverted(state):
 
 def _fact(value):
     return _text(value if value is not None else "")
+
+
+def _same_value(recorded, to):
+    """An amount or a final volume is unchanged when both read as the same number (250 and
+    250.0); a value that is not a number is compared as written."""
+    try:
+        return float(recorded) == float(to)
+    except (TypeError, ValueError):
+        return _text(recorded) == _text(to)
 
 
 def entries_in_force(state, kinds=CONFIRMED_KINDS):
@@ -460,7 +485,7 @@ def amend_sample(state, rows, sample_id, field, to, reason, who, when, ws_state,
     if problem is None:
         now = samples_in_force(rows, state)
         cur = dict((r.get("sample_id"), r) for r in now).get(row.get("sample_id")) or {}
-        if _fact(cur.get(field)) == to:
+        if _same_value(_fact(cur.get(field)), to):
             problem = SAME.format(FIELD_LABELS.get(field, field), to)
     if problem:
         return problem, state, None
@@ -475,12 +500,17 @@ def amend_sample(state, rows, sample_id, field, to, reason, who, when, ws_state,
 
 def revert(state, entry_id, reason, who, when, ws_state, can_act, actor_kind, is_manager=False):
     """(problem, state, entry): an amendment undone before it is confirmed,
-    with a reason. A re-extraction is not undone: its analyses have left the
-    worksheet for the next batch."""
+    with a reason, while the worksheet is open. A re-extraction is not undone:
+    its analyses have left the worksheet for the next batch. A released
+    record's amendment is not undone either: it is amended again, signed."""
     state = load(state)
     reason, entry_id = _text(reason), _text(entry_id)
     target = dict((e.get("id"), e) for e in entries_in_force(state, (AMEND,))).get(entry_id)
-    problem = actor_refusal(can_act, actor_kind) or state_refusal(ws_state, is_manager)
+    problem = actor_refusal(can_act, actor_kind)
+    if problem is None and ws_state in RELEASED_STATES:
+        problem = UNDO_RELEASED.format(STATE_WORDS.get(ws_state, ws_state))
+    if problem is None:
+        problem = state_refusal(ws_state, is_manager)
     if problem is None and not reason:
         problem = NO_REASON
     if problem is None and target is None:
@@ -491,8 +521,6 @@ def revert(state, entry_id, reason, who, when, ws_state, can_act, actor_kind, is
         return problem, state, None
     entry = {"id": _next_id(state), "action": REVERT, "reverts": entry_id, "reason": reason,
              "by": _text(who), "at": _text(when)}
-    if ws_state in RELEASED_STATES:
-        entry["after_release"] = True
     state["log"].append(entry)
     return None, state, entry
 
@@ -573,22 +601,36 @@ def link(state, entry_id, ws_id, who, when):
 
 # ── send back ───────────────────────────────────────────────────────────────
 
+def send_back_refusal(ws_state, can_act, actor_kind, is_manager, study=False):
+    """Why this person may not send this worksheet back, or None: an Analyst
+    or a Lab Manager while open, only a Lab Manager once submitted, never once
+    released or rejected, never a study run's (its review is its Data Review
+    checklist). The one rule the send back handler refuses by and the pages
+    offer by (offers)."""
+    if actor_kind == "automated":
+        return AUTOMATED
+    if not can_act:
+        return SEND_BACK_NOT_ALLOWED
+    if study:
+        return SEND_BACK_STUDY
+    if ws_state == REJECTED or ws_state in RELEASED_STATES:
+        return SEND_BACK_RELEASED.format(STATE_WORDS.get(ws_state, ws_state))
+    if ws_state == SUBMITTED and not is_manager:
+        return SEND_BACK_MANAGER
+    if ws_state not in OPEN_STATES + (SUBMITTED,):
+        return SEND_BACK_RELEASED.format(STATE_WORDS.get(ws_state, ws_state))
+    return None
+
+
 def send_back(state, to, stage, reason, who, when, ws_state, can_act, actor_kind, is_manager,
-              finalised=True):
+              finalised=True, study=False):
     """(problem, state, entry): the batch returned to an earlier step. While
     the worksheet is open an Analyst or a Lab Manager sends it back; once
-    submitted only a Lab Manager; never once released or rejected."""
+    submitted only a Lab Manager; never once released or rejected, nor a
+    study run (send_back_refusal)."""
     state = load(state)
     reason, to = _text(reason), _text(to)
-    problem = None
-    if actor_kind == "automated":
-        problem = AUTOMATED
-    elif not can_act:
-        problem = SEND_BACK_NOT_ALLOWED
-    elif ws_state == REJECTED or ws_state in RELEASED_STATES:
-        problem = SEND_BACK_RELEASED.format(STATE_WORDS.get(ws_state, ws_state))
-    elif ws_state == SUBMITTED and not is_manager:
-        problem = SEND_BACK_MANAGER
+    problem = send_back_refusal(ws_state, can_act, actor_kind, is_manager, study)
     if problem is None and not reason:
         problem = NO_REASON
     if problem is None and to not in dict(TARGETS):
@@ -674,6 +716,38 @@ def to_confirm(state):
             and not e.get("after_release")]
 
 
+def offers(ws_state, finalised, recorder, analyst, manager, state, study=False):
+    """What a person may start on a record's corrections, by the worksheet's
+    review state: the one rule every page offers by (the batch record's
+    Corrections card, Data Review), the same the handlers enforce.
+    `recorder`, `analyst`, `manager`: the person's roles (the recording roles,
+    an Analyst or Verifier, a Lab Manager). `study`: the worksheet is a study
+    run's (its `ws_state` is its checklist's, Facts.review_state), which is
+    never sent back. Returns
+
+        {"amend", "reextract", "send_back": the windows offered,
+         "undo": an amendment before release undone (only while open: once
+                 submitted it is sent back first, once released amended again),
+         "confirm": the ids a Lab Manager confirms now (once submitted; a whole
+                    batch re-extracted while open, which never reaches
+                    verification),
+         "released", "submitted": the worksheet's state, for the page}"""
+    ws_state = ws_state or ""
+    opened, submitted = ws_state in OPEN_STATES, ws_state == SUBMITTED
+    released = ws_state in RELEASED_STATES
+    confirm = [e.get("id") for e in to_confirm(state)
+               if submitted or (opened and e.get("action") == REEXTRACT and e.get("scope") == "batch")] if manager else []
+    return {
+        "amend": bool(recorder and finalised and ws_state != REJECTED and not submitted and (manager or not released)),
+        "reextract": bool(recorder and finalised and (opened or submitted) and (manager or not submitted)),
+        "send_back": send_back_refusal(ws_state, analyst or manager, "human", manager, study) is None,
+        "undo": bool(recorder and opened),
+        "confirm": confirm,
+        "released": released,
+        "submitted": submitted,
+    }
+
+
 def unconfirmed(state):
     return [e.get("id") for e in to_confirm(state)]
 
@@ -742,8 +816,8 @@ _PART_EXTRA = ("also", "name", "swap_with", "reverts", "confirms", "what", "scop
 def record_part(state, after_release=False):
     """The batch record's corrections part, oldest first: every entry made
     before release ([] without one, so the record's hash is unchanged), or
-    with `after_release` the entries made after it, an undo included (the
-    next revision). Links are left out of both."""
+    with `after_release` the amendments made after it (the next revision;
+    an amendment is not undone once released). Links are left out of both."""
     out = []
     for e in load(state)["log"]:
         # a link names the worksheet a re-extraction was finalised in: a
@@ -804,7 +878,7 @@ def describe(entry, members=()):
     if act == SEND_BACK:
         from senaite.pfas import review_send_back as rsb
         target = dict(TARGETS).get(entry.get("to"), entry.get("to"))
-        return "%s to %s%s" % (rsb.SENT_BACK_LABEL, target.lower(),
+        return "%s to %s%s" % (rsb.SENT_BACK_LABEL, target[:1].lower() + target[1:],
                                (" from stage %s" % entry["stage"]) if entry.get("stage") else "")
     if act == REVERT:
         return "Undone: %s" % entry.get("reverts")

@@ -9,7 +9,7 @@
 <body>
 <tal:t metal:fill-slot="header-title">Balance Check Log</tal:t>
   <!-- the form's Save, pinned at the foot of the window -->
-  <tal:ab metal:fill-slot="action-bar"><tal:sb tal:condition="view/unit" tal:define="sb_form string:balForm; sb_label string:Save Check"><div
+  <tal:ab metal:fill-slot="action-bar"><tal:sb tal:condition="python:view.unit() and not view.read_only()" tal:define="sb_form string:balForm; sb_label string:Save Check"><div
       metal:use-macro="context/@@pfas-macros/macros/save-bar"></div></tal:sb></tal:ab>
 
 <metal:content metal:fill-slot="content">
@@ -41,8 +41,8 @@
 
   <div class="alert alert-danger" tal:condition="view/error|nothing" tal:content="view/error">error</div>
   <tal:has-unit tal:condition="unit">
-    <!-- Entry form -->
-    <div class="pfas-card">
+    <!-- Entry form: none for a reader (perms.reads_only) -->
+    <div class="pfas-card" tal:condition="not:view/read_only">
       <h3>New Check — <tal:n tal:replace="unit/name"/></h3>
       <form method="POST" id="balForm"
             tal:attributes="action string:${purl}/@@pfas-balance-log">
@@ -174,6 +174,7 @@
 // Set today's date
 (function () {
   var today = PFAS.components.labToday(), vDate = document.getElementById('vDate');
+  if (!vDate) { return; }   /* a reader has no entry form */
   if (today) { vDate.value = today; } else { vDate.valueAsDate = new Date(); }
 })();
 

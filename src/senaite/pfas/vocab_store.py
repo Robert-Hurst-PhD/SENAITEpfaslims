@@ -27,9 +27,19 @@ import re
 
 KEY = "senaite.pfas.vocabularies"
 
+
+def _measurement_units():
+    """The units an equipment item can measure in: the picker's shipped units
+    (equipment_types.UNIT_GROUPS), each its own key and label."""
+    from senaite.pfas import equipment_types as et
+    return [(u, u) for _g, us in et.UNIT_GROUPS for u in us]
+
+
 # name -> (title, seed). Seeds equal the lists the code shipped; a string-
 # stored list keys each term by its string, so stored values are unchanged.
 LISTS = {
+    # what an equipment item measures in; the guide's reading units follow it
+    "measurement_units": (u"Measurement units", _measurement_units()),
     "deviation_event_types": (u"Deviation event types", [
         (u"missed_calibration", u"Missed Calibration"),
         (u"missed_verification", u"Missed Verification"),

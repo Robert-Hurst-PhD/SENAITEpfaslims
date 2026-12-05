@@ -100,6 +100,9 @@ BATCH_RECORD_FIELDS = [
     ("pedigree", "Spike pedigree (older records)", ""),
     ("record_hash", "Record hash", "9f2c41d0e8b7a6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1"),
     CONTROL_FIELD,
+    # the form the stages were taken from, named by form_definition's words;
+    # a design that does not place it still has it in the record's title
+    ("extraction_form", "Extraction form", "FORM-1 rev 3"),
     # which revision of the record this is: 1 as released, one more per
     # amendment after release (batch_record.revision_words); a design issued
     # before it names a later revision under the record hash
@@ -142,7 +145,8 @@ BATCH_RECORD_GROUPS = _df.grouped(BATCH_RECORD_FIELDS, _assign({
     "reviewer": _df.PREPARER, "finalized": _df.PREPARER,
     "approved_by": _df.REVIEWER, "approved_at": _df.REVIEWER,
     "generated": _df.DOCUMENT, "warnings": _df.DEVIATIONS, "deviations": _df.DEVIATIONS,
-    "pedigree": _df.TRACE, "control": _df.DOCUMENT, "record_revision": _df.DOCUMENT}))
+    "pedigree": _df.TRACE, "control": _df.DOCUMENT, "record_revision": _df.DOCUMENT,
+    "extraction_form": _df.ANALYSIS}))
 
 BATCH_RECORD_TABLES = {
     "receipt": _cols(("coc", "Chain of custody", "COC-2026-0001"), ("status", "Status", "Received"),
@@ -157,7 +161,8 @@ BATCH_RECORD_TABLES = {
                     ("deviations", "Deviations", "\u2014")),
     "materials": _cols(("stage", "Stage", "1"), ("kind", "Kind", "Reagent"),
                        ("name", "Name", "Methanol"), ("lot", "Lot", "DEMO-LOT-1"),
-                       ("supplier", "Supplier", "DEMO"), ("qty", "Quantity", "10 mL"),
+                       ("supplier", "Supplier", "DEMO"), ("per_sample", "Per sample", "5 mL"),
+                       ("qty", "Total consumed", "35 mL"),
                        ("conc", "Conc.", ""), ("expiry", "Expiry", "2027-01-01")),
     "equipment": _cols(("stage", "Stage", "1"), ("item", "Equipment", "Balance"),
                        ("serial", "Serial", "SN-DEMO")),
@@ -185,19 +190,37 @@ BATCH_RECORD_TABLES["dilutions"] = _cols(
     ("fold", "Fold", "10"), ("route", "Route", "Dilute the extract"), ("aliquot", "Aliquot", ""),
     ("by", "Logged by", "AN1"), ("at", "Logged", "2026-10-01 14:00"))
 BATCH_RECORD_TABLES["signatures"] = SIGNATURES_TABLE
+# what each sample was measured at: the amount and the way it was taken, the
+# bottle masses, the water, the spikes, the final volume and the port
+BATCH_RECORD_TABLES["measured"] = _cols(
+    ("name", "Sample ID", "DEMO-0001"), ("made_from", "Made from", ""), ("matrix", "Matrix", "Drinking Water"),
+    ("amount", "Amount", "236.4"), ("amount_unit", "Amount unit", "mL"),
+    ("measured_by_label", "Measured by", "Weighed bottle"),
+    ("bottle_full_g", "Full bottle (g)", "512.37"), ("bottle_empty_g", "Empty bottle (g)", "276.02"),
+    ("water", "Water (mL)", ""), ("spikes", "IS spike (\u00b5L)", "25"),
+    ("native_spike", "Native spike (\u00b5L)", ""), ("final_volume", "Final volume (mL)", "1"),
+    ("spe_port", "SPE port", "A1"), ("note", "Note", ""))
+BATCH_RECORD_TABLES["bench_checks"] = _cols(
+    ("sample", "Sample ID", "DEMO-0001"), ("check", "Check", "pH"), ("result", "Result", "7.1"))
+BATCH_RECORD_TABLES["readings"] = _cols(
+    ("sample", "Sample ID", "DEMO-0001"), ("stage", "Stage", "Sample prep"),
+    ("reading", "Reading", "Turbidity"), ("value", "Value", "12.4 NTU"))
+# the accepted range each matrix was judged by, as the stage froze it
+BATCH_RECORD_TABLES["criteria"] = _cols(("line", "Accepted range used", "Drinking Water: accepted 240 to 260 mL"))
 # the corrections of the finalised extraction (batch_record.corrections):
 # every entry, in force and undone, printed after the deviations
 BATCH_RECORD_TABLES["corrections"] = _cols(
     ("id", "Entry", "EA-1"), ("what", "What", "Amended DEMO-LFB level"), ("before", "Before", "Mid"),
     ("after", "After", "High"), ("reason", "Reason", "DEMO reason"), ("by", "By", "AN1"),
     ("at", "At", "2026-10-02 09:00"), ("countersign", "Countersigned", "Countersigned by AN2, 2026-10-03 09:00"))
-BATCH_RECORD_ORDER = ("corrections", "receipt", "extracted", "stages", "materials", "equipment",
+BATCH_RECORD_ORDER = ("corrections", "receipt", "extracted", "measured", "criteria", "bench_checks",
+                      "readings", "stages", "materials", "equipment",
                       "homogenisation", "checks", "answers", "spikes", "dilutions", "loaded", "review",
                       "signatures")
 # tables a batch record design issued before they existed prints without:
 # the print says what they hold elsewhere (corrections_text); a new issue
 # places them
-BATCH_RECORD_LATER_TABLES = ("corrections",)
+BATCH_RECORD_LATER_TABLES = ("corrections", "measured", "bench_checks", "criteria", "readings")
 BATCH_RECORD_REQUIRED = ("record_title", "revision", "record_hash", "batch_id", "method", "lead_analyst",
                          "finalized", "reviewer", "warnings", "deviations",
                          "lab_name", "lab_address", "control")
@@ -219,14 +242,18 @@ def _extraction(log, lots_found=None):
     materials, equipment, warnings, deviations = [], [], [], []
     for d in log.get("details") or []:
         stage = (d.get("title") or "").replace("Stage ", "").split(":")[0]
-        for kind, rows in (("Reagent", d.get("reagents")), ("Consumable", d.get("consumables"))):
-            for r in rows or []:
+        each = d.get("per_sample") or {}
+        for kind, rows, per in (("Reagent", d.get("reagents"), each.get("reagents")),
+                                ("Consumable", d.get("consumables"), each.get("consumables"))):
+            for i, r in enumerate(rows or []):
                 materials.append({"stage": stage, "kind": worksheet_lots.stage_kind(kind, r[1], lots_found),
                                   "name": r[0], "lot": r[1],
-                                  "supplier": r[2], "qty": r[3], "conc": "", "expiry": r[4]})
+                                  "supplier": r[2], "qty": r[3], "total": r[3],
+                                  "per_sample": _s((per or [])[i]) if i < len(per or []) else "", "conc": "", "expiry": r[4]})
         for r in d.get("solutions") or []:
             materials.append({"stage": stage, "kind": "Solution prepared", "name": r[0], "lot": r[1],
-                              "supplier": "", "qty": r[3], "conc": r[2], "expiry": r[4]})
+                              "supplier": "", "qty": r[3], "total": r[3], "per_sample": "", "conc": r[2],
+                              "expiry": r[4]})
         for item, serial in d.get("equipment") or []:
             equipment.append({"stage": stage, "item": item, "serial": serial})
         warnings += ["%s: %s" % (d.get("title"), w) for w in d.get("warnings") or []]
@@ -238,6 +265,7 @@ def _extraction(log, lots_found=None):
         for r in p.get("rows") or []:
             pedigree.append("%s: %s" % (p.get("name"), ", ".join(_s(c) for c in r)))
     return {
+        "extraction_form": _s(head.get("Extraction form")),
         "batch_id": _s(head.get("Batch ID")), "batch_title": _s(head.get("Batch Title")),
         "method": _s(head.get("Method")), "lead_analyst": _s(head.get("Lead Analyst")),
         "started": _s(head.get("Started")), "finalized": _s(head.get("Finalised")),
@@ -252,7 +280,25 @@ def _extraction(log, lots_found=None):
                             [_s(c) for c in r])) for r in log.get("spikes") or []],
         "dilutions": [dict(zip(("from", "injection", "fold", "route", "aliquot", "by", "at"),
                                [_s(c) for c in r])) for r in log.get("dilutions") or []],
+        "measured": [_measured_row(r) for r in log.get("measured") or []],
+        "bench_checks": [dict((k, _s(v)) for k, v in r.items()) for r in log.get("bench_checks") or []],
+        "readings": [dict((k, _s(v)) for k, v in r.items()) for r in log.get("readings") or []],
+        "criteria": [{"line": _s(line)} for line in log.get("criteria") or []],
     }
+
+
+def _measured_row(row):
+    """One member's measured row as printed: every cell text, the spikes of
+    each role as one cell (a lone one as its bare number, several each under
+    its role)."""
+    out = {}
+    for key, _title, _eg in BATCH_RECORD_TABLES["measured"]:
+        value = row.get(key)
+        if key == "spikes":
+            from senaite.pfas.extraction_logbook import spikes_text
+            value = spikes_text(value)
+        out[key] = _s(value)
+    return out
 
 
 def _temperatures(readings):
@@ -563,7 +609,8 @@ def batch_record_data(record, log=None, review_order=(), people=None, signatures
         out["equipment"] = equipment_rows(out.get("equipment"), units)
     out["materials"] = list(out.get("materials") or []) + [
         {"stage": _s(r.get("where")), "kind": _s(r.get("kind")), "name": _s(r.get("name")),
-         "lot": _s(r.get("lot")), "supplier": "", "qty": _s(r.get("qty")), "conc": "", "expiry": ""}
+         "lot": _s(r.get("lot")), "supplier": "", "qty": _s(r.get("qty")), "total": _s(r.get("qty")),
+         "per_sample": "", "conc": "", "expiry": ""}
         for r in other_lots or ()]
     revision = record.get("revision")
     from senaite.pfas import method_revisions

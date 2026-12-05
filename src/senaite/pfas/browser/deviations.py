@@ -15,6 +15,8 @@ from senaite.pfas.browser.perms import (ALLOWED_ROLES, TIER_CONFIG, deny_gated_a
                                         user_roles_at)
 from senaite.pfas.qc_deviation import (
     get_registry as _get_registry,
+    high_water as _high_water,
+    next_id as _next_id,
     save_registry as _save_registry,
 )
 
@@ -105,15 +107,10 @@ def _created_range(date_from, date_to):
         return None
 
 
-def _next_dev_id(registry, dev_type):
-    year = lab_time.today().year
+def _next_dev_id(registry, dev_type, marks=None):
+    """The next id of the kind: above every number issued, never a count."""
     prefix = "CAR" if dev_type == "car" else "DEV"
-    existing = [
-        e["dev_id"] for e in registry
-        if e["dev_id"].startswith("{0}-{1}-".format(prefix, year))
-    ]
-    seq = len(existing) + 1
-    return "{0}-{1}-{2:03d}".format(prefix, year, seq)
+    return _next_id(registry, prefix, lab_time.today().year, marks)
 
 
 # ── View class ────────────────────────────────────────────────────────────────
@@ -486,7 +483,7 @@ class PFASDeviationView(ViewHelpers, BrowserView):
 
         portal   = self._portal()
         registry = _get_registry(portal)
-        dev_id   = _next_dev_id(registry, dev_type)
+        dev_id   = _next_dev_id(registry, dev_type, _high_water(portal))
         score    = likelihood * severity
         registry.append({
             "dev_id":      dev_id,

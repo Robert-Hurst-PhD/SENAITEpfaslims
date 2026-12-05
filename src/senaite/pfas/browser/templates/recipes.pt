@@ -48,7 +48,7 @@
         <tbody>
           <tr tal:repeat="r view/rows"
               tal:attributes="data-row-open r/url;
-                              data-row-actions python:rm.actions((u'Make a stock', 'href', r['make_url']),
+                              data-row-actions python:rm.actions((u'Make a stock', 'href', r['make_url']) if not view.read_only() else None,
                                                                  (u'Edit', 'href', r['edit_url']) if view.can_edit() else None)">
             <td><strong tal:content="r/name">537 calibration stock</strong>
                 <div class="pfas-sub" tal:condition="r/makes" tal:content="r/makes">makes CAL-1 to CAL-7</div></td>
@@ -75,7 +75,7 @@
         <div class="pfas-between">
           <h3 tal:content="python:u'%s · %s · revision %s' % (c['name'], c['code'], c['revision'])">537_CAL</h3>
           <div class="pfas-actions" tal:condition="not:view/is_print">
-            <a class="btn-sm btn-secondary" tal:attributes="href c/make_url">Make</a>
+            <a class="btn-sm btn-secondary" tal:condition="not:view/read_only" tal:attributes="href c/make_url">Make</a>
             <a class="btn-sm btn-secondary" tal:condition="view/can_edit" tal:attributes="href c/edit_url">Edit recipe</a>
             <button type="button" class="btn-sm btn-secondary" onclick="window.print()">Print card</button>
             <a class="btn-sm btn-secondary" tal:attributes="href python:u'%s/@@pfas-recipes?method=%s%s' % (view.portal_url(), view.method_id(), view.kind_qs())">All recipes</a>
@@ -146,7 +146,7 @@
         </table>
         </div>
         <!-- Review, from a row's menu, opens the sign dialog; its Sign posts the review -->
-        <tal:rv repeat="p python:[x for x in preps if not x['reviewed_by']]">
+        <tal:rv repeat="p python:[x for x in preps if not x['reviewed_by'] and not view.read_only()]">
         <form method="POST"
               tal:attributes="action string:${view/portal_url}/@@pfas-prep-standards; id p/esig/form_id">
           <input type="hidden" name="action" value="review_prep" />

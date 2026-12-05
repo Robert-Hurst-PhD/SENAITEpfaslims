@@ -351,8 +351,8 @@
         <p class="pfas-note-sm">The LIMS does not send the run to the instrument: load the instrument sample list on its computer.</p>
         <p class="pfas-note-sm" tal:condition="m/loaded|nothing">Loaded on the instrument by
           <b tal:content="m/loaded/by">INI</b>,
-          <span tal:content="python:view.lab_at(m['loaded'].get('at'), m['loaded'].get('at'))">2026-11-12 09:30</span>.</p>
-        <form method="post" class="is-spaced" tal:condition="python:not m.get('loaded') and view.can_mark_loaded()"
+          <span tal:content="python:view.lab_at(m['loaded'].get('at'), m['loaded'].get('at'))"></span>.</p>
+        <form method="post" class="is-spaced" tal:condition="python:not m.get('loaded') and view.can_mark_loaded() and not view.read_only()"
               tal:attributes="action string:${view/portal_url}/@@pfas-run-builder">
           <input type="hidden" name="action" value="mark_loaded"/>
           <input type="hidden" name="batch_id" tal:attributes="value m/batch_id"/>
@@ -386,7 +386,7 @@
          tal:attributes="class python:'pfas-card is-spaced pfas-pane' + (' is-active' if view.active_step() == '3' else '')">
       <h3>3 &#183; Import results <tal:h define="hid string:import-profiles"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></h3>
       <p class="pfas-note-sm">After the run, upload the instrument&rsquo;s results export; it is read with the instrument&rsquo;s active Import Studio layout.</p>
-      <form method="post" enctype="multipart/form-data" class="rb-upload"
+      <form method="post" enctype="multipart/form-data" class="rb-upload" tal:condition="not:view/read_only"
             tal:attributes="action string:${view/portal_url}/@@pfas-run-builder">
         <input type="hidden" name="action" value="upload_export"/>
         <input type="hidden" name="batch_id" tal:attributes="value view/selected_batch"/>

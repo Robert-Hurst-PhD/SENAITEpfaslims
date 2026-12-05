@@ -9,7 +9,7 @@
 <body>
 <tal:t metal:fill-slot="header-title">Reference Thermometers</tal:t>
 <tal:r metal:fill-slot="header-right">
-  <a class="btn-sm btn-primary" tal:attributes="href view/add_url">+ New reference thermometer</a>
+  <a class="btn-sm btn-primary" tal:condition="python:view.may_open_url(view.add_url())" tal:attributes="href view/add_url">+ New reference thermometer</a>
 </tal:r>
 <metal:content metal:fill-slot="content">
   <div class="page-body" tal:define="purl view/portal_url; rows view/rows">

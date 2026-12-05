@@ -36,10 +36,12 @@ except NameError:
 LABELS = (("preparer", "Prepared by"), ("reviewer", "Reviewed by"),
           ("authoriser", "Authorised by"), ("released_interim", "Released interim"),
           ("superseded", "Superseded"), ("withdrawn", "Withdrawn"),
-          ("qa_approved", "Approved by QA"), ("corrected", "Corrected by"))
+          ("qa_approved", "Approved by QA"), ("corrected", "Corrected by"),
+          ("issued", "Issued by"))
 # the sign right each meaning needs; withdrawn has none (only its
 # signer withdraws, which the withdrawing step checks), nor corrected (the
-# page that corrects lets only those who may do the act sign it)
+# page that corrects lets only those who may do the act sign it, nor issued:
+# the issuer's authority is the configuration role the issuing page checks)
 RIGHT_FOR = {"preparer": "preparer", "reviewer": "reviewer",
              # an interim certificate is released at Submit by whoever holds
              # the interim release right, never by the authoriser's right
@@ -47,7 +49,8 @@ RIGHT_FOR = {"preparer": "preparer", "reviewer": "reviewer",
              "superseded": "authoriser", "qa_approved": "qa_approver"}
 # the meanings that sign a record's content; superseded and withdrawn rows
 # only mark other rows
-SIGNING = ("preparer", "reviewer", "authoriser", "released_interim", "qa_approved", "corrected")
+SIGNING = ("preparer", "reviewer", "authoriser", "released_interim", "qa_approved", "corrected",
+           "issued")
 # the marks given as part of another signature (the superseded mark a
 # reissue puts on the revision before it): such a mark may take the right
 # of the signature it is given with, named by right_of
@@ -83,6 +86,14 @@ NO_SECRET = "Enter your %s to sign."
 WRONG_SECRET = "That %s is not right."
 LOCKED = "Too many failed attempts: you may sign again in %d minutes."
 CREDENTIAL_WORDS = {"password": "password", "pin": "PIN"}
+# the one act signed by whoever has the account open, with no password or PIN
+# typed (owner, 2026-11-30): issuing an extraction form revision. It is keyed
+# here by record kind and meaning, never by anything the request posts, and
+# the ledger row records the credential as "session". It is not in
+# CREDENTIAL_WORDS, so no caller can name it as a confirmed credential.
+SESSION = "session"
+SESSION_WORDS = "Signed in session"
+SESSION_SIGNED = frozenset([("extraction_form", "issued")])
 # after a badge sign-in nobody typed a password: signing asks for the PIN
 # only, and a person without one cannot sign
 BADGE_NEEDS_PIN = "You signed in with your badge: set a PIN on My profile to sign."
@@ -249,7 +260,11 @@ def _is_automation(userid):
 
 def password_expired(userid, rules_=None):
     """True when `userid`'s password has passed the expiry the rules set;
-    never for a service account, nor before the expiry is set."""
+    never for a service account or a shared guest account (it may not change
+    its password), nor before the expiry is set."""
+    from senaite.pfas.browser.perms import GUEST_ACCOUNTS
+    if userid in GUEST_ACCOUNTS:
+        return False
     rules_ = rules_ if rules_ is not None else _rules()
     if not rules_.get("expiry_days") or not userid or _is_automation(userid):
         return False
@@ -343,6 +358,17 @@ def confirm(request, userid):
     if cache is not None:
         cache[userid] = kind
     return kind, None
+
+
+def credential_for(request, userid, kind, meaning):
+    """(credential, why) for signing `meaning` on a record of `kind`: the
+    session (SESSION) for an act in SESSION_SIGNED, whoever is signed in
+    being the signer, and any password posted with it is dropped unread;
+    every other act asks for the signer's own credential (confirm)."""
+    if (kind, meaning) in SESSION_SIGNED:
+        _take_secret(request)
+        return (SESSION, None) if userid else (None, NO_CREDENTIAL)
+    return confirm(request, userid)
 
 
 def credential_ok(request, userid):
@@ -799,7 +825,7 @@ def sign(portal, request, kind, record_id, revision, record_hash, meaning,
     if credential is not None:
         cred, why = (credential, None) if credential in CREDENTIAL_WORDS else ("", NO_CREDENTIAL)
     else:
-        cred, why = confirm(request, userid)
+        cred, why = credential_for(request, userid, kind, meaning)
     msgs = explain(problems(kind, meaning, userid, others, info, cred, right_of=right_of), why)
     # the image bytes decide: a PNG or JPEG, whatever staff_info reported
     ext = None if identity_only else image_ext(image)

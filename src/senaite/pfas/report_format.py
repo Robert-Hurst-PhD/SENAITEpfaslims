@@ -125,10 +125,56 @@ def set_limit(profile, matrix, limit_id, applies):
     return profile
 
 
-def resolve(profile, matrix, defaults=None):
+def rows_by_sample(rows, members):
+    """The worksheet's samples rows with each Sample member's row under the
+    sample's own id: a row is keyed by the injection name the LIMS issued,
+    never by the sample's id. A row no member names keeps its key."""
+    names = dict((m.get("injection"), m.get("sample_id")) for m in members or []
+                 if m.get("role") == "Sample" and m.get("injection") and m.get("sample_id"))
+    out = []
+    for row in rows or []:
+        if isinstance(row, dict) and names.get((row.get("sample_id") or "").strip()):
+            row = dict(row, sample_id=names[(row.get("sample_id") or "").strip()])
+        out.append(row)
+    return out
+
+
+def volume_figures(rows, sample_id):
+    """The significant figures of one sample's volume, from the worksheet's
+    samples rows (`amount_sig_figs` of its row); None where the row holds
+    none: a method that sets no measured-by, and a typed or mass amount,
+    never cap a result."""
+    for row in rows or []:
+        if isinstance(row, dict) and (row.get("sample_id") or "").strip() == (sample_id or "").strip():
+            try:
+                n = int(row.get("amount_sig_figs"))
+            except (TypeError, ValueError):
+                return None
+            return n if n > 0 else None
+    return None
+
+
+def with_volume_figures(fmt, volume_figures):
+    """A resolved format with `coa_sig_figs` held to the sample's volume
+    figures: the one place the cap is applied. Left as it is without them."""
+    if volume_figures is None:
+        return fmt
+    from senaite.pfas import amount_checks
+    try:
+        method = int(fmt.get("coa_sig_figs") or 3)
+    except (TypeError, ValueError):
+        method = 3
+    out = dict(fmt)
+    out["coa_sig_figs"] = "%d" % amount_checks.figures_cap(method, volume_figures)
+    return out
+
+
+def resolve(profile, matrix, defaults=None, volume_figures=None):
     """The effective settings for one method x matrix, as the certificate
     reads them (booleans as True/False). `defaults` replaces a setting's
-    built-in default (an issued revision's, issued_defaults)."""
+    built-in default (an issued revision's, issued_defaults).
+    `volume_figures`, the figures of the sample's volume (volume_figures()):
+    no result carries more figures than its volume."""
     fmt = (profile or {}).get(KEY) or {}
     out = {}
     for key, _label, _choices, default in SETTINGS:
@@ -138,4 +184,4 @@ def resolve(profile, matrix, defaults=None):
             if v not in (None, ""):
                 value = v
         out[key] = (value == "yes") if key in BOOLEAN else value
-    return out
+    return with_volume_figures(out, volume_figures)

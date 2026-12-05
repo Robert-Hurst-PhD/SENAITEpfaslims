@@ -16,7 +16,7 @@ from senaite.pfas import lab_time
 from senaite.pfas import print_doc
 from senaite.pfas.browser.formutil import flatten_form
 from senaite.pfas.browser.perms import (
-    TIER_CONFIG, GateMixin, deny_gated_action)
+    TIER_CONFIG, GateMixin, ReaderMixin, deny_gated_action)
 
 logger = logging.getLogger("senaite.pfas.browser.facility_qc")
 
@@ -241,11 +241,14 @@ def points_from_rows(form, key):
     return out
 
 
-class PFASTemperatureLogView(ViewHelpers, BrowserView):
+class PFASTemperatureLogView(ReaderMixin, ViewHelpers, BrowserView):
     """Time-series chart for a single temp/humidity unit."""
     _template = ViewPageTemplateFile("templates/facility_temp_log.pt")
 
     def __call__(self):
+        refused = self.refused_reader()
+        if refused is not None:
+            return refused
         flatten_form(self.request)
         req = self.request
         if req.method == "POST" and req.form.get("action") == "add_study":
@@ -509,12 +512,15 @@ def _weight_set_label(weight_set_id):
     return u"%s (%s)" % (label, cls) if cls else label
 
 
-class PFASBalanceLogView(ViewHelpers, BrowserView):
+class PFASBalanceLogView(ReaderMixin, ViewHelpers, BrowserView):
     """Balance verification entry and history."""
     _template = ViewPageTemplateFile("templates/facility_balance.pt")
     error = None
 
     def __call__(self):
+        refused = self.refused_reader()
+        if refused is not None:
+            return refused
         flatten_form(self.request)
         if self.request.method == "POST":
             self.error = self._save()
@@ -608,11 +614,14 @@ class PFASBalanceLogView(ViewHelpers, BrowserView):
         return rows
 
 
-class PFASWaterLogView(SignedIn, ViewHelpers, BrowserView):
+class PFASWaterLogView(ReaderMixin, SignedIn, ViewHelpers, BrowserView):
     """Type 1 water QC log."""
     _template = ViewPageTemplateFile("templates/facility_water.pt")
 
     def __call__(self):
+        refused = self.refused_reader()
+        if refused is not None:
+            return refused
         flatten_form(self.request)
         if self.request.method == "POST":
             f = self.request.form
@@ -682,12 +691,15 @@ class PFASWaterLogView(SignedIn, ViewHelpers, BrowserView):
         return u"Limit \u2264 %g \u00b5S/cm" % mx
 
 
-class PFASWasteLogView(SignedIn, ViewHelpers, BrowserView):
+class PFASWasteLogView(ReaderMixin, SignedIn, ViewHelpers, BrowserView):
     """SAA waste container log."""
     _template = ViewPageTemplateFile("templates/facility_waste.pt")
     error = None
 
     def __call__(self):
+        refused = self.refused_reader()
+        if refused is not None:
+            return refused
         flatten_form(self.request)
         if self.request.method == "POST":
             f = self.request.form
@@ -722,12 +734,15 @@ class PFASWasteLogView(SignedIn, ViewHelpers, BrowserView):
         return db.list_waste_logs(limit=60)
 
 
-class PFASEyeWashLogView(SignedIn, ViewHelpers, BrowserView):
+class PFASEyeWashLogView(ReaderMixin, SignedIn, ViewHelpers, BrowserView):
     """Eye wash station verification log."""
     _template = ViewPageTemplateFile("templates/facility_eyewash.pt")
     error = None
 
     def __call__(self):
+        refused = self.refused_reader()
+        if refused is not None:
+            return refused
         flatten_form(self.request)
         if self.request.method == "POST":
             f = self.request.form
@@ -862,7 +877,7 @@ class PFASWeightSetsView(GateMixin, BrowserView):
         return _portal(self.context).absolute_url()
 
 
-class PFASPipetteCalibrationView(SignedIn, ViewHelpers, BrowserView):
+class PFASPipetteCalibrationView(ReaderMixin, SignedIn, ViewHelpers, BrowserView):
     """Pipette calibration — quarterly in house, or external.
 
     An INTERNAL check is a measurement this laboratory made, so it carries its own
@@ -874,6 +889,9 @@ class PFASPipetteCalibrationView(SignedIn, ViewHelpers, BrowserView):
     _template = ViewPageTemplateFile("templates/facility_pipettes.pt")
 
     def __call__(self):
+        refused = self.refused_reader()
+        if refused is not None:
+            return refused
         flatten_form(self.request)
         if self.request.method == "POST":
             self.error = self._refused()

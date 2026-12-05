@@ -147,6 +147,7 @@
     .coc-bool-ok { color: var(--s-success-text); }
     .coc-bool-fail { color: var(--s-danger-dk); }
       /* Extraction tab */
+    .dr-extraction-flags { padding:var(--sp-3) var(--sp-4); margin:0 0 var(--sp-4); border-radius:var(--radius-card); }
     .dr-extraction-flags ul { margin:4px 0 8px 18px; }
     .dr-ext-head { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:14px; }
     .dr-section-h { font-size:var(--fs-base); margin:18px 0 8px; }
@@ -240,7 +241,7 @@
         <span tal:content="view/batch_id">WS-ID</span>
       </span>
       <!-- the worksheet opens here; its core grid is the Results entry tab -->
-      <a class="btn-sm btn-secondary" tal:condition="view/batch_url"
+      <a class="btn-sm btn-secondary" tal:condition="python:view.batch_url() and not view.read_only()"
          tal:attributes="href string:${view/batch_url}/manage_results">Results entry</a>
       <tal:method tal:condition="view/batch_method">
         <span class="cf-hint" tal:content="view/method_label">method</span>
@@ -367,9 +368,9 @@
       </div>
 
       <div class="alert-warn dr-extraction-flags" tal:define="flags view/extraction_flags" tal:condition="flags">
-        <strong>Extraction</strong> (must be finished):
+        <strong>Extraction must be finished:</strong>
         <ul><li tal:repeat="f flags" tal:content="f">x</li></ul>
-        <a class="btn-sm btn-secondary" href="?tab=extraction">Open the extraction record</a>
+        <a class="btn btn-secondary" href="?tab=extraction">Open the extraction record</a>
       </div>
 
       <div class="cl-grid">
@@ -470,7 +471,7 @@
         <div class="tree-section" tal:define="trev view/template_status; verified python: view.ws_state() == 'verified'">
           <div class="tree-heading">Issue certificate</div>
           <p class="dr-line">
-            All five review gates passed.
+            All review gates passed.
             <tal:v tal:condition="not:verified">A manager still verifies before publishing.</tal:v>
             <tal:r tal:condition="trev">Certificate from reporting-template revision
               <strong tal:content="trev">3</strong>.</tal:r>
@@ -483,13 +484,13 @@
           <!-- no certificate layout issued: Issue certificate is held, its
                reason beside it (the publish guard and the certificate
                storage refuse the same) -->
-          <p class="dr-line" tal:define="held view/certificate_layout_problem" tal:condition="python:trev and held">
+          <p class="dr-line" tal:define="held view/certificate_layout_problem" tal:condition="python:trev and held and view.can_act()">
             <button type="button" class="btn btn-success btn-approve" disabled="disabled"
                     aria-describedby="dr-coa-held">Issue certificate</button>
             <span class="text-danger" id="dr-coa-held" tal:content="held"></span>
             <a class="btn-sm btn-secondary" tal:attributes="href string:${view/portal_url}/@@pfas-report-template">Reporting Setup</a>
           </p>
-          <tal:go tal:condition="python:trev and not view.certificate_layout_problem()">
+          <tal:go tal:condition="python:trev and not view.certificate_layout_problem() and view.can_act()">
           <p class="dr-line">Sign the certificate, then SENAITE&#8217;s publisher opens with this worksheet&#8217;s
             samples. Only you can issue it; your signature binds to the PDF issued.</p>
 
@@ -498,8 +499,8 @@
           <!-- the signed-in person's own, still good: only they can issue it -->
           <p class="dr-line dr-cert-ready" tal:condition="python:pend['mine'] and not pend['stale']">
             <span class="cl-badge cl-pass">Signed, ready to issue</span>
-            <strong tal:content="pend/signer">AUTH DEMO</strong>,
-            <span tal:content="pend/at">2026-11-06 09:30</span><tal:i tal:condition="pend/interim">, Interim</tal:i>
+            <strong tal:content="pend/signer"></strong>,
+            <span tal:content="pend/at"></span><tal:i tal:condition="pend/interim">, Interim</tal:i>
             <a class="btn btn-success btn-approve" tal:attributes="href purl">Open the publisher</a>
           </p>
           <!-- once the certificate is generated and its package built, the
@@ -519,13 +520,13 @@
           </div>
           </tal:d></tal:ie>
           <p class="dr-line dr-cert-other" tal:condition="python:not pend['mine'] and not pend['stale']">
-            Signed by <strong tal:content="pend/signer">AUTH DEMO</strong>,
-            <span tal:content="pend/at">2026-11-06 09:30</span>, waiting for them to issue
+            Signed by <strong tal:content="pend/signer"></strong>,
+            <span tal:content="pend/at"></span>, waiting for them to issue
           </p>
           <p class="dr-line dr-cert-stale" tal:condition="pend/stale">
             <span class="cl-badge cl-fail">Signature expired</span>
-            Signed by <strong tal:content="pend/signer">AUTH DEMO</strong>,
-            <span tal:content="pend/at">2026-11-06 09:30</span>. Sign the certificate again to issue it.
+            Signed by <strong tal:content="pend/signer"></strong>,
+            <span tal:content="pend/at"></span>. Sign the certificate again to issue it.
           </p>
           </tal:pend>
 
@@ -785,7 +786,7 @@
 
         <!-- Manager: approve or reject when to_be_verified -->
         <tal:mgr_btns
-            tal:condition="python:view.is_manager() and view.ws_state() == 'to_be_verified'">
+            tal:condition="python:view.is_manager() and view.can_act() and view.ws_state() == 'to_be_verified'">
           <!-- every identity correction and extraction correction in force is
                confirmed before Verify; one the verifier will not confirm is
                not released: Reject -->
@@ -1322,6 +1323,23 @@
         <a class="btn-sm btn-secondary" target="_blank" tal:attributes="href rec/pdf_url">Batch record PDF</a>
         <a class="btn-sm btn-secondary" tal:attributes="href rec/guide_url">Open the extraction</a>
       </div>
+      <div class="dr-ext-form"><span class="pfas-muted">Extraction form</span> <strong tal:content="rec/form"></strong></div>
+
+      <!-- what was measured for each sample, one column per Reading after
+           the fixed ones, and the range each matrix was judged by -->
+      <tal:m tal:condition="rec/measured">
+      <h3 class="dr-section-h">Measured</h3>
+      <table class="pfas-table dr-measured" data-col-resize="data-review-dr-measured">
+        <thead><tr><th tal:repeat="c rec/measured_columns" tal:content="python: c[1]">Sample ID</th></tr></thead>
+        <tbody><tr tal:repeat="m rec/measured">
+          <td tal:repeat="c rec/measured_columns" tal:content="python: m.get(c[0]) or u'\u2014'">W-1</td>
+        </tr></tbody>
+      </table>
+      </tal:m>
+      <tal:c tal:condition="rec/criteria">
+      <h3 class="dr-section-h">Accepted range used</h3>
+      <p tal:repeat="line rec/criteria" tal:content="line"></p>
+      </tal:c>
 
       <!-- the extraction as one trail of steps: what, who, when, and the
            note recorded with each step for the reviewer; lots and equipment
@@ -1549,7 +1567,7 @@
           var L = c.limits || {};
           return {CAL: L.CAL || {}, ICV: L.ICV || {}, CCV: L.CCV || {}, r2: c.r2_min};
         }
-        var IS_MGR = <tal:x tal:replace="python:'true' if view.is_manager() else 'false'">false</tal:x>;
+        var IS_MGR = <tal:x tal:replace="python:'true' if view.is_manager() and view.can_act() else 'false'">false</tal:x>;
         var CAL_APPROVE = <tal:x tal:replace="view/calibration_approve_json">null</tal:x>;
         </script>
         <script tal:attributes="src string:${context/portal_url}/++resource++senaite.pfas/vendor/chart.js-4.4.3.umd.min.js"></script>
@@ -1777,7 +1795,7 @@
           <!-- a qualifier every result carries is said once above the table;
                a row shows a chip only for the codes beyond it -->
           <p class="dr-common" tal:define="common python:view.common_codes_line(rows)"
-             tal:condition="common" tal:content="common">All results carry H</p>
+             tal:condition="common" tal:content="common"></p>
           <!-- Group by: the rows under each injection (as they always stood)
                or under each analyte in its natural order; one row markup
                for both, the choice remembered (data-view-store) -->
@@ -2201,7 +2219,7 @@
                       tal:content="python:str(f.get('size_kb','?')) + ' KB'">—</span>
                 <span style="color:var(--s-secondary);font-size:var(--fs-xs);"
                       tal:content="f/uploaded_at">—</span>
-                <form method="post"
+                <form method="post" data-readonly-live="data-readonly-live"
                       tal:attributes="action string:${view/batch_url}/@@pfas-data-review">
                   <input type="hidden" name="action" value="download_report"/>
                   <input type="hidden" name="filename"

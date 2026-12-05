@@ -116,6 +116,119 @@ def is_inspector_only(context):
     return _has_any_role(context, READ_ONLY_STAFF_ROLES) and not may_write(context)
 
 
+def reads_only(context):
+    """True for an account that changes nothing: a shared guest account
+    (GUEST_ACCOUNTS), or one whose only lab role is the inspector's
+    (is_inspector_only). The pages are drawn view-only for it, its views
+    refuse every POST before a handler runs, and the wall refuses any
+    change it asks by any method or path (reader_refusal). An account
+    holding the inspector's role beside a lab role keeps that lab role's
+    powers."""
+    return is_guest_account() or is_inspector_only(context)
+
+
+# ── The shared guest accounts ──────────────────────────────────────────
+# tools/demo/guest_users.py makes exactly these two sign-ins for the people
+# shown the demo, and every visitor shares them: guest_reviewer (the
+# inspector's role alone) and guest_client (a contact of one client). The
+# rule is the user id, which no real lab user holds. A guest account reads
+# and changes nothing (reads_only), and never its own password, details,
+# picture or preferences: one visitor changing them would lock out or
+# confuse every other.
+GUEST_ACCOUNTS = frozenset(("guest_reviewer", "guest_client"))
+# core's account pages: refused to a guest account, GET and POST alike (the
+# forced change a password expiry sends to included)
+GUEST_REFUSED_VIEWS = frozenset(("personal-information", "personal-preferences", "change-password",
+                                 "forced-password-change", "initial-login-password-change",
+                                 "password-reset", "mail_password", "mail_password_form"))
+# ── What a reader may ask (reader_refusal) ───────────────────────────────
+# A reader (reads_only) is refused by default: it may GET and HEAD, POST only
+# to sign in and out and to read (a listing's rows, READ_POSTS), and never
+# reach a path that writes, whatever the method. The endpoint lists are
+# taken from the code that serves them (SENAITE 2.6):
+#   * senaite.app.listing ajax.py, its ajax_<name> methods: the reads below
+#     (LISTING_READ_SUBPATHS); do_action_for, set_fields and on_change write;
+#   * core's old JSON API (bika/lims/jsonapi/*.py routes): create, update,
+#     update_many, remove, doActionFor, doActionFor_many write;
+#   * senaite.jsonapi v1 (v1/routes/*.py): create, update, delete and push
+#     are POST only; login takes GET as well;
+#   * Plone / CMF: workflow_action, content_status_modify, createObject,
+#     ++add++<type>, portal_factory, the portal_* tools' methods (a
+#     bound tool method publishes under the tool's name), manage_* (ZMI),
+#     and the edit, delete, cut, copy, paste and rename pages;
+#   * the pages that send e-mail, refused before anything is sent (the
+#     commit guard comes too late for a mail): core's email (a sample's
+#     certificate e-mail), senaite.impress send_pdf / impress_send_pdf,
+#     Plone's contact-info, sendto_form, mail_password and its mail
+#     settings, and the add-on's own delivery and reminder senders.
+READER_METHODS = frozenset(("GET", "HEAD", "POST"))
+LISTING_READ_SUBPATHS = frozenset(("folderitems", "query_folderitems", "get_children", "transitions",
+                                   "contents_table", "review_states", "columns", "listing_config",
+                                   "transitions_enabled", "transitions_list", "show_column_toggles"))
+LISTING_WRITE_SUBPATHS = frozenset(("do_action_for", "set_fields", "on_change"))
+API_WRITE_SEGMENTS = frozenset(("create", "update", "update_many", "remove", "delete", "push",
+                                "doActionFor", "doActionFor_many"))
+# core's pages that change something by a GET, or draw an edit form
+WRITE_SEGMENTS = frozenset(("content_status_modify", "createObject", "workflow_action", "folder_publish",
+                            "delete_confirmation", "object_delete", "object_cut", "object_copy",
+                            "object_paste", "object_rename", "base_edit", "edit", "ar_add",
+                            "portal_factory", "invokeFactory", "doActionFor",
+                            # the pages that send e-mail
+                            "email", "send_pdf", "impress_send_pdf", "contact-info", "sendto_form",
+                            "mail_password", "mail-controlpanel", "pfas-delivery-send",
+                            "pfas-notice-reminders"))
+GUEST_REFUSED_GETS = WRITE_SEGMENTS          # the name the first round used
+# signing in and out: what a reader posts
+GUEST_POSTS = frozenset(("login", "logout", "logged_in", "failsafe_login", "require_login"))
+# what a reader that is not a shared guest account (the inspector's role
+# alone) also posts: its own password and details, as every user does
+OWN_ACCOUNT_POSTS = frozenset(("personal-information", "personal-preferences", "change-password",
+                               "forced-password-change"))
+# the sign-in page Zope's challenge sends to, under the user folder
+READER_ACL_PATHS = (("acl_users", "credentials_cookie_auth", "require_login"),)
+
+
+def _current_userid():
+    try:
+        from AccessControl import getSecurityManager
+        user = getSecurityManager().getUser()
+        return user.getId() if user is not None else None
+    except Exception:                                       # noqa: BLE001
+        return None
+
+
+def is_guest_account():
+    """True when the signed-in account is one of the shared guest sign-ins
+    (GUEST_ACCOUNTS). Never raises."""
+    uid = _current_userid()
+    return isinstance(uid, (type(u""), str)) and uid in GUEST_ACCOUNTS
+
+
+def refuse_reader_post(context, request):
+    """The refusal of a POST from an account holding the inspector's role
+    (reads_only), else None. Called first in a view, before any handler."""
+    getter = getattr(request, "get", None)
+    method = (getattr(request, "method", None) or (getter("REQUEST_METHOD") if getter else None) or "GET").upper()
+    if method == "POST" and reads_only(context):
+        return refuse(request, "Forbidden: this account is read-only")
+    return None
+
+
+class ReaderMixin(object):
+    """For a page a reader (reads_only) opens view-only: read_only() is what
+    its template asks before drawing a form, button or entry box, and
+    refused_reader() is the refusal its __call__ returns first, before any
+    handler, for a reader's POST (else None)."""
+
+    def read_only(self):
+        if not hasattr(self, "_reader_read_only"):
+            self._reader_read_only = reads_only(self.context)
+        return self._reader_read_only
+
+    def refused_reader(self):
+        return refuse_reader_post(self.context, self.request)
+
+
 def may_read_config(context, request):
     """Whether the user may open a configuration page the manager edits: a
     manager in any way, the read-only inspector by GET or HEAD only. Every
@@ -198,10 +311,10 @@ class GateMixin(object):
     """
 
     def can_configure(self):
-        return require_manager(self.context, self.request)
+        return require_manager(self.context, self.request) and not reads_only(self.context)
 
     def can_site_admin(self):
-        return require_site_admin(self.context, self.request)
+        return require_site_admin(self.context, self.request) and not reads_only(self.context)
 
 
 
@@ -222,6 +335,8 @@ WRITE_STAFF_ROLES = STAFF_ROLES - READ_ONLY_STAFF_ROLES
 CLIENT_VIEWS = frozenset((
     "pfas-track", "pfas-home", "pfas-ar-tracker", "pfas-receipt",
     "pfas-help",
+    # a sample read only (a client's own; sample_read)
+    "pfas-sample-read",
     # the chain of custody: a client enters their own samples
     "pfas-coc", "pfas-coc-print",
     # page chrome every page draws, and the signed-out / machine entry points
@@ -306,13 +421,17 @@ def _view_name(published):
 
 # SENAITE's listing fetches a list's rows by a POST to the list's own view
 # (<view>/folderitems): reading, which the read-only inspector may do; any
-# other subpath of a listing (a transition, a field set) is a write
-LISTING_READS = frozenset(("folderitems", "query_folderitems", "get_children"))
+# other subpath of a listing (a transition done, a field set) is a write
+# (transitions: which buttons the rows a reader ticked allow, read only)
+LISTING_READS = frozenset(("folderitems", "query_folderitems", "get_children", "transitions"))
 
 
 # A download a page's own form asks for by POST: reading, which the
 # read-only inspector may do. (page, action)
-READ_POSTS = frozenset((("pfas-data-review", "download_report"),))
+# (the Extraction Forms designer redraws the stage a reader selects from the
+# form it holds, and stores nothing)
+READ_POSTS = frozenset((("pfas-data-review", "download_report"),
+                        ("pfas-extraction-form", "render_stage")))
 
 
 def read_post(name, request):
@@ -422,6 +541,23 @@ def keep_clients_out(event):
     manager's (MANAGER_VIEWS); and no PFAS page
     or JSON API call accepts a POST from another site."""
     request = event.request
+    # a reader (a guest account, the inspector's role alone) is refused by
+    # default: any method but GET, HEAD and a reading POST, a GET carrying
+    # a body, and any path that writes, core's and the add-on's alike
+    if not _is_anonymous():
+        portal = _portal()
+        if portal is not None and reads_only(portal):
+            guest = is_guest_account()
+            name = _view_name(request.get("PUBLISHED"))
+            refused = reader_refusal(name, request, guest)
+            if refused:
+                from zExceptions import Forbidden
+                raise Forbidden(refused)
+            if guest:
+                # and whatever slipped past: a guest account's commit stores
+                # nothing but signing in (guest_guard)
+                from senaite.pfas import guest_guard
+                guest_guard.watch_commit(request, signin=name in GUEST_POSTS)
     if is_json_api(request):
         if cross_site_post(request):
             from zExceptions import Forbidden
@@ -432,6 +568,9 @@ def keep_clients_out(event):
         if not is_staff(_portal()):
             from zExceptions import Forbidden
             raise Forbidden("The data interface is for laboratory staff.")
+        if _is_post(request) and reads_only(_portal()):
+            from zExceptions import Forbidden
+            raise Forbidden("This account is read-only.")
         return
     name = _view_name(request.get("PUBLISHED"))
     # core's own client pages are the lab's view of a client: a signed-in
@@ -457,21 +596,22 @@ def keep_clients_out(event):
                 and is_staff(_portal()) and not may_write(_portal())):
             from zExceptions import Forbidden
             raise Forbidden("This account is read-only.")
+        # a reader (the inspector's role, a guest account) posts to none of
+        # them: the CoC, the field pages, the sidebar's pins
+        if _is_post(request) and reads_only(_portal()) and not _reads_by_post(name, request):
+            from zExceptions import Forbidden
+            raise Forbidden("This account is read-only.")
         return
     portal = _portal()
     if portal is not None and is_staff(portal):
-        if ((request.get("REQUEST_METHOD") or "").upper() == "POST"
-                and not may_write(portal) and not listing_read(request.get("PUBLISHED"))
-                and not read_post(name, request)):
+        if (_is_post(request)
+                and (not may_write(portal) or reads_only(portal)) and not _reads_by_post(name, request)):
             from zExceptions import Forbidden
             raise Forbidden("This account is read-only.")
-        if (name in MANAGER_VIEWS and not require_manager(portal)
-                and not inspector_reads(name, request, portal)):
-            from zExceptions import Forbidden
-            raise Forbidden("This configuration page is for lab managers.")
-        if name in INSPECTOR_REFUSED_VIEWS and is_inspector_only(portal):
-            from zExceptions import Forbidden
-            raise Forbidden("This page is not open to a read-only account.")
+        method = (request.get("REQUEST_METHOD") or "GET").upper()
+        why = page_refusal(name, portal, method)
+        if why:
+            refuse_page(method, why)
         # recording or reviewing data needs a Lab Contact, initials and a
         # signature (entry_rights.py); no override
         if (request.get("REQUEST_METHOD") or "").upper() == "POST" and not read_post(name, request):
@@ -489,11 +629,137 @@ def keep_clients_out(event):
     raise Unauthorized("This page is for laboratory staff.")
 
 
+def _is_post(request):
+    return (request.get("REQUEST_METHOD") or "GET").upper() == "POST"
+
+
+def page_refusal(name, portal, method="GET"):
+    """Why the wall refuses the signed-in user the PFAS page `name` asked by
+    `method`, whatever the request posts, else None: a client (no lab role)
+    every page but CLIENT_VIEWS; anyone but a manager the manager's pages
+    (MANAGER_VIEWS), save those the inspector reads by GET; an
+    inspector-only account the pages INSPECTOR_REFUSED_VIEWS names.
+    keep_clients_out refuses by it, and a link to a page (page_access) is
+    drawn only when it answers None."""
+    if not name.startswith("pfas-") or "." in name or name in CLIENT_VIEWS:
+        return None
+    if portal is None or not is_staff(portal):
+        return "This page is for laboratory staff."
+    if (name in MANAGER_VIEWS and not require_manager(portal)
+            and not _inspector_reads_by(name, method, portal)):
+        return "This configuration page is for lab managers."
+    if name in INSPECTOR_REFUSED_VIEWS and is_inspector_only(portal):
+        return "This page is not open to a read-only account."
+    return None
+
+
+def refuse_page(method, why):
+    """Refuse a page the user may not open: asked by GET or HEAD, Zope's
+    Unauthorized, which the site answers with its own refusal page inside
+    the layout (as for a page core's permissions refuse); asked any other
+    way, 403."""
+    if (method or "GET").upper() in ("GET", "HEAD"):
+        from zExceptions import Unauthorized
+        raise Unauthorized(why)
+    from zExceptions import Forbidden
+    raise Forbidden(why)
+
+
+def _reads_by_post(name, request):
+    """True when a POST only reads: a listing fetching its rows, or one of
+    READ_POSTS."""
+    return listing_read(request.get("PUBLISHED")) or read_post(name, request)
+
+
+READ_ONLY = "This account is read-only."
+
+
+def _path_segments(request):
+    """The request's path as published, one name per segment, view markers
+    ("@@") dropped."""
+    path = request.get("PATH_INFO") or ""
+    return [seg[2:] if seg.startswith("@@") else seg for seg in path.split("/") if seg]
+
+
+def _carries_body(request):
+    """True when a GET or HEAD carries a body as Zope gives it to a view: a
+    BODY parameter (what core's listing and API read their payload from).
+    A raw GET body Zope does not expose as BODY reaches no handler."""
+    form = getattr(request, "form", None) or {}
+    if hasattr(form, "keys") and "BODY" in form:
+        return True
+    try:
+        return bool(request.get("BODY"))
+    except Exception:                                       # noqa: BLE001
+        return False
+
+
+def _writing_path(segments, request):
+    """The segment of the path that names something that writes, else
+    None (READER lists above)."""
+    return writing_step(segments, is_json_api(request))
+
+
+def writing_step(segments, in_api=False):
+    """_writing_path for a path given as its steps: the first step that
+    names something that writes, else None. page_access asks it before a
+    link is drawn, so a reader is never offered a page the wall refuses."""
+    acl = tuple(segments[segments.index("acl_users"):]) if "acl_users" in segments else None
+    if acl is not None and acl not in READER_ACL_PATHS:
+        return "acl_users"
+    for seg in segments:
+        if (seg in WRITE_SEGMENTS or seg in LISTING_WRITE_SUBPATHS or seg.startswith("manage")
+                or seg.startswith("++add++") or seg.startswith("portal_")
+                or (in_api and seg in API_WRITE_SEGMENTS)):
+            return seg
+    return None
+
+
+def _listing_write(published):
+    """True when a listing is asked anything but a read of its rows
+    (LISTING_READ_SUBPATHS)."""
+    view = getattr(published, "__self__", published)
+    sub = list(getattr(view, "traverse_subpath", None) or [])
+    return bool(sub) and hasattr(view, "ajax_folderitems") and sub[0] not in LISTING_READ_SUBPATHS
+
+
+def reader_refusal(name, request, guest=False):
+    """Why the wall refuses a reader's request (the page or view `name`),
+    else None: a guest account's own account pages by any method; any
+    method but GET, HEAD and POST; a GET or HEAD carrying a body; a path
+    that writes (_writing_path) or a listing asked to write, whatever the
+    method; a POST but signing in and out and one that only reads."""
+    if guest and name in GUEST_REFUSED_VIEWS:
+        return "A shared guest account's password, details and preferences cannot be changed."
+    method = (request.get("REQUEST_METHOD") or "GET").upper()
+    if method not in READER_METHODS:
+        return READ_ONLY
+    if method != "POST" and _carries_body(request):
+        return READ_ONLY
+    if name in WRITE_SEGMENTS or _writing_path(_path_segments(request), request):
+        return READ_ONLY
+    if _listing_write(request.get("PUBLISHED")):
+        return READ_ONLY
+    if method == "POST" and name not in GUEST_POSTS and not _reads_by_post(name, request) \
+            and (guest or name not in OWN_ACCOUNT_POSTS):
+        return READ_ONLY
+    return None
+
+
+def guest_refusal(name, request):
+    """reader_refusal for a shared guest account (kept for its callers)."""
+    return reader_refusal(name, request, guest=True)
+
+
 def inspector_reads(name, request, portal):
     """True when the inspector opens one of the manager's pages it may read
     (INSPECTOR_READ_VIEWS) by GET."""
+    return _inspector_reads_by(name, request.get("REQUEST_METHOD") or "GET", portal)
+
+
+def _inspector_reads_by(name, method, portal):
     return (name in INSPECTOR_READ_VIEWS
-            and (request.get("REQUEST_METHOD") or "GET").upper() in ("GET", "HEAD")
+            and (method or "GET").upper() in ("GET", "HEAD")
             and _has_any_role(portal, READ_ONLY_STAFF_ROLES))
 
 

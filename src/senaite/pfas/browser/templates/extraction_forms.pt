@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html metal:use-macro="context/@@pfas-macros/macros/page"
+      xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:tal="http://xml.zope.org/namespaces/tal"
+      xmlns:metal="http://xml.zope.org/namespaces/metal">
+<head>
+  <title metal:fill-slot="title">Extraction Forms</title>
+</head>
+<body>
+  <tal:t metal:fill-slot="header-title">Extraction Forms</tal:t>
+  <tal:r metal:fill-slot="header-right">
+    <button type="button" class="btn-sm btn-primary" data-modal-open="ef-new"
+            tal:condition="python:view.can_configure() and view.new_methods()">New form</button>
+  </tal:r>
+
+  <metal:fill fill-slot="content"
+              tal:define="msg view/message; can view/can_configure; token context/@@authenticator/token;
+                          loaded view/load; rows python:loaded[0]; words python:loaded[1];
+                          form_url string:${view/portal_url}/@@pfas-extraction-form;
+                          pdf_url string:${view/portal_url}/@@pfas-extraction-form-pdf">
+    <div class="alert alert-success" tal:condition="python: msg[0]" tal:content="python: msg[0]">ok</div>
+    <div class="alert alert-error" tal:condition="python: msg[1]" tal:content="python: msg[1]">error</div>
+    <div class="alert alert-error" tal:condition="words" tal:content="words">words</div>
+
+    <p class="bench-sub"><tal:h define="hid string:extraction-forms"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
+
+    <form method="get" class="pfas-filterbar" data-autosubmit="data-autosubmit"
+          tal:attributes="action string:${view/portal_url}/@@pfas-extraction-forms">
+      <div class="pfas-form-field">
+        <label for="ef-status">Status</label>
+        <select name="status" id="ef-status" class="pfas-select">
+          <option value="active" tal:attributes="selected python:'selected' if view.status_filter() == 'active' else None">Active</option>
+          <option value="archived" tal:attributes="selected python:'selected' if view.status_filter() == 'archived' else None">Archived</option>
+        </select>
+      </div>
+      <span class="pfas-filterbar-spacer"></span>
+    </form>
+
+    <p class="bench-sub" tal:condition="python: not rows and not words">No form matches.</p>
+    <div class="table-wrap" tal:condition="rows">
+    <table class="pfas-table" data-col-resize="extraction-forms-1" tal:define="rm context/@@pfas-row-menu; ic context/@@pfas-icons">
+      <thead><tr><th>Form</th><th>Method</th><th>Status</th><th>In force</th><th>Signature</th><th>Draft</th><th>Note</th></tr></thead>
+      <tbody>
+        <!-- a form opens in the designer; a method with no form opens the New form dialog;
+             the rest is the row's menu -->
+        <tr tal:repeat="r rows"
+            tal:attributes="class python: 'dt-archived' if r['archived'] else None;
+                            data-row-open python: None if r['placeholder'] else u'%s?method_id=%s' % (form_url, r['method_id']);
+                            data-row-dialog python: u'ef-new-%s' % r['method_id'] if (r['placeholder'] and can) else None;
+                            data-row-actions python: rm.actions(
+                                (u'Design', 'href', u'%s?method_id=%s' % (form_url, r['method_id'])) if not r['placeholder'] else None,
+                                (u'Issue...', 'href', u'%s?method_id=%s&amp;open=issue' % (form_url, r['method_id']),
+                                 {'off': r['issue_off']}) if (not r['placeholder'] and can) else None,
+                                (u'Revisions', 'modal', u'ef-revs-%s' % r['method_id'], {'read': True}) if r['has_revisions'] else None,
+                                (u'PDF of the revision in force', 'href', u'%s?method_id=%s&amp;rev=%s' % (pdf_url, r['method_id'], r['rev']),
+                                 {'blank': True}) if r['rev'] else None,
+                                (u'Restore', 'form', u'ef-restore-%s' % r['method_id']) if (can and r['archived']) else None,
+                                (u'Archive', 'form', u'ef-archive-%s' % r['method_id'], {'danger': True}) if (can and not r['placeholder'] and not r['archived']) else None)">
+          <td><strong tal:content="r/form_id">EF-DEMO</strong></td>
+          <td tal:content="r/method">Method</td>
+          <td><span class="pfas-doc-state" tal:condition="r/status"
+                    tal:content="structure python:ic.tip(r['status']['icon'], r['status']['words'], mark='warn' if r['status'].get('warn') else None)">status</span></td>
+          <td><tal:i tal:condition="r/in_force"><span tal:content="r/in_force">EF-DEMO rev 1</span>
+                <div class="cf-hint" tal:content="r/in_force_on"></div></tal:i></td>
+          <td tal:content="r/signature">Not signed</td>
+          <td tal:content="r/draft">Saved 2026-12-01 10:00 by AN1</td>
+          <td><span tal:content="r/note">Note</span>
+            <div class="cf-hint" tal:repeat="p r/problems" tal:content="p"></div></td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+
+    <!-- the row menu's forms: Archive and Restore -->
+    <tal:can condition="can">
+    <tal:f repeat="r rows">
+    <form method="post" hidden="hidden" tal:condition="not:r/placeholder"
+          tal:attributes="action form_url; id python:u'ef-%s-%s' % ('restore' if r['archived'] else 'archive', r['method_id'])">
+      <input type="hidden" name="_authenticator" tal:attributes="value token" />
+      <input type="hidden" name="method_id" tal:attributes="value r/method_id" />
+      <input type="hidden" name="action" tal:attributes="value python: 'restore' if r['archived'] else 'archive'" />
+      <button type="submit" tal:attributes="class python:'btn-sm btn-secondary' if r['archived'] else 'btn-sm btn-danger'"
+              tal:content="python: 'Restore' if r['archived'] else 'Archive'">Archive</button>
+    </form>
+    </tal:f>
+
+    <!-- New form: the methods that have no form -->
+    <div class="pfas-modal" id="ef-new" tal:define="free view/new_methods">
+      <div class="pfas-modal-box is-narrow">
+        <h2>New form</h2>
+        <p class="bench-sub" tal:condition="not:free">Every method has a form.</p>
+        <form method="post" tal:condition="free" tal:attributes="action form_url">
+          <input type="hidden" name="_authenticator" tal:attributes="value token" />
+          <input type="hidden" name="action" value="new" />
+          <p class="bench-sub">Choose a method.</p>
+          <div class="form-actions">
+            <button type="submit" name="method_id" class="btn btn-secondary" tal:repeat="m free"
+                    tal:attributes="value python:m[0]" tal:content="python:m[1]">Method</button>
+          </div>
+          <div class="form-actions is-end">
+            <button type="button" class="btn btn-secondary" data-modal-close="data-modal-close">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <tal:f repeat="r rows">
+    <div class="pfas-modal" tal:condition="r/placeholder" tal:attributes="id python:u'ef-new-%s' % r['method_id']">
+      <div class="pfas-modal-box is-narrow">
+        <h2 tal:content="python: u'New form for %s' % r['method']">New form</h2>
+        <form method="post" tal:attributes="action form_url">
+          <input type="hidden" name="_authenticator" tal:attributes="value token" />
+          <input type="hidden" name="action" value="new" />
+          <input type="hidden" name="method_id" tal:attributes="value r/method_id" />
+          <div class="form-actions is-end">
+            <button type="button" class="btn btn-secondary" data-modal-close="data-modal-close">Cancel</button>
+            <button type="submit" class="btn btn-primary">Create</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    </tal:f>
+    </tal:can>
+
+    <!-- a form's issued revisions, in a centred window by its row's menu -->
+    <tal:f repeat="r rows">
+    <div class="pfas-modal" tal:condition="r/has_revisions" tal:attributes="id python:u'ef-revs-%s' % r['method_id']"
+         tal:define="revs python:view.revisions(r['method_id'])">
+      <div class="pfas-modal-box">
+        <h2 tal:content="python: u'%s: revisions' % r['form_id']">EF-DEMO: revisions</h2>
+        <div class="table-wrap">
+        <table class="pfas-table" data-col-resize="extraction-forms-2">
+          <thead><tr><th>Revision</th><th>Issued</th><th>By</th><th>Note</th><th>Changes</th><th>Signature</th></tr></thead>
+          <tbody><tr tal:repeat="v revs"
+                     tal:attributes="data-row-open python:u'%s?method_id=%s&amp;rev=%s' % (form_url, r['method_id'], v['rev']);
+                                     data-row-actions python: rm.actions(
+                                         (u'PDF', 'href', u'%s?method_id=%s&amp;rev=%s' % (pdf_url, r['method_id'], v['rev']), {'blank': True}),
+                                         (u'Signature', 'href', u'%s/@@pfas-signatures' % view.portal_url()),
+                                         (u'Start a draft from this revision', 'form', u'ef-draft-%s-%s' % (r['method_id'], v['rev'])) if can else None)"
+                     tal:define="rm context/@@pfas-row-menu; ic context/@@pfas-icons">
+            <td tal:content="v/words">EF-DEMO rev 1</td>
+            <td tal:content="v/issued">2026-12-01 09:05</td>
+            <td><span tal:content="v/by">AN1</span>
+              <span tal:condition="v/warn" tal:replace="structure python:ic.tip('doc-issued', u'The revision names another issuer than the signature does', mark='warn')"></span></td>
+            <td tal:content="v/note">Note</td>
+            <td><div tal:repeat="c v/changes" tal:content="c">A change</div></td>
+            <td tal:content="v/signature">Signed</td>
+          </tr></tbody>
+        </table>
+        </div>
+        <div class="form-actions is-end">
+          <button type="button" class="btn btn-secondary" data-modal-close="data-modal-close">Close</button>
+        </div>
+      </div>
+      <tal:can condition="can">
+      <form method="post" hidden="hidden" tal:repeat="v revs"
+            tal:attributes="action form_url; id python:u'ef-draft-%s-%s' % (r['method_id'], v['rev'])"
+            onsubmit="return confirm('Replace the draft with this revision? The issued revisions stay as they are.');">
+        <input type="hidden" name="_authenticator" tal:attributes="value token" />
+        <input type="hidden" name="method_id" tal:attributes="value r/method_id" />
+        <input type="hidden" name="rev" tal:attributes="value v/rev" />
+        <input type="hidden" name="action" value="draft_from" />
+        <button class="btn-sm btn-secondary" type="submit">Start a draft from this revision</button>
+      </form>
+      </tal:can>
+    </div>
+    </tal:f>
+  </metal:fill>
+</body>
+</html>

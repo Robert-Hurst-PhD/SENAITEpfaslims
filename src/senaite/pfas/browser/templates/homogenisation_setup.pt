@@ -24,11 +24,12 @@
 
     <form method="post" id="homogenisation-form" tal:attributes="action string:${purl}/@@pfas-homogenisation-setup"
           tal:define="methods view/methods; starter view/starter">
-      <fieldset class="pfas-ro" tal:attributes="disabled python:None if view.can_configure() else 'disabled'">
       <nav class="pfas-seg pfas-seg-strip is-spaced" data-tabs="data-tabs" data-hash="data-hash" role="tablist" aria-label="Homogenisation sections">
         <button type="button" class="pfas-seg-item" role="tab" data-pane="hg-methods" aria-selected="true">Techniques</button>
         <button type="button" class="pfas-seg-item" role="tab" data-pane="hg-matrix" aria-selected="false">By matrix</button>
       </nav>
+      <!-- the sections switch for everyone; their fields lock for anyone who cannot save -->
+      <fieldset class="pfas-ro" tal:attributes="disabled python:None if view.can_configure() else 'disabled'">
       <div class="pfas-pane is-active" id="hg-methods">
       <div class="pfas-rows" data-rows="data-rows" tal:define="rm context/@@pfas-row-menu">
         <table class="pfas-table pfas-table-form pfas-table-fit is-roomy" data-col-resize="homogenisation-setup-1">

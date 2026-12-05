@@ -200,7 +200,7 @@
                             tal:attributes="src string:${purl}/@@pfas-sop?action=download_sop&amp;sop_id=${sop/sop_id}&amp;rev_num=${ar_rev}&amp;view=1"
                             ></iframe>
                     <!-- Sign button -->
-                    <tal:unsigned tal:condition="python:not sop['user_signed']">
+                    <tal:unsigned tal:condition="python:not sop['user_signed'] and not view.read_only()">
                       <div class="pfas-mt">
                         <form method="POST"
                               tal:attributes="action string:${purl}/@@pfas-sop">

@@ -61,6 +61,31 @@ def _load_session(batch):
         return {}
 
 
+def _session_started(batch):
+    """True when the worksheet's session annotation holds anything but nothing
+    or an empty object, readable or not."""
+    raw = IAnnotations(batch).get(EXTRACTION_SESSION_KEY)
+    if raw is None or raw == "" or raw == b"":
+        return False
+    if isinstance(raw, dict):
+        return bool(raw)
+    try:
+        return json.loads(raw) != {}
+    except (ValueError, TypeError):
+        return True
+
+
+def _session_readable(batch):
+    """False when the session annotation holds text that is not a JSON object."""
+    raw = IAnnotations(batch).get(EXTRACTION_SESSION_KEY)
+    if raw is None or raw == "" or raw == b"" or isinstance(raw, dict):
+        return True
+    try:
+        return isinstance(json.loads(raw), dict)
+    except (ValueError, TypeError):
+        return False
+
+
 def _save_session(batch, data):
     ann = IAnnotations(batch)
     ann[EXTRACTION_SESSION_KEY] = json.dumps(data)
@@ -200,6 +225,12 @@ def _extraction_queue(portal, request):
     return rows
 
 
+def _entry_for(session, nom):
+    """How the amount is entered in this session (extraction_stage.entry_for)."""
+    from senaite.pfas import extraction_stage
+    return extraction_stage.entry_for(session, nom)
+
+
 def _has_samples(batch):
     """Whether a worksheet holds any analysis (core's own test for an empty
     worksheet); an object that is not a worksheet is taken to hold some."""
@@ -228,6 +259,19 @@ def _created_day(batch):
     return lab_time.show(created, "utc", u"%Y-%m-%d") if created else u""
 
 
+def _media_present(token, static_dir=None):
+    """False for a stage animation taken from the shipped library whose file is not
+    there: such a stage draws no animation frame. An uploaded image is served by its
+    own view and a stage with none has nothing to draw."""
+    import os
+    token = (token or u"").strip()
+    if not token.startswith(u"lib:"):
+        return bool(token)
+    name = token[len(u"lib:"):]
+    folder = static_dir or os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "labgifs")
+    return bool(name) and os.path.isfile(os.path.join(folder, name + ".gif"))
+
+
 def _utcnow():
     return datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -246,10 +290,15 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
     """Stage-by-stage guided extraction for PFAS analyses."""
 
     template = ViewPageTemplateFile("templates/extraction_guide.pt")
+    _stage_template = ViewPageTemplateFile("templates/extraction_stage_macros.pt")
     QUEUE_VIEW = u"@@pfas-extraction-guide"
 
     def __call__(self):
+        from senaite.pfas.browser.perms import refuse_reader_post
         flatten_form(self.request)
+        refused = refuse_reader_post(self.context, self.request)
+        if refused is not None:
+            return refused
         action = self.request.form.get("action", "")
         if self.request.method == "POST":
             if action == "start":
@@ -273,6 +322,12 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
             if action == "reopen_stage":
                 return self._handle_reopen_stage()
         return self.template()
+
+    def read_only(self):
+        """The guide drawn view-only (the inspector reading it): no Start,
+        Complete, Reopen, Finalise or dilution, the stage's fields locked."""
+        from senaite.pfas.browser.perms import reads_only
+        return reads_only(self.context)
 
     # ── Context helpers ──────────────────────────────────────────────────────
 
@@ -388,7 +443,9 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
     def plan_notes(self):
         """What changed in the method's stages since this extraction
         started; the extraction keeps its own plan."""
-        from senaite.pfas.stage_plan import drift
+        from senaite.pfas.stage_plan import drift, form_of
+        if form_of(self.session()) is not None:
+            return []
         try:
             return drift(self.session(), self.method_profile())
         except Exception:                                   # noqa: BLE001
@@ -401,25 +458,105 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
         if not has_plan(sess):
             return u""
         rev, _fp = revision_of(sess)
-        return (u"r" + _revision_text(rev)) if rev is not None else u"not issued"
+        if rev is not None:
+            return u"r" + _revision_text(rev)
+        return u"not issued" if not (sess.get("plan") or {}).get("backfilled") else u"not recorded"
 
-    def _take_plan(self, method_id):
-        """The plan a new session starts with: the method's stages now and
-        the revision in force, by its major.sub label (unissued changes are
-        marked)."""
-        from senaite.pfas.stage_plan import take
+    def _take_plan(self, method_id, matrix=None, profile=None):
+        """The plan a new session starts with. A method with an issued form
+        pins its revision in force: the form's stages with the method's facts,
+        the locks the results need and the stages its solvent channels name.
+        Any other method takes its stages now. Both carry the method revision
+        in force, by its major.sub label (unissued changes are marked)."""
+        from senaite.pfas import extraction_forms as ef
+        from senaite.pfas import form_definition as fd
+        from senaite.pfas import result_inputs
+        from senaite.pfas import stage_plan
         portal = self._portal()
-        profile = get_profile(portal, method_id) if method_id else {}
+        own = get_profile(portal, method_id) if method_id else {}
+        profile = profile if profile is not None else own
         rev, fp = None, u""
         try:
             from senaite.pfas import method_revisions as mr
             from senaite.pfas.qc.rules import method_toggles
-            fp = mr.fingerprint(profile, method_toggles(profile, method_id))
-            st = mr.status(mr.records(portal, method_id), mr.fingerprints(profile, method_toggles(profile, method_id)))
+            fp = mr.fingerprint(own, method_toggles(own, method_id))
+            st = mr.status(mr.records(portal, method_id), mr.fingerprints(own, method_toggles(own, method_id)))
             rev = st.get("label") if not st.get("unissued") else None
         except Exception as exc:                            # noqa: BLE001
             logger.warning("plan revision for %s: %s", method_id, exc)
-        return take(profile, method_id, rev, fp, _utcnow())
+        revision = ef.in_force(portal, method_id) if method_id else None
+        if revision is None:
+            return stage_plan.take(own, method_id, rev, fp, _utcnow())
+        stages = fd.merge_facts(fd.plan_stages(revision["definition"]),
+                                (profile or {}).get("extraction_stages") or [],
+                                ef.composed_renames(portal, method_id))
+        locks = result_inputs.needed(profile, matrix)
+        channels = stage_plan.channel_stages_for(stages, (profile or {}).get("solvent_channels") or [])
+        return stage_plan.take_form(method_id, rev, fp, _utcnow(), revision["form"], revision["rev"],
+                                    revision["fingerprint"], stages, locks, channels)
+
+    def _start_refusal(self, method_id, matrix, profile):
+        """Why a method with an issued form cannot start an extraction, or
+        None. A method with no issued revision is never refused here."""
+        from senaite.pfas import extraction_forms as ef
+        from senaite.pfas import form_definition as fd
+        from senaite.pfas import result_inputs
+        from senaite.pfas.doc_fields import utext
+        portal = self._portal()
+        try:
+            entry = ef.read_entry(portal, method_id)
+            revision = ef.in_force(portal, method_id)
+        except ef.FormUnreadable:
+            return u"This extraction cannot start: the extraction form of this method cannot be read."
+        if entry is None or not ef.ever_issued(entry):
+            return None
+        why = ef.archived_refusal(portal, method_id)
+        if why:
+            return why
+        if revision is None:
+            return None
+        from senaite.pfas import extraction_form_signing as signing
+        if signing.signature_state(portal, entry, revision["rev"]).get("state") != u"valid":
+            return u"%s has no valid issue signature: issue a new revision." % fd.revision_words(
+                revision["form"], revision["rev"])
+        why = ef.widened_refusal(portal, method_id, profile, u"start")
+        if why:
+            return why
+        for need in result_inputs.prerequisites(profile, matrix):
+            return u"This extraction cannot start: %s." % utext(need)
+        return None
+
+    def _start_context(self, b, method_id):
+        """(matrix, profile) a Start of this method on the worksheet runs to."""
+        from senaite.pfas import project_specs
+        try:
+            matrix = (self._batch_samples(b) or [{}])[0].get("matrix") or u""
+        except Exception as exc:                            # noqa: BLE001
+            logger.warning("matrix at start: %s", exc)
+            matrix = u""
+        profile = project_specs.profile_for_batch(self._portal(), b, method_id, matrix or None) or {}
+        return matrix, profile
+
+    def method_refusals(self):
+        """{method id: words} for each offered method a Start would refuse."""
+        b = self._get_batch()
+        out = {}
+        if b is None:
+            return out
+        for mid, _label in self.available_methods():
+            matrix, profile = self._start_context(b, mid)
+            why = self._start_refusal(mid, matrix, profile)
+            if why:
+                out[mid] = why
+        return out
+
+    def session_unreadable(self):
+        b = self._get_batch()
+        return b is not None and not _session_readable(b)
+
+    def session_words(self):
+        return (u"The extraction record of this worksheet cannot be read. "
+                u"Tell the Lab Manager.") if self.session_unreadable() else u""
 
     def current_stage_order(self):
         sess = self.session()
@@ -451,8 +588,36 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
                              (self.session().get("stages") or {}).get(u"%s" % n), st)
 
     def review_data(self):
-        from senaite.pfas.extraction_review import review
-        return review(self.session(), self.extraction_stages())
+        """Every stage as recorded, and above them what was measured: the
+        Extracted, pH and chlorine tables and the accepted range used, read
+        from the rows and members in force as Data Review reads them."""
+        from senaite.pfas import extraction_batch as eb
+        from senaite.pfas.extraction_review import review, review_tables
+        from senaite.pfas.logbook_schema import active_rows
+        out = review(self.session(), self.extraction_stages())
+        b = self._get_batch()
+        members, log = [], {}
+        if b is not None:
+            members = eb.members_in_force(b)
+            log = self._samples_log(b)
+            log["samples"] = eb.samples_in_force(b, active_rows(log.get("samples") or []))
+        out.update(review_tables(self.session(), self.extraction_stages(), members, log))
+        return out
+
+    def per_sample_text(self, row):
+        """What one sample used of a lot row: "5 mL", empty when none was recorded."""
+        from senaite.pfas.extraction_review import per_sample_text
+        return per_sample_text(row)
+
+    def project_button(self):
+        """{"label": the project's code, "url"} of the worksheet's project, None
+        when its client Batch names none."""
+        from bika.lims import api
+        from senaite.pfas import extraction_batch as eb, project_ref
+        b = self._get_batch()
+        if b is None:
+            return None
+        return project_ref.button(self.portal_url(), project_ref.get_project(api.get_portal(), eb.linked_batch(b)))
 
     def stage_url(self, order=None):
         base = u"{0}?batch_uid={1}".format(self._self_url(), self.batch_uid())
@@ -473,7 +638,10 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
         only), so always read it with a default.
         """
         from senaite.pfas.browser.logbook_media import media_src
-        return media_src(self.portal_url(), (stage or {}).get("media"))
+        token = (stage or {}).get("media")
+        if not _media_present(token):
+            return ""
+        return media_src(self.portal_url(), token)
 
     def stage_status(self, stage):
         """Return 'done', 'active', or 'pending'."""
@@ -529,6 +697,12 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
                 "signer_name": signed_in_name(self.context), "action": u"finalize",
                 "form_id": u"egFinalizeForm"}
 
+    def form_line(self):
+        """The Form line of the Finalise dialog: the form the stages were
+        taken from, or that none was issued."""
+        from senaite.pfas import stage_plan
+        return stage_plan.form_words(self.session())
+
     def total_stages(self):
         return len(self.extraction_stages())
 
@@ -548,7 +722,8 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
         prepared standards) and, per reagent role, the suggested lots and the
         one to preselect ("Bench phase 2")."""
         from senaite.pfas import lab_time
-        from senaite.pfas.bench_queue import default_pick, suggested
+        from senaite.pfas.bench_queue import default_pick, suggested, LOT_STATUS_CHOICES
+        from senaite.pfas.bench_queue import lot_groups as bench_queue_groups
         from senaite.pfas.browser.bench_inventory import usable_lots, role_picks
         portal = self._portal()
         lots = usable_lots(portal, lab_time.today())
@@ -579,9 +754,23 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
                  "cat_number": i["cat_number"], "left": i.get("remaining_text") or u"",
                  "unit": i.get("quantity_unit") or u""}
                 for i in sorted(lots, key=lambda i: (i["name"].lower(), i["lot_number"]))]
+        from senaite.pfas import extraction_stage, icons
+        b = self._get_batch()
+        rows = self._form_rows(b) if b is not None else []
+        matrix = (rows[0].get("matrix") if rows else u"") or u""
+        listed = role_order + list(stage.get("consumables") or [])
+        quantities, not_used, per_sample = extraction_stage.lot_quantities(stage, listed, matrix)
+        groups = dict((role, bench_queue_groups(lots, role, picks.get(role))) for role in listed)
         return script_json({"lots": slim, "roles": roles,
                            "role_order": role_order,
-                           "consumable_order": list(stage.get("consumables") or [])})
+                           "consumable_order": list(stage.get("consumables") or []),
+                           "quantities": quantities, "members": len(rows), "matrix": matrix,
+                           "groups": groups, "not_used": not_used, "per_sample": per_sample,
+                           "status_choices": [list(c) for c in LOT_STATUS_CHOICES],
+                           "status_icons": extraction_stage.lot_status_icons(),
+                           "icons": {"not-used": icons.tip("not-used", u"Not used"),
+                                     "src-method": icons.tip("src-method", u"From the method"),
+                                     "src-changed": icons.tip("src-changed", u"Changed")}})
 
     def _study_reference(self):
         """The reference-sample lot this worksheet's study part asks for
@@ -612,9 +801,16 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
         out = []
         for mid in sorted(list_method_ids(portal)):
             p = get_profile(portal, mid)
-            if p.get("extraction_stages"):
+            if p.get("extraction_stages") or self._has_issued_form(portal, mid):
                 out.append((mid, p.get("display_name", mid)))
         return out
+
+    def _has_issued_form(self, portal, method_id):
+        from senaite.pfas import extraction_forms as ef
+        try:
+            return ef.ever_issued(ef.read_entry(portal, method_id))
+        except ef.FormUnreadable:
+            return True
 
     # ── PDF and label URLs ────────────────────────────────────────────────────
 
@@ -632,6 +828,10 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
         if not b:
             url = "{0}?error=Worksheet+not+found".format(self._self_url())
             return self._redirect(url)
+        if _session_started(b):
+            return self._redirect("{0}?batch_uid={1}&error={2}".format(
+                self._self_url(), b.UID(),
+                quote_plus(u"An extraction is already started on this worksheet.".encode("utf-8"))))
         from senaite.pfas.bench_queue import start_refusal
         why = start_refusal(_has_samples(b))
         if why:
@@ -645,6 +845,11 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
         except cm.MethodUnresolved as exc:
             return self._redirect("{0}?batch_uid={1}&error={2}".format(
                 self._self_url(), b.UID(), quote_plus(u"{0}".format(exc).encode("utf-8"))))
+        matrix, profile = self._start_context(b, method_id)
+        why = self._start_refusal(method_id, matrix, profile)
+        if why:
+            return self._redirect("{0}?batch_uid={1}&error={2}".format(
+                self._self_url(), b.UID(), quote_plus(why.encode("utf-8"))))
         analyst = self.request.form.get("analyst", "").strip() or self.current_user_name()
         data = {
             "method_id":     method_id,
@@ -654,20 +859,47 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
             "stages":        {},
             "pedigree":      {},
             "finalized":     False,
-            "plan":          self._take_plan(method_id),
+            "plan":          self._take_plan(method_id, matrix, profile),
         }
+        # how the volume is measured is the worksheet matrix's setting at
+        # the start; a setting changed later never moves it
+        measured_by = self._start_measured_by(b, method_id)
+        if measured_by:
+            data["measured_by"] = measured_by
         _save_session(b, data)
         url = "{0}?batch_uid={1}&ok=Extraction+session+started".format(
             self._self_url(), b.UID())
         return self._redirect(url)
 
+    def _start_measured_by(self, b, method_id):
+        """The worksheet matrix's "measured by" in the method's profile, else u""."""
+        from senaite.pfas import amount_checks
+        try:
+            matrix = (self._batch_samples(b) or [{}])[0].get("matrix") or u""
+            nom = amount_checks.nominal(get_profile(self._portal(), method_id), matrix)
+        except Exception as exc:                            # noqa: BLE001
+            logger.warning("measured by at start: %s", exc)
+            return u""
+        return (nom or {}).get("measured_by") or u""
+
     def _spe_roles(self, stage_def):
         """The method's automated SPE solvent channels used at this stage, as
         picker roles (run_lots.spe_roles)."""
         from senaite.pfas import run_lots as rl
+        from senaite.pfas import stage_plan
         from senaite.pfas.method_profile_sections import solvent_channels
         prof = get_profile(self._portal(), self.session().get("method_id", "") or self._method_id() or "")
-        return rl.spe_roles(solvent_channels(prof or {}, u"spe"), (stage_def or {}).get("order"))
+        channels = solvent_channels(prof or {}, u"spe")
+        sess = self.session()
+        if stage_plan.form_of(sess) is not None:
+            # a pinned plan asks each channel at the stage id it was pinned to
+            here = (stage_def or {}).get("id")
+            roles = []
+            for c in channels:
+                if here and stage_plan.channel_stage(sess, c.get("stage")) == here:
+                    roles += rl.spe_roles([c], c.get("stage"))
+            return roles
+        return rl.spe_roles(channels, (stage_def or {}).get("order"))
 
     def _handle_complete_stage(self):
         b = self._get_batch()
@@ -687,6 +919,9 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
         # number, expiry and status from the inventory as they are NOW, never
         # from what the browser sent (a typed or stale expiry is not evidence).
         reagents = resolve_rows(self._portal(), reagents)
+        from senaite.pfas import extraction_stage as _es
+        _rows_all = self._form_rows(b)
+        matrix_lots = (_rows_all[0].get("matrix") if _rows_all else u"") or u""
 
         # DB4: an empty role, or a lot not from the
         # inventory or not usable, may go ahead only with a deviation note.
@@ -701,6 +936,9 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
         profile_stages = stages_for(sess, get_profile(self._portal(), sess.get("method_id", "")))
         stage_def = ([s for s in profile_stages
                       if u"%s" % s.get("order") == stage_order] or [{}])[0]
+        # what each row used: per member, the unit and the total as text; the method's figure kept
+        # only when the analyst changed it
+        reagents = _es.quantity_rows(reagents, stage_def, matrix_lots, len(_rows_all))
         # a correction is judged on the day the stage was first done, the day
         # the sample was weighed -- not the day the correction is typed; a
         # lot's expiry is judged on that day too
@@ -715,15 +953,28 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
                     r["expiry"] = lot_in_force(self._portal(), r["inventory_uid"], used_on)
         warnings = stage_warnings(reagents, done_on((sess.get("stages") or {}).get(str(stage_order)))
                                   or lab_time.today())
+        from senaite.pfas.bench_queue import quantity_warnings
+        warnings += quantity_warnings(reagents, stage_def, matrix_lots)
         blocks = balance_blocks(self._balance_checks(
             stage_def, equipment_sns,
-            done_on((sess.get("stages") or {}).get(str(stage_order))) or None))
+            done_on((sess.get("stages") or {}).get(str(stage_order))) or None, matrix=matrix_lots))
+        locked = self._locked_manifold(stage_def, matrix_lots)
+        if locked:
+            # the manifold is the worksheet's: whatever the form posted, the stage records it
+            from senaite.pfas.bench_queue import SPE_MANIFOLD, listed_labels
+            equipment_sns = dict(equipment_sns)
+            for label in listed_labels(stage_def, matrix_lots, SPE_MANIFOLD):
+                equipment_sns[label] = locked
         # the stage's own questions (stage_form): a missing or out-of-rule
         # answer stops the stage like an unverified balance
         answers, answer_problems = self._answers_from_form(stage_def)
         # a lot not in the inventory traces to nothing: no note unlocks it
         lot_problems = stage_lot_blocks(reagents)
-        blocks = list(blocks) + answer_problems + lot_problems
+        from senaite.pfas.bench_queue import named_blocks
+        named_problems = named_blocks(self._named_entries(stage_def), equipment_sns)
+        plain_problems = self._plain_blocks(stage_def, equipment_sns, matrix_lots,
+                                            done_on((sess.get("stages") or {}).get(str(stage_order))) or None)
+        blocks = list(blocks) + answer_problems + lot_problems + named_problems + plain_problems
         # the automated SPE system's solvent channels at this stage: one lot
         # each, in date on the extraction date (run_lots.py); no note unlocks it
         from senaite.pfas import run_lots as rl
@@ -740,15 +991,96 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
         confirmed = [c for i, c in enumerate(checks) if f.get("confirmed_%d" % i)]
         warnings += [u"Not confirmed: %s" % c for c in unconfirmed(stage_def, confirmed)]
         # per-sample amount / final volume (the extraction record's samples rows)
-        from senaite.pfas import sample_table
+        from senaite.pfas import member_record, sample_table
         sample_col = sample_table.capture_column(stage_def)
         sample_edits = _json_or(f.get("samples_json"), []) if sample_col else []
+        # the values typed per member (member_record), Readings included
+        posted = [e for e in _json_or(f.get("members_json"), []) if isinstance(e, dict)]
+        from senaite.pfas import extraction_stage, stage_plan, stage_quantities
+        form_drawn = stage_plan.form_of(sess) is not None and extraction_stage.has_layout(stage_def)
+        member_refusals, member_notes, results_keys = [], [], set()
+        unit_refusals, entered, read_spec = [], [], {}
+        slips, confirmed_held, portion_taken = [], None, u""
+        previous_stage = (sess.get("stages") or {}).get(str(stage_order)) or {}
+        if form_drawn:
+            # a form-drawn table posts the capture with the per-sample columns
+            capture, posted = extraction_stage.split_capture(
+                [dict(e, sample_id=(e.get("sample_id") or u"").strip()) for e in posted])
+            # a reading read with an instrument is brought to the unit the method expects
+            # before it is judged; another dimension is refused, naming both units
+            rows_units = dict((r["sample_id"], r.get("unit") or u"") for r in self._form_rows(b))
+            read_spec = extraction_stage.read_spec(stage_def, rows_units)
+            if read_spec:
+                both, unit_refusals, entered = member_record.converted(capture + posted, read_spec)
+                capture, posted = extraction_stage.split_capture(both)
+            if sample_col:
+                sample_edits = extraction_stage.sample_edits(capture, sample_col)
+            results_keys = set(l.get("key") for l in stage_plan.locks_of(sess) or []
+                               if l.get("class") == u"results")
+        prefills = extraction_stage.is_prefills(stage_def, self._form_rows(b)) if form_drawn else {}
+        member_edits = member_record.of_stage(extraction_stage.with_methods(posted, prefills))
+        if form_drawn:
+            from senaite.pfas.method_profile_sections import bench_checks
+            rows_now = self._form_rows(b)
+            profile_now = self.method_profile()
+            member_refusals, member_notes = extraction_stage.member_verdicts(
+                stage_def, member_edits, dict((r["sample_id"], r["role"]) for r in rows_now),
+                dict((r["sample_id"], r["matrix"]) for r in rows_now),
+                lambda matrix: bench_checks(profile_now, matrix)["ph"])
+            member_refusals = unit_refusals + member_refusals
+            if sample_col in (sample_table.AMOUNT, sample_table.FINAL_VOLUME):
+                # every amount, however entered, and every final volume is judged against what the
+                # stage froze; a slip is corrected or confirmed with the one note, and a refused
+                # unit is said once
+                field = u"amount" if sample_col == sample_table.AMOUNT else u"final_volume"
+                matrices = dict((r["sample_id"], r["matrix"]) for r in rows_now)
+                if field == u"amount":
+                    skipped = set(r["sample_id"] for r in rows_now if r.get("no_portion"))
+                    sample_edits = [e for e in sample_edits if e["sample_id"] not in skipped]
+                    frozen_amount = (previous_stage.get("criteria") or {}).get("amount")
+                    noms = dict((sid, self._frozen_nominal(frozen_amount, profile_now, m, sess))
+                                for sid, m in matrices.items())
+                    if u"amount" not in read_spec:
+                        sample_edits, amount_blocks = self._amount_edits_by_matrix(
+                            sample_edits, matrices, noms, stage_def, sess)
+                        member_refusals += amount_blocks
+                        if self._amount_entry(rows_now) == u"mass" and sample_edits:
+                            taken = (f.get("portion_taken") or u"").strip()
+                            portion_taken = taken
+                            if extraction_stage.portion_block(taken):
+                                member_refusals.append(extraction_stage.portion_block(taken))
+                held = self._samples_log(b).get("member_values")
+                analyst_now = (f.get("stage_analyst") or sess.get("analyst") or u"").strip()
+                # a note confirms only the value it was typed against: the slips kept with the draft
+                notes_typed = dict((e["sample_id"], f.get("slip_note__%s" % e["sample_id"]) or u"")
+                                   for e in sample_edits)
+                held, why = extraction_stage.slip_confirmations(
+                    sample_edits, notes_typed, self.stage_draft().get("slips"), held, analyst_now, _utcnow(),
+                    field=field)
+                if any(n.strip() for n in notes_typed.values()):
+                    confirmed_held = held
+                member_refusals += why
+                skip = extraction_stage.unit_refused(unit_refusals, [e["sample_id"] for e in sample_edits])
+                if field == u"amount":
+                    more, member_notes2, slips = extraction_stage.amount_verdicts(sample_edits, noms, held, skip)
+                else:
+                    frozen_volume = (previous_stage.get("criteria") or {}).get("final_volume") or {}
+                    target = frozen_volume.get("target") if frozen_volume else \
+                        stage_quantities.final_volume_target(stage_def)
+                    more, member_notes2, slips = extraction_stage.volume_verdicts(
+                        [e for e in sample_edits if e["sample_id"] not in skip], target, held)
+                member_refusals += more
+                member_notes += member_notes2
+            warnings += member_notes
+            blocks = list(blocks) + member_refusals
         if sample_col == sample_table.SPE_PORT:
             _manifold, ports = self._manifold_ports(sess, equipment_sns, stage_order)
             warnings += sample_table.port_warnings(sample_edits, ports)
         else:
             what = u"sample amount" if sample_col == sample_table.AMOUNT else u"final extract volume"
-            warnings += [u"{0}: no {1} recorded".format(sid, what)
+            needs = u". Finalise needs it." if (
+                u"amount" if sample_col == sample_table.AMOUNT else u"final_volume") in results_keys else u""
+            warnings += [u"{0}: no {1} recorded{2}".format(sid, what, needs)
                          for sid in sample_table.missing(None, sample_edits, sample_col)]
         # the processing stage confirms each sample's homogenisation (H-P4):
         # a sample with a method requested and nothing recorded needs a note
@@ -765,11 +1097,14 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
                 "saved_at": _utcnow(), "analyst": analyst, "reagents": reagents,
                 "equipment_sns": equipment_sns,
                 "solutions_prepared": _json_or(f.get("solutions_prepared_json"), []),
-                "samples": sample_edits, "deviations": deviations, "confirmed": confirmed,
-                "warnings": warnings, "blocks": blocks, "answers": answers}
+                "samples": sample_edits, "members": member_edits,
+                "deviations": deviations, "confirmed": confirmed,
+                "warnings": warnings, "blocks": blocks, "answers": answers, "slips": slips,
+                "portion_taken": portion_taken}
             _save_session(b, sess)
-            msg = (u"Not completed: %s Your entries are kept." % u" ".join(answer_problems + lot_problems)
-                   if answer_problems or lot_problems else
+            msg = (u"Not completed: %s Your entries are kept." % u" ".join(
+                       answer_problems + lot_problems + named_problems + plain_problems + member_refusals)
+                   if answer_problems or lot_problems or named_problems or plain_problems or member_refusals else
                    u"Not completed: a balance without a passed check that day "
                    u"cannot be used. Record its check under Equipment, or choose "
                    u"a balance that passed. Your entries are kept." if blocks else
@@ -784,21 +1119,19 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
             remember_picks(self._portal(), sess.get("method_id", ""), reagents)
         except Exception as exc:                            # noqa: BLE001
             logger.warning("remember_picks: %s", exc)
+        try:
+            from senaite.pfas.browser.bench_inventory import remember_units
+            remember_units(self._portal(), sess.get("method_id", ""), equipment_sns)
+        except Exception as exc:                            # noqa: BLE001
+            logger.warning("remember_units: %s", exc)
 
-        # Update reagent inventory status for any flagged lots
+        # a lot's status, set on every row (reagent, standard or consumable) through its own record
+        from senaite.pfas.browser.bench_inventory import set_lot_status
         for rg in reagents:
-            uid = rg.get("inventory_uid", "")
-            new_status = rg.get("new_status", "")
-            if uid and new_status and rg.get("kind", "reagent") == "reagent":
-                rec = None
-                from senaite.pfas.browser.reagents import _get_reagent
-                rec = _get_reagent(self._portal(), uid)
-                if rec:
-                    rec["status"] = new_status
-                    if new_status == STATUS_OPENED and not rec.get("opened_date"):
-                        from senaite.pfas import lab_time
-                        rec["opened_date"] = lab_time.today().isoformat()
-                    _save_reagent(self._portal(), rec)
+            if rg.get("inventory_uid") and rg.get("new_status"):
+                why = set_lot_status(self._portal(), rg.get("kind") or u"reagent", rg["inventory_uid"], rg["new_status"])
+                if why:
+                    warnings.append(u"%s: lot status not changed. %s" % (rg.get("role") or rg.get("name") or u"Item", why))
 
         stage_data = {
             "completed_at":        _utcnow(),
@@ -815,12 +1148,38 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
         stages = sess.setdefault("stages", {})
         # a corrected stage keeps every earlier version and its reason
         previous = stages.get(str(stage_order)) or {}
+        if member_edits:
+            stage_data["members"] = member_edits
+        if entered:
+            # what was typed where a reading was converted to the method's unit
+            stage_data["entered"] = entered
+        if portion_taken:
+            stage_data["portion_taken"] = portion_taken
+        # judged against what the stage froze when first completed; the live
+        # plan's Readings only for a stage that froze none
+        from senaite.pfas import extraction_stage
+        live_criteria = extraction_stage.reading_criteria(stage_def)
+        if form_drawn and sample_col == sample_table.AMOUNT:
+            from senaite.pfas import amount_checks
+            matrix_now = (self._form_rows(b) or [{}])[0].get("matrix") or u""
+            amount_live = amount_checks.criteria(amount_checks.nominal(self.method_profile(), matrix_now), matrix_now)
+            if amount_live:
+                live_criteria[u"amount"] = amount_live
+        if form_drawn and sample_col == sample_table.FINAL_VOLUME:
+            target_live = stage_quantities.final_volume_target(stage_def)
+            if target_live is not None:
+                live_criteria[u"final_volume"] = {"target": target_live, "unit": u"mL"}
+        frozen = member_record.frozen(previous, live_criteria)
+        if frozen:
+            stage_data["criteria"] = frozen
         if previous.get("corrections"):
             stage_data["corrections"] = previous["corrections"]
         stages[str(stage_order)] = stage_data
         sess.pop("reopened", None)
-        if sample_col and sample_edits:
-            self._save_samples(b, sample_edits, sample_col)
+        if (sample_col and sample_edits) or member_edits:
+            member_values = member_record.merge(
+                confirmed_held if confirmed_held is not None else self._samples_log(b).get("member_values"), member_edits)
+            self._save_samples(b, sample_edits if sample_col else [], sample_col, member_values)
 
         # Advance to the first stage not yet completed (after a correction
         # that may be an earlier one, or none: then the review screen shows)
@@ -880,13 +1239,13 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
         url = "{0}?batch_uid={1}&ok=Pedigree+saved".format(self._self_url(), b.UID())
         return self._redirect(url)
 
-    def _balance_checks(self, stage, equipment_sns, day=None):
+    def _balance_checks(self, stage, equipment_sns, day=None, matrix=None):
         """One entry per balance the stage lists: the serial chosen, the
         registered unit it names (None when none has it) and whether that
         unit passed its verification on `day` (default today; Equipment,
         ISO 17025 \u00a76.4)."""
-        labels = [e for e in (stage or {}).get("equipment") or []
-                  if u"balance" in (e or u"").lower()]
+        from senaite.pfas.bench_queue import listed_labels
+        labels = [e for e in listed_labels(stage, matrix) if u"balance" in (e or u"").lower()]
         if not labels:
             return []
         from senaite.pfas import facility_qc as fq
@@ -910,6 +1269,85 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
                         "unit_name": (unit.get("name") or serial) if unit else None,
                         "verified": verified, "note": note})
         return out
+
+    def _locked_manifold(self, stage, matrix):
+        """The serial of the worksheet's SPE manifold when this stage lists a manifold for
+        the matrix, else u""."""
+        from senaite.pfas import worksheet_manifold
+        from senaite.pfas.bench_queue import SPE_MANIFOLD, listed_labels
+        b = self._get_batch()
+        if b is None or not listed_labels(stage, matrix, SPE_MANIFOLD):
+            return u""
+        return worksheet_manifold.stored(b)
+
+    def _plain_blocks(self, stage, equipment_sns, matrix, day=None):
+        """Why a unit chosen on an unnamed label cannot be used: the one rule a named item
+        is judged by (bench_queue.item_state through pool_state), on the day of the stage."""
+        from senaite.pfas import stage_form
+        from senaite.pfas.bench_queue import plain_blocks
+        from senaite.pfas.pool_state import pool_state
+        named = set(l for l, e in zip(stage_form.read_labels(stage), self._named_entries(stage)) if e)
+        left = set(stage.get("equipment") or []) - set(self._listed(stage, matrix))
+        labels = [l for l in stage_form.read_labels(stage) if l not in named and l not in left]
+        try:
+            from senaite.pfas import facility_qc as fq
+            by_serial = dict(((u.get("serial_number") or u"").strip(), u) for u in fq.list_units(False))
+        except Exception as exc:                            # noqa: BLE001
+            logger.warning("plain equipment: %s", exc)
+            return []
+        return plain_blocks(labels, equipment_sns, by_serial, lambda u: pool_state(u, day))
+
+    def _listed(self, stage, matrix):
+        from senaite.pfas.bench_queue import listed_labels
+        return listed_labels(stage, matrix)
+
+    def _frozen_nominal(self, frozen, profile, matrix, sess):
+        """The nominal an amount is judged by: what the stage froze when it was
+        first completed, else the method's now. The way the amount is measured
+        is what the session pinned."""
+        from senaite.pfas import amount_checks
+        if frozen and frozen.get("matrix") == matrix and frozen.get("nominal") is not None:
+            nom = {"amount": frozen["nominal"], "unit": frozen.get("unit") or u"",
+                   "low": frozen.get("low"), "high": frozen.get("high")}
+        else:
+            nom = amount_checks.nominal(profile, matrix)
+        return dict(nom, measured_by=(sess or {}).get("measured_by") or u"") if nom else None
+
+    def _amount_edits_by_matrix(self, sample_edits, matrices, noms, stage_def, sess):
+        """(edits, blocks): the amounts turned into what is stored, each by its
+        matrix's way of entry; a weighed bottle needs a balance among the
+        stage's equipment for that matrix."""
+        from senaite.pfas import bench_queue, extraction_stage, stage_quantities
+        out, blocks, by = [], [], {}
+        for e in sample_edits:
+            by.setdefault(matrices.get(e["sample_id"]) or u"", []).append(e)
+        for matrix, edits in by.items():
+            nom = dict(noms.get(edits[0]["sample_id"]) or {}, measured_by=(sess or {}).get("measured_by") or u"")
+            balance = any(bench_queue.equipment_family(l) == u"balance"
+                          for l in stage_quantities.equipment_for(stage_def, matrix))
+            more, why = extraction_stage.amount_edits(edits, nom, balance)
+            out += more
+            blocks += why
+        order = dict((e["sample_id"], i) for i, e in enumerate(sample_edits))
+        return sorted(out, key=lambda e: order[e["sample_id"]]), blocks
+
+    def range_notice(self):
+        """{"words", "url"} for the one line a stage's amounts show when the
+        method sets no range or no nominal for the matrix; None otherwise."""
+        from senaite.pfas import amount_checks
+        b = self._get_batch()
+        if b is None or not self._form_drawn() or not self._amount_entry(self._form_rows(b)):
+            return None
+        rows = self._form_rows(b)
+        matrix = (rows[0].get("matrix") if rows else u"") or u""
+        nom = amount_checks.nominal(self.method_profile(), matrix)
+        words = (amount_checks.NO_NOMINAL if not nom else
+                 amount_checks.NO_RANGE if nom.get("low") is None or nom.get("high") is None else u"")
+        if not words:
+            return None
+        return {"words": words,
+                "url": u"%s/@@pfas-method-profile-edit?method_id=%s#pane-matrices" % (
+                    self._portal().absolute_url(), self.session().get("method_id", ""))}
 
     def is_processing_stage(self, stage=None):
         """True on the extraction record's processing stage: the first one
@@ -994,8 +1432,65 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
             except Exception as exc:                        # noqa: BLE001
                 logger.warning("unit status %s: %s", u.get("id"), exc)
             return ok, note
-        out = stage_equipment(self.current_stage().get("equipment") or [], units, status)
+        from senaite.pfas import stage_form
+        from senaite.pfas.bench_queue import preset_equipment
+        from senaite.pfas.browser.bench_inventory import unit_picks
+        from senaite.pfas import icons, worksheet_manifold
+        stage = self.current_stage()
+        b = self._get_batch()
+        rows = self._form_rows(b) if b is not None else []
+        matrix = (rows[0].get("matrix") if rows else u"") or u""
+        # only the equipment used for the worksheet's matrix is listed
+        left = set(stage.get("equipment") or []) - set(self._listed(stage, matrix))
+        labels = [l for l in stage_form.read_labels(stage) if l not in left]
+        out = stage_equipment(labels, units, status)
+        out = self._with_named(stage, out, units, status)
+        try:
+            picks = unit_picks(self._portal(), self.session().get("method_id", ""))
+        except Exception as exc:                            # noqa: BLE001
+            logger.warning("unit picks: %s", exc)
+            picks = {}
+        manifold = worksheet_manifold.stored(b) if b is not None else u""
+        out = preset_equipment(out, picks, manifold)
+        for e in out:
+            if e.get("locked"):
+                e["locked_words"] = u"Chosen with the worksheet"
+                e["locked_icon"] = icons.tip(u"set-by-system", u"Chosen with the worksheet")
         return script_json(out)
+
+    def _named_entries(self, stage, status=None, units=None, labels=None):
+        """named_stage_equipment for the stage: one entry per equipment label,
+        None where the label keeps today's behaviour. A stage with no named
+        items has none."""
+        from senaite.pfas.bench_queue import named_items, named_stage_equipment
+        if not named_items(stage):
+            return []
+        if units is None:
+            try:
+                from senaite.pfas import facility_qc as fq
+                units = fq.list_units(False)
+            except Exception as exc:                        # noqa: BLE001
+                logger.warning("named equipment: %s", exc)
+                units = []
+        live = dict((u["id"], u) for u in units)
+        from senaite.pfas import stage_form
+        return named_stage_equipment(stage, live, status or self._named_status(),
+                                     labels=stage_form.read_labels(stage) if labels is None else labels)
+
+    def _named_status(self):
+        """status_of for a named item: the same pool_state the designer's picker
+        shows (out of service, out of calibration, a balance's daily check, a
+        pipette's calibration)."""
+        from senaite.pfas import lab_time
+        from senaite.pfas.pool_state import pool_state
+        today = lab_time.today().isoformat()
+        return lambda fam, u: pool_state(u, today)
+
+    def _with_named(self, stage, plain, units, status):
+        """The stage's equipment entries, a label that a named item answers
+        listing only the named items."""
+        named = self._named_entries(stage, self._named_status(), labels=[e["label"] for e in plain])
+        return [n if n else p for n, p in zip(named, plain)] if named else plain
 
     # ── Per-sample table and dilution log (the extraction record's samples rows) ─
 
@@ -1044,13 +1539,15 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
             data["samples"] = extraction_batch.rekey_rows(data["samples"], members)
         return data
 
-    def _save_samples(self, b, edits, column):
+    def _save_samples(self, b, edits, column, member_values=None):
         from senaite.pfas import extraction_store, sample_table
         data = self._samples_log(b)
         if column == sample_table.SPE_PORT:
             data["spe_ports"] = sample_table.merge_ports(data.get("spe_ports"), edits)
-        else:
+        elif column and edits:
             data["samples"] = sample_table.merge_samples(data.get("samples"), edits, column)
+        if member_values is not None:
+            data["member_values"] = member_values
         extraction_store.save_table(b, data)
 
     def _port_rows(self, b):
@@ -1105,8 +1602,9 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
             manifold, ports = self._manifold_ports(self.session())
             extra = {"manifold": manifold, "ports": ports}
         else:
-            rows = sample_table.rows_for_card(self._samples_log(b).get("samples"),
-                                              self._card_members(b))
+            members = list(self._card_members(b))
+            rows = sample_table.rows_for_card(self._samples_log(b).get("samples"), members,
+                                              self._nominal_units(members))
         draft = dict((d.get("sample_id"), d) for d in self.stage_draft().get("samples") or [])
         for r in rows:
             if r.get("sample_id") in draft:
@@ -1115,6 +1613,23 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
                 if col == sample_table.AMOUNT and d.get("unit"):
                     r["amount_unit"] = d["unit"]
         return script_json(dict(extra, column=col, rows=rows))
+
+    def _nominal_units(self, members):
+        """{matrix: the method's nominal unit} for each member's matrix: the
+        unit a new sample row starts with."""
+        from senaite.pfas import amount_checks, project_specs
+        units = {}
+        for m in members or []:
+            matrix = m.get("matrix") or u""
+            if not matrix or matrix in units:
+                continue
+            try:
+                profile = project_specs.profile_for_batch(self._portal(), self._get_batch(),
+                                                          self._method_id(), matrix) or {}
+                units[matrix] = (amount_checks.nominal(profile, matrix) or {}).get("unit") or u""
+            except Exception as exc:                        # noqa: BLE001
+                logger.warning("nominal unit of %s: %s", matrix, exc)
+        return units
 
     def dilution_rows(self):
         from senaite.pfas import sample_table
@@ -1309,6 +1824,211 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
     def stage_layout(self, stage):
         from senaite.pfas import stage_form
         return stage_form.layout(stage)
+
+    @property
+    def stage_macros(self):
+        """The shared stage renderer's macros (extraction_stage_macros.pt)."""
+        return self._stage_template.macros
+
+    def _pinned(self):
+        from senaite.pfas import stage_plan
+        return stage_plan.form_of(self.session()) is not None
+
+    def _form_drawn(self):
+        """True when the current stage is drawn from its form: a pinned plan
+        whose stage carries layout keys."""
+        from senaite.pfas import extraction_stage
+        return self._pinned() and extraction_stage.has_layout(self.current_stage())
+
+    def lock_classes(self):
+        """{column key: lock class} of the pinned plan's locks, for the lock
+        glyph on a column heading; {} for an unpinned plan."""
+        from senaite.pfas import stage_plan
+        out = {}
+        for lock in stage_plan.locks_of(self.session()) or []:
+            key, cls = lock.get("key"), lock.get("class")
+            if not key or not cls:
+                continue
+            out[key] = cls
+            if key == u"final_volume":
+                out[u"final_volume_ml"] = cls
+            if key == u"chlorine":
+                out[u"chlorine_primary"] = out[u"chlorine_secondary"] = cls
+        return out
+
+    def _form_rows(self, b):
+        """[{"sample_id", "role", "matrix", "unit"}] for the table of a form-drawn
+        stage: every member, the samples and the QC, as the batch lists them;
+        a batch without members lists its samples."""
+        from senaite.pfas import amount_checks, extraction_batch, extraction_stage, method_profile_sections
+        profile = self.method_profile()
+        members = [m for m in extraction_batch.load(b) if m.get("injection")]
+        by_uid = dict((m.get("id"), m) for m in members)
+        rows = []
+        if members:
+            for m in members:
+                matrix = m.get("matrix") or (by_uid.get(m.get("parent")) or {}).get("matrix") or u""
+                rows.append({"sample_id": m["injection"], "role": m.get("role") or u"", "matrix": matrix})
+        else:
+            rows = [{"sample_id": r["sample_id"], "role": u"Sample", "matrix": r.get("matrix") or u""}
+                    for r in self._batch_samples(b)]
+        spikes = dict((m["injection"], extraction_batch.spike_of(m, members)) for m in members
+                      if extraction_batch.records_spike(m) or m.get("role") == extraction_batch.FOLLOWS_LFSM)
+        for r in rows:
+            lot, volume = spikes.get(r["sample_id"], (u"", u""))
+            r["spike_lot"], r["spike_volume"] = lot, volume
+            try:
+                nom = amount_checks.nominal(profile, r["matrix"]) or {}
+            except Exception:                               # noqa: BLE001
+                nom = {}
+            r["unit"] = nom.get("unit") or u""
+            r["nominal"] = nom or None
+            r["target"] = amount_checks._num(nom["amount"]) if nom.get("amount") else u""
+            r["no_portion"] = (r["role"] not in (u"", u"Sample")
+                               and method_profile_sections.no_portion(profile, r["matrix"], r["role"]))
+        return extraction_stage.units_for_blank_matrix(rows)
+
+    def _form_text(self):
+        """The text size the pinned form set for the whole stage."""
+        from senaite.pfas import extraction_forms as ef
+        from senaite.pfas import stage_plan
+        form = stage_plan.form_of(self.session()) or {}
+        try:
+            rev = ef.read_revision(self._portal(), self.session().get("method_id", ""), form.get("rev"))
+        except (ef.FormUnreadable, TypeError, ValueError):
+            rev = None
+        return ((rev or {}).get("definition") or {}).get("text") or u"normal"
+
+    def stage_view_data(self):
+        """The dict the stage macros draw the current stage from."""
+        from senaite.pfas import extraction_stage
+        stage = self.current_stage()
+        b = self._get_batch()
+        if b is None or not self._form_drawn():
+            return extraction_stage.stage_view(stage, [], u"", u"bench")
+        rows = self._form_rows(b)
+        matrix = (rows[0].get("matrix") if rows else u"") or u""
+        from senaite.pfas import sample_table, stage_quantities
+        col = sample_table.capture_column(stage)
+        if col == sample_table.AMOUNT and rows:
+            stage = dict(stage, description=extraction_stage.described_with_nominal(
+                stage.get("description"), rows[0].get("nominal")))
+        target = stage_quantities.final_volume_target(stage) if col == sample_table.FINAL_VOLUME else None
+        final = extraction_stage._card_final_volume(rows, {}, target) if col == sample_table.FINAL_VOLUME else None
+        return extraction_stage.stage_view(stage, rows, matrix, u"bench", locks=self.lock_classes(),
+                                           form_text=self._form_text(), entry=self._amount_entry(rows), notice=self.range_notice(),
+                                           portion_taken=(self.stage_draft().get("portion_taken")
+                                                          or ((self.session().get("stages") or {}).get(str(stage.get("order"))) or {}).get("portion_taken")
+                                                          or u""),
+                                           ports=self._port_card(b, rows) if col == sample_table.SPE_PORT else None,
+                                           final=final, spike_url=self.members_url())
+
+    def _port_card(self, b, rows):
+        """{"prompt", "last_port", "preset", "ports"} of the SPE port card: the blank's
+        next port when the method rotates it (blank_ports), the manifold's ports to pick from."""
+        cached = getattr(self, "_port_card_cache", None)
+        if cached is not None:
+            return cached
+        from senaite.pfas import blank_ports, extraction_stage, method_engine
+        sess = self.session()
+        profile = self.method_profile()
+        _name, ports = self._manifold_ports(sess)
+        rotate = bool((profile.get("extraction_batch") or {}).get("rotate_blank_port"))
+        blank, last = u"", None
+        if rotate and ports:
+            try:
+                role = method_engine.blank_role(profile)
+                blank = next((r["sample_id"] for r in rows if role and r.get("role") == role), u"")
+                serial = blank_ports.manifold_of(b, sess)
+                from bika.lims import api
+                last = blank_ports.last_blank_port(self._portal(), serial, api.get_uid(b))
+            except Exception as exc:                        # noqa: BLE001
+                logger.warning("blank port: %s", exc)
+        card = dict(extraction_stage._card_ports(rows, ports, rotate, last, blank), ports=list(ports))
+        self._port_card_cache = card
+        return card
+
+    def _amount_entry(self, rows):
+        """How the amount of the current stage is entered (weighed_bottle,
+        cylinder, mass or typed), or None for a stage that takes no amount.
+        Decided by the worksheet's matrix and what the session pinned."""
+        from senaite.pfas import amount_checks, sample_table
+        if sample_table.capture_column(self.current_stage()) != sample_table.AMOUNT:
+            return None
+        matrix = (rows[0].get("matrix") if rows else u"") or u""
+        return _entry_for(self.session(), amount_checks.nominal(self.method_profile(), matrix) or {})
+
+    def stage_cells(self):
+        """What each cell of the form-drawn table holds: the recorded values,
+        else the kept draft, else the method's prefill."""
+        from senaite.pfas import extraction_stage, lab_time, sample_table
+        b = self._get_batch()
+        if b is None or not self._form_drawn():
+            return {}
+        stage = self.current_stage()
+        rows = self._form_rows(b)
+        log = self._samples_log(b)
+        recorded = {}
+        for r in log.get("samples") or []:
+            sid = (r.get("sample_id") or u"").strip()
+            for key in (u"amount", u"amount_unit", u"final_volume_ml", u"bottle_full_g", u"bottle_empty_g"):
+                if sid and r.get(key) not in (None, u""):
+                    recorded.setdefault(sid, {})[key] = u"%s" % r[key]
+        for sid, port in (log.get("spe_ports") or {}).items():
+            recorded.setdefault(sid, {})[u"spe_port"] = port
+        for sid, vals in (log.get("member_values") or {}).items():
+            for key, value in (vals or {}).items():
+                if isinstance(value, (str, type(u""))):
+                    recorded.setdefault(sid, {})[key] = value
+        draft = self.stage_draft()
+        col = sample_table.capture_column(stage)
+        for d in draft.get("samples") or []:
+            recorded.setdefault(d.get("sample_id"), {})[col] = d.get("value") or u""
+            if col == sample_table.AMOUNT and d.get("unit"):
+                recorded[d["sample_id"]][u"amount_unit"] = d["unit"]
+            for key in extraction_stage.ENTRY_POSTED:
+                if d.get(key):
+                    recorded[d["sample_id"]][key] = d[key]
+        for e in draft.get("members") or []:
+            recorded.setdefault(e.get("sample_id"), {})[e.get("column")] = e.get("value") or u""
+        profile = self.method_profile()
+        from senaite.pfas.method_profile_sections import bench_checks
+        from senaite.pfas import stage_quantities
+        target = stage_quantities.final_volume_target(stage) if col == sample_table.FINAL_VOLUME else None
+        preset = self._port_card(b, rows)["preset"] if col == sample_table.SPE_PORT else {}
+        kept = (self.session().get("stages") or {}).get(str(stage.get("order"))) or {}
+        done = {u"by": kept.get("analyst") or u"", u"at": lab_time.show(kept.get("completed_at"), "utc")} if kept else None
+        out = {}
+        for r in rows:
+            water = bench_checks(profile, r["matrix"])["water_added_ml"]
+            portion = r["role"] in (u"", u"Sample") or bool((recorded.get(r["sample_id"]) or {}).get(u"amount"))
+            r = dict(r, portion=portion)
+            out.update(extraction_stage.cells(stage, [r], recorded, water, entry=self._amount_entry(rows),
+                                              done=done, final_target=target,
+                                              port_preset=preset))
+        return out
+
+    def form_notice(self):
+        """[{"level", "words"}] drawn above a pinned stage: the form the stages
+        were taken from, a later revision of it, and a plan that no longer
+        matches its pin. An unpinned session gives []."""
+        from senaite.pfas import extraction_forms as ef
+        from senaite.pfas import stage_plan
+        sess = self.session()
+        if stage_plan.form_of(sess) is None:
+            return []
+        out = [{"level": u"info", "words": u"Stages as started: %s." % stage_plan.form_words(sess)}]
+        try:
+            revision = ef.in_force(self._portal(), sess.get("method_id", ""))
+        except ef.FormUnreadable:
+            revision = None
+        drift = stage_plan.form_drift(sess, revision)
+        if drift:
+            out.append({"level": u"info", "words": drift})
+        pin = stage_plan.pin_problem(sess)
+        if pin:
+            out.append({"level": u"error", "words": pin})
+        return out
 
     def _questions(self):
         from senaite.pfas import stage_form
@@ -1530,6 +2250,33 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
             self._self_url(), b.UID() if b else "")
         return self._redirect(url)
 
+    def _finalise_inputs(self, b, sess):
+        """The keywords finalise_refusal takes besides the stages: for a pinned
+        extraction the plan's locks with the rows, members and member values
+        in force, the matrix and its reporting unit; none for an unpinned one."""
+        from senaite.pfas import extraction_batch as eb
+        from senaite.pfas import extraction_store, stage_plan
+        from senaite.pfas.logbook_schema import active_rows
+        locks = stage_plan.locks_of(sess)
+        if locks is None:
+            return {}
+        matrix, profile = self._start_context(b, sess.get("method_id", ""))
+        table = extraction_store.load_table(b) or {}
+        rows = eb.samples_in_force(b, eb.rekey_rows(active_rows(table.get("samples") or []), eb.load(b)))
+        return {"members": eb.members_in_force(b), "rows": rows,
+                "member_values": table.get("member_values"), "matrix": matrix,
+                "reported_unit": (profile.get("unit_map") or {}).get(matrix) or u""}
+
+    def _form_renames(self, sess):
+        """The renames of the method's issued form: a role a form renamed is
+        recorded under its new label (result_inputs.role_names)."""
+        from senaite.pfas import extraction_forms as ef
+        method_id = (sess or {}).get("method_id") or u""
+        try:
+            return ef.composed_renames(self._portal(), method_id) if method_id else {}
+        except ef.FormUnreadable:
+            return {}
+
     def _handle_finalize(self):
         """Finalise the extraction, signed by the signed-in person as its
         preparer: the signature binds to the extraction as recorded
@@ -1553,7 +2300,9 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
         # finalised means every planned stage recorded: refused, named,
         # before anything is signed
         from senaite.pfas.extraction_review import finalise_refusal
-        why = finalise_refusal(sess, self.extraction_stages())
+        from senaite.pfas import stage_plan
+        why = finalise_refusal(sess, self.extraction_stages(), locks=stage_plan.locks_of(sess),
+                               renames=self._form_renames(sess), **self._finalise_inputs(b, sess))
         if why:
             return self._redirect("{0}&error={1}".format(back, quote_plus(why.encode("utf-8"))))
         try:

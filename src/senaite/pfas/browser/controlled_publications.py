@@ -449,7 +449,8 @@ def signature_refusal(ar, userid, stored=True):
     certificate (a catalogue query) must be sealed,
     or be on its way to a seal: one stored before certificates were sealed
     is generated again. Its interim mark must be the signature's. Last, at
-    the moment of issue, no QC hold may apply (qc_hold_refusal)."""
+    the moment of issue, no extraction hold (extraction_hold_refusal) and no
+    QC hold (qc_hold_refusal) may apply."""
     from senaite.pfas.esig import certificate as esig_certificate
     from senaite.pfas.esig import ledger, signing
     why = esig_certificate.refusal(pending_signature(ar), userid, current_is_interim(ar), signing.utcnow())
@@ -479,7 +480,7 @@ def signature_refusal(ar, userid, stored=True):
     why = esig_certificate.mark_refusal(pending_signature(ar), issue_mark(report) if report is not None else None)
     if why:
         return why
-    return qc_hold_refusal(ar)
+    return extraction_hold_refusal(ar) or qc_hold_refusal(ar)
 
 
 # an issue refused while the QC Summary gate holds release, with its reason
@@ -492,19 +493,21 @@ QC_UNREAD = (u"The QC Summary could not be read; the error is in the log. "
 QC_MEMO_KEY = "senaite.pfas.controlled_pub.qc_holds"
 
 
-def _qc_memo():
+def _qc_memo(key=None):
     """{worksheet uid: its qc_hold} kept on this request's annotations; a
     fresh {} with no request. What qc_hold returned is kept for the rest
     of the request, a hold it said because the QC Summary could not be
     computed among it (it fails closed); only an error qc_hold itself
-    raises is not kept, and is asked again."""
+    raises is not kept, and is asked again. `key` names another memo of
+    the same kind (the extraction holds)."""
     request = api.get_request()
     if request is None:
         return {}
     annotations = IAnnotations(request)
-    memo = annotations.get(QC_MEMO_KEY)
+    key = key or QC_MEMO_KEY
+    memo = annotations.get(key)
     if memo is None:
-        memo = annotations[QC_MEMO_KEY] = {}
+        memo = annotations[key] = {}
     return memo
 
 
@@ -544,6 +547,48 @@ def qc_hold_refusal(ar):
         logger.exception("controlled-pub: the QC holds of %s were not read",
                          getattr(ar, "getId", lambda: "?")())
         return QC_UNREAD
+    return None
+
+
+# an issue refused while an extraction record lacks a value the results need
+EXTRACTION_UNREAD = (u"The extraction record could not be read; the error is in the log. "
+                     u"Open Data Review, Extraction.")
+EXTRACTION_UNJUDGED = u"The extraction record of worksheet %s could not be judged: %s Open Data Review, Extraction."
+EXTRACTION_MEMO_KEY = "senaite.pfas.controlled_pub.extraction_holds"
+
+
+def extraction_hold_refusal(ar):
+    """Why the sample may not be issued for its extraction record, or None.
+    Core's listings can submit and verify without Data Review, so Issue asks
+    again. A worksheet with no issued form, one verified before the gate and
+    an unpinned record the gate does not hold are exempt, answered before
+    anything is read. The sample's own values are judged, and those of every
+    QC member of each worksheet its reported analyses come from: a QC
+    member's gap refuses every sample of its worksheet. Each worksheet is
+    read once a request. A question that raises refuses with a fixed text,
+    the error logged."""
+    try:
+        from senaite.pfas import extraction_hold
+        memo = _qc_memo(EXTRACTION_MEMO_KEY)
+        for ws in _issue_worksheets(ar):
+            uid = api.get_uid(ws)
+            if uid not in memo:
+                memo[uid] = ws.restrictedTraverse(str("@@pfas-data-review")).extraction_hold() or {}
+            hold = memo[uid]
+            if not hold:
+                continue
+            if hold.get("verdict") != "fail":
+                return EXTRACTION_UNJUDGED % (api.get_id(ws), hold.get("words") or u"")
+            scope = set(hold.get("names", {}).get(api.get_uid(ar)) or []) | set(hold.get("qc_names") or [])
+            gaps = [m for m in hold.get("missing") or [] if m[0] in scope]
+            if gaps:
+                return extraction_hold.refusal_words(api.get_id(ws), gaps)
+    except ConflictError:
+        raise                     # Zope retries the transaction
+    except Exception:                                       # noqa: BLE001
+        logger.exception("controlled-pub: the extraction holds of %s were not read",
+                         getattr(ar, "getId", lambda: "?")())
+        return EXTRACTION_UNREAD
     return None
 
 

@@ -126,8 +126,11 @@ def sample_amounts_from_rows(rows):
         sid = (row.get(SAMPLE_ID_COLUMN) or u"").strip()
         if sid and (row.get("amount") or row.get("final_volume_ml")):
             out[sid] = {"amount": row.get("amount") or u"",
-                        "amount_unit": row.get("amount_unit") or u"g",
+                        "amount_unit": row.get("amount_unit") or u"",
                         "final_volume_ml": row.get("final_volume_ml") or u""}
+            # the figures of the volume, for the worker's judged value
+            if row.get("amount_sig_figs") not in (None, u""):
+                out[sid]["amount_sig_figs"] = row.get("amount_sig_figs")
     return out
 
 

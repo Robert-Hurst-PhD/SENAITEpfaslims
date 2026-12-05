@@ -13,8 +13,8 @@
     <div class="alert alert-success" tal:condition="view/ok_msg" tal:content="view/ok_msg">Extension approved</div>
     <div class="alert alert-error" tal:condition="view/error_msg" tal:content="view/error_msg">Give the reason</div>
 
-    <!-- the request for one lot (?lot=<uid>): reached from the lot's Request extension -->
-    <tal:lot define="lot view/lot" condition="lot">
+    <!-- the request for one lot (?lot=<uid>): reached from the lot's Request extension; never a reader's -->
+    <tal:lot define="lot view/lot" condition="python:lot and not view.read_only()">
     <div class="pfas-modal open" id="lxRequest">
       <div class="pfas-modal-box is-narrow" role="dialog" aria-modal="true" aria-labelledby="lxRequestTitle">
         <h2 id="lxRequestTitle" tal:content="string:Request extension: lot ${lot/lot_number}">Request extension: lot DEMO-CRM-1</h2>

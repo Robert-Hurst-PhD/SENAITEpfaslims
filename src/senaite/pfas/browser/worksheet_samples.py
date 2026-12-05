@@ -65,11 +65,23 @@ class PFASWorksheetSamplesView(ViewHelpers, BrowserView):
     template = ViewPageTemplateFile("templates/worksheet_samples.pt")
 
     def __call__(self):
-        if not may_edit(self.context):
+        from senaite.pfas.browser.perms import refuse_reader_post
+        refused = refuse_reader_post(self.context, self.request)
+        if refused is not None:
+            return refused
+        # who edits the worksheet adds samples; the inspector reads the pool,
+        # view-only; anyone else goes to the worksheet
+        if not (may_edit(self.context) or self.read_only()):
             return self._redirect(self.context.absolute_url())
         if self.request.method == "POST":
             return self._post()
         return self.template()
+
+    def read_only(self):
+        """The pool drawn view-only (the inspector reading it): no tick, no
+        Add."""
+        from senaite.pfas.browser.perms import reads_only
+        return reads_only(self.context)
 
     # ── the worksheet ───────────────────────────────────────────────────
 
@@ -156,6 +168,141 @@ class PFASWorksheetSamplesView(ViewHelpers, BrowserView):
                  "url": u"%s?method=%s&matrix=%s" % (self.page_url(), _quote(mid), _quote(m))}
                 for m in self.matrices()]
 
+    # ── the project: one per worksheet ──────────────────────────────────
+
+    def _pool(self):
+        """Every waiting row of the chosen method and matrix, whatever its
+        project (tickable and apart)."""
+        if not hasattr(self, "_pool_rows"):
+            if not (self.method() and self.matrix()):
+                self._pool_rows = []
+            else:
+                tickable, apart = wsm.pick_rows(self._rows(), self.method(), self.matrix(), self.canonical)
+                self._pool_rows = tickable + apart
+        return self._pool_rows
+
+    def locked_project(self):
+        """The project of a worksheet that holds analyses: its client
+        Batch's (extraction_batch.linked_batch), else NO_PROJECT."""
+        from senaite.pfas import extraction_batch as eb
+        from senaite.pfas import project_ref
+        return project_ref.get_project_uid(eb.linked_batch(self.context)) or wsm.NO_PROJECT
+
+    def project(self):
+        """The project the page lists for: a locked worksheet's own; else
+        the one chosen among the projects of the waiting samples, else the
+        first of them."""
+        if self.locked():
+            return self.locked_project()
+        if not hasattr(self, "_project"):
+            held = [uid for uid, _label in wsm.project_choices(self._pool())]
+            asked = _text(self.request.form.get("project"))
+            self._project = asked if asked in held else (held[0] if held else u"")
+        return self._project
+
+    def project_choices(self):
+        mid, mx, pj = self.method(), self.matrix(), self.project()
+        return [{"id": uid, "label": label, "on": uid == pj,
+                 "url": u"%s?method=%s&matrix=%s&project=%s" % (
+                     self.page_url(), _quote(mid), _quote(mx), _quote(uid))}
+                for uid, label in wsm.project_choices(self._pool())]
+
+    # ── the SPE manifold: chosen with the method and matrix ─────────────
+
+    def uses_manifold(self):
+        """Whether the method's stages in force list an SPE manifold for the
+        matrix (never the profile's own stages: a form in force replaces
+        them)."""
+        if not hasattr(self, "_uses_manifold"):
+            from senaite.pfas import extraction_forms
+            mid = self.method()
+            stages = extraction_forms.stages_in_force(self._portal(), mid, self.profile()) if mid else []
+            self._uses_manifold = wsm.uses_manifold(stages, self.matrix())
+        return self._uses_manifold
+
+    def manifold_units(self):
+        if not hasattr(self, "_manifold_units"):
+            try:
+                from senaite.pfas import facility_qc as fq
+                self._manifold_units = fq.list_units()
+            except Exception as exc:                        # noqa: BLE001
+                logger.warning("worksheet samples: manifolds not listed: %s", exc)
+                self._manifold_units = []
+        return self._manifold_units
+
+    def manifold(self):
+        """The serial of the worksheet's manifold: the stored one once it is
+        set; else the one chosen among the registered manifolds."""
+        from senaite.pfas import worksheet_manifold
+        stored = worksheet_manifold.stored(self.context)
+        if self.locked() or stored:
+            return stored
+        if not self.uses_manifold():
+            return u""
+        asked = _text(self.request.form.get("manifold"))
+        return asked if asked in [k for k, _l in wsm.manifold_choices(self.manifold_units())] else u""
+
+    def manifold_choices(self):
+        mid, mx, pj, chosen = self.method(), self.matrix(), self.project(), self.manifold()
+        return [{"id": serial, "label": label, "on": serial == chosen,
+                 "url": u"%s?method=%s&matrix=%s&project=%s&manifold=%s" % (
+                     self.page_url(), _quote(mid), _quote(mx), _quote(pj), _quote(serial))}
+                for serial, label in wsm.manifold_choices(self.manifold_units())]
+
+    def manifold_name(self):
+        """The chosen manifold as its choice says it, u"" for none."""
+        chosen = self.manifold()
+        return u"".join(c["label"] for c in self.manifold_choices() if c["id"] == chosen)
+
+    def size_limit(self):
+        """The method's worksheet size with its box's state (limit_states)."""
+        from senaite.pfas import limit_states
+        profile = self.profile()
+        return dict(profile.get("extraction_batch") or {},
+                    state=limit_states.box_state(profile, "worksheet_size"))
+
+    def _planned_qc(self, n_samples, batch=None):
+        """How many QC members Populate will add for a worksheet of
+        `n_samples` (the method's plan with the project's changes)."""
+        from senaite.pfas import extraction_batch as eb
+        from senaite.pfas.method_profile_store import get_profile
+        from senaite.pfas.project_specs import profile_for_batch
+        mid, portal = self.method(), self._portal()
+        profile = {}
+        try:
+            profile = profile_for_batch(portal, batch, mid, self.matrix()) or {}
+        except Exception:                                   # noqa: BLE001
+            logger.warning("worksheet samples: project plan not applied", exc_info=True)
+        profile = profile or get_profile(portal, mid) or {}
+        return sum(eb.plan_qc(profile, {}, n_samples).values())
+
+    def _capacity(self, n_samples, batch=None):
+        from senaite.pfas import extraction_batch as eb
+        ports = wsm.manifold_ports(self.manifold_units(), self.manifold())
+        return eb.capacity(self.size_limit(), ports, n_samples, self._planned_qc(n_samples, batch))
+
+    def capacity_line(self):
+        """"7 of 8 members": the samples on the worksheet and the QC the
+        method plans for them, against the tightest limit; u"" for none."""
+        from senaite.pfas import extraction_batch as eb
+        if not (self.method() and self.matrix()):
+            return u""
+        held = eb.samples_on(self.context) if self.locked() else []
+        cap = self._capacity(len(held), eb.linked_batch(self.context) if held else None)
+        if not cap:
+            return u""
+        noun = u"samples" if cap["by"] == u"method" and not self.size_limit().get("count_qc") else u"members"
+        return u"%d of %d %s" % (cap["counted"], cap["top"], noun)
+
+    def project_button(self):
+        """{"label": project code, "url"} of the project, None for none."""
+        uid = self.project()
+        if not uid or uid == wsm.NO_PROJECT:
+            return None
+        from bika.lims import api
+        from senaite.pfas import project_ref
+        return project_ref.button(self.portal_url(), api.get_object_by_uid(uid, None))
+
     # ── the lists ───────────────────────────────────────────────────────
 
     def _rows(self):
@@ -163,21 +310,36 @@ class PFASWorksheetSamplesView(ViewHelpers, BrowserView):
             from senaite.pfas import lab_time
             portal = self._portal()
             by_profile = wsm.profile_methods(portal)
-            rows = []
+            rows, codes = [], {}
             for sample, brains in wsm.unassigned(portal):
                 mid, reason = wsm.sample_method_of(portal, sample, by_profile)
                 received = lab_time.show(sample.getDateReceived()) if sample.getDateReceived() else u""
-                rows.append(wsm.sample_row(sample, brains, mid, reason, received))
+                rows.append(wsm.sample_row(sample, brains, mid, reason, received,
+                                           self._project_of(sample, portal, codes)))
             self._all_rows = rows
         return self._all_rows
 
+    def _project_of(self, sample, portal, codes):
+        """(project uid, project code) of a sample's batch, None for none."""
+        from senaite.pfas import project_ref
+        batch = sample.getBatch() if hasattr(sample, "getBatch") else None
+        uid = project_ref.get_project_uid(batch)
+        if not uid:
+            return None
+        if uid not in codes:
+            project = project_ref.get_project(portal, batch)
+            codes[uid] = (getattr(project, "project_code", u"") or getattr(project, "title", u"") or u"") \
+                if project is not None else u""
+        return uid, codes[uid]
+
     def lists(self):
-        """(tickable rows, rows apart) for the chosen method and matrix."""
+        """(tickable rows, rows apart) for the chosen method, matrix and project."""
         if not hasattr(self, "_lists"):
             if not (self.method() and self.matrix()):
                 self._lists = ([], [])
             else:
-                self._lists = wsm.pick_rows(self._rows(), self.method(), self.matrix(), self.canonical)
+                self._lists = wsm.pick_rows(self._rows(), self.method(), self.matrix(), self.canonical,
+                                            self.project() or None)
         return self._lists
 
     def on_worksheet(self):
@@ -210,11 +372,13 @@ class PFASWorksheetSamplesView(ViewHelpers, BrowserView):
 
     # ── Add ─────────────────────────────────────────────────────────────
 
-    def _back(self, ok=u"", error=u"", method=u"", matrix=u""):
+    def _back(self, ok=u"", error=u"", method=u"", matrix=u"", project=u"", manifold=u""):
         q = [u"ok=" + _quote(ok)] if ok else []
         q += [u"error=" + _quote(error)] if error else []
         if method and not self.locked():
             q += [u"method=" + _quote(method), u"matrix=" + _quote(matrix)]
+            q += [u"project=" + _quote(project)] if project else []
+            q += [u"manifold=" + _quote(manifold)] if manifold else []
         return self._redirect(u"%s?%s" % (self.page_url(), u"&".join(q)))
 
     def _clear_stale_methods(self, chosen, method):
@@ -266,13 +430,40 @@ class PFASWorksheetSamplesView(ViewHelpers, BrowserView):
         tickable = dict((r["uid"], r) for r in self.lists()[0])
         chosen = [tickable[u] for u in ticked if u in tickable]
         refused = [u for u in ticked if u not in tickable]
+        # a waiting sample of this method and matrix that belongs to another project
+        elsewhere = set(r["uid"] for r in self._pool())
+        other = [u for u in refused if u in elsewhere]
+        refused = [u for u in refused if u not in elsewhere]
+        project = self.project()
         if not chosen:
-            return self._back(error=u"Tick the samples to add." if not refused else
+            if other and not refused:
+                return self._back(error=u"%d ticked sample(s) not added: not of this worksheet's project"
+                                  % len(other), method=mid, matrix=matrix, project=project,
+                                  manifold=self.manifold())
+            return self._back(error=u"Tick the samples to add." if not (refused or other) else
                               u"None of the ticked samples is a waiting %s %s sample." % (
-                                  self.method_name(mid), matrix), method=mid, matrix=matrix)
+                                  self.method_name(mid), matrix), method=mid, matrix=matrix, project=project,
+                                  manifold=self.manifold())
+        # the manifold is chosen with the method and the matrix and stays with them
+        if not self.locked() and self.uses_manifold() and wsm.manifold_choices(self.manifold_units()) \
+                and not self.manifold():
+            return self._back(error=u"Choose the SPE manifold first.", method=mid, matrix=matrix, project=project)
+        # the worksheet and its planned QC must fit the manifold and the method's maximum
+        from senaite.pfas import extraction_batch as eb
+        held = eb.samples_on(ws) if self.locked() else []
+        batch = eb.linked_batch(ws) if held else api.get_object_by_uid(chosen[0]["uid"], None).getBatch()
+        ports = wsm.manifold_ports(self.manifold_units(), self.manifold())
+        n = len(held) + len(chosen)
+        refusal, capacity_note = eb.add_verdict(self.size_limit(), ports, n, self._planned_qc(n, batch))
+        if refusal:
+            return self._back(error=refusal, method=mid, matrix=matrix, project=project,
+                              manifold=self.manifold())
         if not self.locked():
             ws.setMethod(method)
             wsm.store_matrix(ws, matrix)
+            from senaite.pfas import worksheet_manifold
+            if self.manifold():
+                worksheet_manifold.store(ws, self.manifold())
         # every waiting analysis of each ticked sample, through core: core's
         # own assign guard and ours decide what goes on
         ws.addAnalyses([uid for r in chosen for uid, _kw in r["analyses"]])
@@ -293,5 +484,12 @@ class PFASWorksheetSamplesView(ViewHelpers, BrowserView):
         if refused:
             lines.append(u"%d ticked sample(s) not added: no longer waiting for this method and matrix"
                          % len(refused))
+        if other:
+            lines.append(u"%d ticked sample(s) not added: not of this worksheet's project" % len(other))
+        if capacity_note:
+            lines.append(capacity_note)
+            whole = False
         text = u"; ".join(lines)
-        return self._back(ok=text if whole else u"", error=u"" if whole else text, method=mid, matrix=matrix)
+        whole = whole and not other
+        return self._back(ok=text if whole else u"", error=u"" if whole else text, method=mid, matrix=matrix,
+                          project=project)

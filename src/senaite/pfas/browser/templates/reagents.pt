@@ -8,12 +8,12 @@
 </head>
 <body>
   <tal:t metal:fill-slot="header-title" tal:content="view/page_title">Reagent Inventory</tal:t>
-  <tal:r metal:fill-slot="header-right">
+  <tal:r metal:fill-slot="header-right"><tal:w condition="not:view/read_only">
     <button type="button" class="btn-sm btn-primary" onclick="openAddForm()"
             tal:condition="python:view.view_mode() == 'lots'">+ New Reagent</button>
     <button type="button" class="btn-sm btn-primary" onclick="openAddForm('reference')"
             tal:condition="python:view.view_mode() == 'reference'">+ New reference sample</button>
-  </tal:r>
+  </tal:w></tal:r>
 
   <div metal:fill-slot="content">
   <div class="page-body">
@@ -131,7 +131,7 @@
          class="btn btn-secondary">Clear</a>
       </tal:f>
       <span class="pfas-filterbar-spacer"></span>
-      <button type="button" class="btn btn-secondary" onclick="openScanModal('barcode')"
+      <button type="button" class="btn btn-secondary" onclick="openScanModal('barcode')" tal:condition="not:view/read_only"
               title="Scan a barcode or switch to OCR inside the scanner">Scan Label</button>
       <tal:l condition="python:view.view_mode() == 'lots'">
       <a class="btn btn-secondary" tal:attributes="href string:${view/portal_url}/@@pfas-recipes?kind=reagent">Recipes</a>
@@ -171,11 +171,11 @@
                             data-row-actions python:rm.actions(
                                 (u'Edit', 'event', 'rg-edit'),
                                 (u'Upload CoA', 'event', 'coa-find') if not coa else None,
-                                (u'Certificate values', 'href', u'%s/@@pfas-reagents?certificate=%s' % (view.portal_url(), rg_uid)) if 'Standard' in (rg.get('category') or '') else None,
+                                (u'Certificate values', 'href', u'%s/@@pfas-reagents?certificate=%s' % (view.portal_url(), rg_uid)) if 'Standard' in (rg.get('category') or '') and not view.read_only() else None,
                                 (u'Usage', 'href', u'%s/@@pfas-lot-usage?kind=reagent&amp;uid=%s' % (view.portal_url(), rg_uid)),
                                 (u'View CoA', 'href', u'%s/@@pfas-reagents?action=coa&amp;uid=%s' % (view.portal_url(), rg_uid), {'blank': True}) if coa else None,
                                 (u'Print label', 'href', view.label_url(rg), {'blank': True}),
-                                (u'Request extension', 'href', u'%s/@@pfas-lot-extensions?lot=%s' % (view.portal_url(), rg_uid)) if not rg.get('no_expiry') else None,
+                                (u'Request extension', 'href', u'%s/@@pfas-lot-extensions?lot=%s' % (view.portal_url(), rg_uid)) if not (rg.get('no_expiry') or view.read_only()) else None,
                                 (u'Assigned levels', 'href', u'%s/@@pfas-assigned-levels?uid=%s' % (view.portal_url(), rg_uid)) if rg.get('category') == 'Standard / Reference Material' else None,
                                 (u'Mark opened', 'form', u'rg-open-%s' % rg_uid, {'off': None if can_open else u'Already %s' % (rg.get('status') or 'opened')}),
                                 (u'Replace CoA', 'event', 'coa-upload') if coa else None,
@@ -223,7 +223,7 @@
     </div>
 
     <!-- the row menu's Mark opened, Archive, Restore and Delete send these -->
-    <tal:rf repeat="rg rgs">
+    <tal:rf repeat="rg python:[] if view.read_only() else rgs">
     <tal:f define="rg_uid python:rg.get('uid','');
                    can_open python:rg.get('status') not in ('opened','exhausted','expired')">
     <form method="post" hidden="hidden"
@@ -288,7 +288,7 @@
           </tbody>
         </table>
         <!-- each lot's receipt form, in its dialog -->
-        <div class="pfas-modal" tal:repeat="l rss" tal:attributes="id string:rm-receipt-${l/uid}">
+        <div class="pfas-modal" tal:repeat="l python:[] if view.read_only() else rss" tal:attributes="id string:rm-receipt-${l/uid}">
           <div class="pfas-modal-box is-narrow">
             <h2 tal:content="python:u'%s · %s %s' % (u'Update the receipt' if l['receipt'] else u'Record the receipt', l['name'], l['lot_number'])">Record the receipt</h2>
             <form method="post" enctype="multipart/form-data"
@@ -320,7 +320,9 @@
     <!-- ════════════════════════════════════════════════════
          CoA Helper Modal
          ════════════════════════════════════════════════════ -->
-    <div class="pfas-modal" id="coa-modal">
+    <!-- a reader (perms.reads_only) is drawn none of the dialogs that
+         change something: CoA, add / edit, scan -->
+    <div class="pfas-modal" id="coa-modal" tal:condition="not:view/read_only">
       <div class="pfas-modal-box is-narrow">
         <h2 id="coa-modal-title">CoA</h2>
 
@@ -398,7 +400,7 @@
     <!-- Certificate values of a purchased standard lot:
          opened by ?certificate=<uid> -->
     <tal:cv define="cv view/certificate">
-    <div class="pfas-modal open" id="cert-modal" tal:condition="cv">
+    <div class="pfas-modal open" id="cert-modal" tal:condition="python:cv and not view.read_only()">
       <div class="pfas-modal-box cert-box">
         <h2 tal:content="python:u'Certificate values \u00b7 %s \u00b7 %s%s' % (cv['name'], cv['lot'], u' \u00b7 correcting' if cv['on_file'] else u'')">Certificate values</h2>
         <div class="alert alert-error" tal:condition="view/error_msg" tal:content="view/error_msg">error</div>
@@ -461,7 +463,8 @@
         </form>
       </div>
     </div>
-    <script tal:condition="cv">
+    <!-- with the dialog it wires: a reader is drawn neither -->
+    <script tal:condition="python:cv and not view.read_only()">
     /* + Add analyte: a copy of the last row, numbered on */
     document.getElementById('cert-add').addEventListener('click', function () {
       var body = document.getElementById('cert-rows'), last = body.lastElementChild;
@@ -480,7 +483,7 @@
     <!-- ════════════════════════════════════════════════════
          Add / Edit Modal
          ════════════════════════════════════════════════════ -->
-    <div class="pfas-modal" id="rg-modal">
+    <div class="pfas-modal" id="rg-modal" tal:condition="not:view/read_only">
       <div class="pfas-modal-box">
         <h2 id="modal-title">New Reagent</h2>
         <form method="post"
@@ -634,7 +637,7 @@
     <!-- ════════════════════════════════════════════════════
          Unified Scan Label Modal (Barcode + OCR, shared camera)
          ════════════════════════════════════════════════════ -->
-    <div class="pfas-modal" id="scan-modal">
+    <div class="pfas-modal" id="scan-modal" tal:condition="not:view/read_only">
       <div class="pfas-modal-box is-scan">
         <h2>Scan Label</h2>
 
@@ -775,7 +778,7 @@
 
   /* ── Add / Edit form ────────────────────────────────────────────── */
   var _SELF_URL  = '<tal:x tal:replace="string:${view/portal_url}/@@pfas-reagents" />';
-  var EDIT_DATA  = <tal:d tal:replace="structure view/edit_data_json" />;
+  var EDIT_DATA  = <tal:d tal:replace="structure python:'null' if view.read_only() else view.edit_data_json()" />;
   var _PROD_MODE = <tal:p tal:replace="python:'true' if view.is_production_mode() else 'false'" />;
 
   /* ── Autofill suggestions ──────────────────────────────────────── */
@@ -869,7 +872,9 @@
   }
 
   /* the top bar's "+" menu lands here with ?new=1 */
-  window.pfasOpenNew = function () { openAddForm(); };
+  if (!<tal:r tal:replace="python:'true' if view.read_only() else 'false'" />) {
+    window.pfasOpenNew = function () { openAddForm(); };
+  }
   function openAddForm(kind) {
     document.getElementById('modal-title').textContent = kind === 'reference' ? 'New reference sample' : 'New Reagent';
     document.getElementById('form-action').value = 'add';

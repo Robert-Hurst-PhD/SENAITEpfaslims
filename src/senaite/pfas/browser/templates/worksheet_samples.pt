@@ -11,12 +11,12 @@
   <tal:c metal:fill-slot="header-context"><span class="pfas-chip" tal:content="context/getId">WS-1</span></tal:c>
   <tal:r metal:fill-slot="header-right">
     <a class="btn-sm btn-secondary" tal:attributes="href view/extraction_url">Extraction worksheet</a>
-    <a class="btn-sm btn-secondary" tal:attributes="href view/results_url">Results entry</a>
+    <a class="btn-sm btn-secondary" tal:condition="not:view/read_only" tal:attributes="href view/results_url">Results entry</a>
   </tal:r>
 
   <metal:fill fill-slot="content"
-              tal:define="msg view/message; mid view/method; mx view/matrix; locked view/locked;
-                          is_open view/is_open; lists view/lists; tickable python:lists[0]; apart python:lists[1];
+              tal:define="ro view/read_only; msg view/message; mid view/method; mx view/matrix; locked view/locked;
+                          is_open view/is_open; pj view/project; pbtn view/project_button; cap view/capacity_line; manifold_name view/manifold_name; lists view/lists; tickable python:lists[0]; apart python:lists[1];
                           mname python:view.method_name(mid)">
     <div class="pfas-banner" tal:condition="python:msg[0]" tal:content="python:msg[0]">DW-0895: 25 of 25 added</div>
     <div class="pfas-banner is-warn" tal:condition="python:msg[1]" tal:content="python:msg[1]">Not added</div>
@@ -30,6 +30,13 @@
           <span class="pfas-chip" tal:content="python:mname or u'Not identified'">EPA 537.1</span></div>
         <div class="pfas-form-field"><span>Matrix</span>
           <span class="pfas-chip" tal:content="python:mx or u'Not identified'">Drinking Water</span></div>
+        <div class="pfas-form-field"><span>Project</span>
+          <span class="pfas-chip" tal:content="python:pbtn['label'] if pbtn else u'No project'">DEMO-HERD</span>
+          <a class="btn-sm btn-secondary" tal:condition="pbtn" tal:attributes="href pbtn/url">Open project</a></div>
+        <div class="pfas-form-field" tal:condition="manifold_name"><span>SPE manifold</span>
+          <span class="pfas-chip" tal:content="manifold_name">Manifold A</span></div>
+        <div class="pfas-form-field" tal:condition="cap"><span>Capacity</span>
+          <span class="pfas-chip" tal:content="cap">7 of 8 members</span></div>
       </div>
       <div class="pfas-filterbar" tal:condition="not:locked">
         <div class="pfas-form-field" tal:define="mc_choices python:[{'value': c['id'], 'label': c['label'], 'url': c['url']} for c in view.method_choices()];
@@ -41,23 +48,43 @@
                tal:attributes="href c/url; data-value c/id; aria-selected python:'true' if c['on'] else 'false'"
                tal:content="c/label">Drinking Water</a>
           </nav></div>
+        <div class="pfas-form-field" tal:condition="view/project_choices"><span>Project</span>
+          <nav class="pfas-seg" aria-label="Project">
+            <a class="pfas-seg-item" tal:repeat="c view/project_choices"
+               tal:attributes="href c/url; data-value c/id; aria-selected python:'true' if c['on'] else 'false'"
+               tal:content="c/label">DEMO-HERD</a>
+          </nav>
+          <a class="btn-sm btn-secondary" tal:condition="pbtn" tal:attributes="href pbtn/url">Open project</a></div>
+        <div class="pfas-form-field" tal:condition="python:mx and view.uses_manifold() and view.manifold_choices()"><span>SPE manifold</span>
+          <nav class="pfas-seg" aria-label="SPE manifold">
+            <a class="pfas-seg-item" tal:repeat="c view/manifold_choices"
+               tal:attributes="href c/url; data-value c/id; aria-selected python:'true' if c['on'] else 'false'"
+               tal:content="c/label">Manifold A</a>
+          </nav></div>
+        <div class="pfas-form-field" tal:condition="python:mx and cap"><span>Capacity</span>
+          <span class="pfas-chip" tal:content="cap">7 of 8 members</span></div>
       </div>
     </section>
 
-    <form method="post" tal:condition="python:mid and mx" tal:attributes="action view/page_url">
+    <!-- read only: the waiting samples are listed, with no tick and no Add -->
+    <form method="post" tal:condition="python:mid and mx" tal:omit-tag="ro" tal:attributes="action view/page_url">
+      <tal:post tal:condition="not:ro">
       <input tal:replace="structure context/@@authenticator/authenticator" />
       <input type="hidden" name="method" tal:attributes="value mid" />
       <input type="hidden" name="matrix" tal:attributes="value mx" />
+      <input type="hidden" name="project" tal:attributes="value pj" />
+      <input type="hidden" name="manifold" tal:attributes="value view/manifold" />
+      </tal:post>
       <section class="bench-block">
         <h2 class="bench-h">Waiting samples</h2>
-        <div class="pfas-banner is-warn" tal:condition="python:tickable and not is_open">This worksheet is closed: no sample can be added.</div>
+        <div class="pfas-banner is-warn" tal:condition="python:tickable and not is_open and not ro">This worksheet is closed: no sample can be added.</div>
         <table class="pfas-table" data-col-resize="worksheet-samples-1">
-          <thead><tr><th><span class="sr-only">Add</span></th><th>Sample</th><th>Client sample ID</th><th>CoC</th>
+          <thead><tr><th tal:condition="not:ro"><span class="sr-only">Add</span></th><th>Sample</th><th>Client sample ID</th><th>CoC</th>
             <th>Matrix</th><th>Received</th><th>Tests</th></tr></thead>
           <tbody><tr tal:condition="not:tickable">
-            <td colspan="7" tal:content="string:No received ${mname} ${mx} sample is waiting for a worksheet.">None waiting</td>
+            <td tal:attributes="colspan python:6 if ro else 7" tal:content="string:No received ${mname} ${mx} sample is waiting for a worksheet.">None waiting</td>
           </tr><tr tal:repeat="r tickable">
-            <td><input type="checkbox" name="samples:list"
+            <td tal:condition="not:ro"><input type="checkbox" name="samples:list"
                        tal:attributes="value r/uid; aria-label string:Add ${r/id}; disabled python:None if is_open else 'disabled'" /></td>
             <td tal:content="r/id">DW-0895</td>
             <td tal:content="r/client_sid">C-1</td>
@@ -68,7 +95,7 @@
           </tr></tbody>
         </table>
       </section>
-      <div class="pfas-action-bar" tal:condition="python:tickable and is_open">
+      <div class="pfas-action-bar" tal:condition="python:tickable and is_open and not ro">
         <button class="btn btn-primary" type="submit">Add ticked samples</button>
       </div>
     </form>

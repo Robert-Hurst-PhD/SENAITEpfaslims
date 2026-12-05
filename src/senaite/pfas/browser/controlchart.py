@@ -32,6 +32,7 @@ from Products.Five.browser import BrowserView
 from Products.Five.browser.pagetemplatefile import ViewPageTemplateFile
 from senaite.pfas.browser.formutil import flatten_form
 from senaite.pfas.browser.qc_lists import StoreListsMixin
+from senaite.pfas.browser.perms import ReaderMixin
 from senaite.pfas.browser.perms import refuse
 from senaite.pfas.browser.view_helpers import LabTime, MethodNames
 from senaite.pfas import sample_type_icons as sti
@@ -147,7 +148,7 @@ def chart_value(qc_type, row):
     return fv, False
 
 
-class PFASControlChartView(StoreListsMixin, BrowserView, LabTime, MethodNames):
+class PFASControlChartView(ReaderMixin, StoreListsMixin, BrowserView, LabTime, MethodNames):
     """
     Browser view serving the PFAS QC control chart.
 
@@ -159,6 +160,10 @@ class PFASControlChartView(StoreListsMixin, BrowserView, LabTime, MethodNames):
     template = ViewPageTemplateFile("templates/controlchart.pt")
 
     def __call__(self):
+        # a reader (perms.reads_only) posts nothing here, before any handler
+        refused = self.refused_reader()
+        if refused is not None:
+            return refused
         flatten_form(self.request)
         req = self.request
         if req.get("REQUEST_METHOD", "GET") != "POST":

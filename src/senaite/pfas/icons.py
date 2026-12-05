@@ -86,6 +86,7 @@ DRAWINGS = {
     "doc-issued": _PAGE + '<rect class="pfas-icon-a" x="8.5" y="10.5" width="7" height="7" rx="1"/>',
     "doc-superseded": _PAGE + '<path d="M3.5 14h17"/>',
     "doc-revoked": _PAGE + '<path d="M3.75 3.75l16.5 16.5"/>',
+    "doc-archived": _PAGE + '<rect class="pfas-icon-a" x="6" y="14.5" width="12" height="5.75" rx=".6"/>',
     # lots: a bottle
     "lot": '<path d="M9.75 4.5h4.5"/>' + _BOTTLE + '<path class="pfas-icon-a" d="M7 15h10v5.25H7Z"/>',
     "lot-opened": '<path d="M14.25 2.75l3 1.5"/>' + _BOTTLE + '<path class="pfas-icon-a" d="M7 15h10v5.25H7Z"/>',
@@ -120,6 +121,16 @@ DRAWINGS = {
     "delete": '<path d="M4.5 6.5h15M9 6.5v-2h6v2M6.5 6.5l1 13.5h9l1-13.5M10 10v6.5M14 10v6.5"/>',
     "pin": '<path d="M9 4h6M10 4v5.5L7 13h10l-3-3.5V4M12 13v7"/>',
     "lock": '<rect x="5.5" y="11" width="13" height="9" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>',
+    # the values a result needs: a padlock, filled where a calculation reads it and outline where
+    # the method asks for it; the system's own and the ones recorded elsewhere have their own shapes
+    "lock-results": ('<rect class="pfas-icon-a" x="5.5" y="11" width="13" height="9" rx="2"/>'
+                     '<path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>'),
+    "lock-method": ('<rect x="5.5" y="11" width="13" height="9" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>'
+                    '<path d="M12 14.25v2.5"/>'),
+    "set-by-system": ('<rect x="4" y="4.5" width="16" height="11" rx="2"/><path d="M9 20h6M12 15.5V20"/>'
+                      '<rect class="pfas-icon-a" x="7.5" y="8.25" width="9" height="3.5" rx=".8"/>'),
+    "recorded-outside": ('<g stroke-dasharray="2.2 2"><rect x="4" y="4" width="10" height="16" rx="2"/></g>'
+                         '<path d="M11 12h9M16.5 8.5 20 12l-3.5 3.5"/>'),
     "date": '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
     "time": '<rect x="4" y="4" width="16" height="16" rx="5"/><path d="M12 8v4.5l3 2"/>',
     "help": ('<rect x="4" y="4" width="16" height="16" rx="4.5"/>'
@@ -140,6 +151,19 @@ DRAWINGS = {
                 '<path d="M8.5 9.5h7M8.5 12.5h7"/><rect class="pfas-icon-a" x="8.5" y="15.25" width="7" height="2" rx=".6"/>'),
     "temperature": ('<path d="M9.75 14.25V5.5a2.25 2.25 0 0 1 4.5 0v8.75a4 4 0 1 1-4.5 0Z"/>'
                     '<rect class="pfas-icon-a" x="11.2" y="9" width="1.6" height="7.5" rx=".5"/>'),
+    # the extraction guide: where a value came from, that it was changed or is not used, and two readings
+    "src-method": ('<path d="M12 7.5v12.5M12 7.5a2.5 2.5 0 0 0-2.5-2.5H4v12.5h5.5A2.5 2.5 0 0 1 12 20"/>'
+                   '<path d="M12 7.5A2.5 2.5 0 0 1 14.5 5H20v12.5h-5.5A2.5 2.5 0 0 0 12 20"/>'
+                   '<rect class="pfas-icon-a" x="6" y="8.5" width="3" height="1.8" rx=".5"/>'),
+    "src-changed": ('<path d="M4 8h12M12.5 4.5 16 8l-3.5 3.5"/><path d="M20 16H8M11.5 12.5 8 16l3.5 3.5"/>'
+                    '<rect class="pfas-icon-a" x="17.25" y="6.9" width="2.75" height="2.2" rx=".5"/>'),
+    "not-used": ('<g stroke-dasharray="2.2 2"><rect x="4.5" y="4.5" width="15" height="15" rx="2.5"/></g>'
+                 '<path d="M5 19 19 5"/>'),
+    "ph": ('<rect x="3.5" y="6.5" width="17" height="6" rx="1.5"/><path d="M8 6.5v6M12 6.5v6M16 6.5v6"/>'
+           '<path class="pfas-icon-a" d="M12 20.25l-2.5-3.75h5Z"/>'),
+    "chlorine": ('<rect x="8.5" y="3.5" width="7" height="17" rx="1.5"/>'
+                 '<rect class="pfas-icon-a" x="10.5" y="6.25" width="3" height="3" rx=".6"/>'
+                 '<rect class="pfas-icon-a" x="10.5" y="11" width="3" height="3" rx=".6"/><path d="M10.5 17.25h3"/>'),
     "edd": ('<rect x="3.75" y="4.75" width="12.5" height="14.5" rx="1.5"/><path d="M3.75 9.5h12.5M3.75 14.25h12.5M9.9 4.75v14.5"/>'
             '<path class="pfas-icon-w" d="M17.5 12h3.5M19.25 10.25 21 12l-1.75 1.75"/>'),
 }
@@ -152,7 +176,7 @@ for _n in ("received", "extraction", "analysis", "verify", "issued"):
     FAMILY[_n] = "stage"
 for _n in ("sig-wait", "sig-signed", "sig-withdrawn"):
     FAMILY[_n] = "sign-off"
-for _n in ("doc-draft", "doc-issued", "doc-superseded", "doc-revoked"):
+for _n in ("doc-draft", "doc-issued", "doc-superseded", "doc-revoked", "doc-archived"):
     FAMILY[_n] = "document"
 for _n in ("lot", "lot-opened", "lot-archived"):
     FAMILY[_n] = "lot"
@@ -166,8 +190,10 @@ COLOUR = {"pass": "ok", "warn": "warn", "fail": "fail", "unjudged": "neutral", "
           "field-saved": "info", "field-sending": "info", "field-sent": "ok", "field-attention": "warn", "field-returned": "warn",
           "received": "brand", "extraction": "brand", "analysis": "brand", "verify": "brand", "issued": "brand",
           "sig-wait": "neutral", "sig-signed": "ok", "sig-withdrawn": "neutral",
-          "doc-draft": "neutral", "doc-issued": "brand", "doc-superseded": "neutral", "doc-revoked": "neutral",
-          "lot-archived": "neutral", "revert": "neutral"}
+          "doc-draft": "neutral", "doc-issued": "brand", "doc-superseded": "neutral", "doc-revoked": "neutral", "doc-archived": "neutral",
+          "lock-results": "brand", "lock-method": "brand", "set-by-system": "neutral", "recorded-outside": "info",
+          "lot-archived": "neutral", "revert": "neutral",
+          "src-method": "brand", "src-changed": "info", "not-used": "neutral"}
 TOKENS = ("brand", "ok", "info", "warn", "fail", "neutral", "pale")
 
 # The words of a drawing when nothing more is said: its accessible name.
@@ -178,9 +204,13 @@ WORDS = {"pass": "Pass", "warn": "Warning", "fail": "Failure", "unjudged": "Not 
          "received": "Received", "extraction": "Extraction", "analysis": "Analysis", "verify": "Verify",
          "issued": "Certificate issued",
          "sig-wait": "Waiting for a signature", "sig-signed": "Signed", "sig-withdrawn": "Signature withdrawn",
-         "doc-draft": "Draft", "doc-issued": "Issued", "doc-superseded": "Superseded", "doc-revoked": "Revoked",
+         "doc-draft": "Draft", "doc-issued": "Issued", "doc-superseded": "Superseded", "doc-revoked": "Revoked", "doc-archived": "Archived",
+         "lock-results": "Needed for results", "lock-method": "Required by the method",
+         "set-by-system": "Set by the system", "recorded-outside": "Recorded outside the stages",
          "lot": "In date", "lot-opened": "Opened", "lot-archived": "Archived",
-         "filter": "Sort and filter", "revert": "Back to automatic", "tour": "System tour", "custody": "Chain of custody", "temperature": "Temperature", "edd": "Data deliverable"}
+         "filter": "Sort and filter", "revert": "Back to automatic", "tour": "System tour", "custody": "Chain of custody", "temperature": "Temperature", "edd": "Data deliverable",
+         "src-method": "From the method", "src-changed": "Changed", "not-used": "Not used", "ph": "pH",
+         "chlorine": "Chlorine check"}
 
 # Corner marks: a flag on a 24 px icon's lower right, over a halo of the
 # ground. At 16 px the flag stands as its own outcome mark instead.

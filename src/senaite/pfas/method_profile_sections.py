@@ -455,6 +455,8 @@ EXTRACTION_BATCH = cf.Section(
                  help=u"Blank: no limit."),
         cf.Field("count_qc", u"QC samples count towards the worksheet size", kind=cf.BOOL,
                  help=u"On: the QC samples count towards the most per worksheet."),
+        cf.Field("rotate_blank_port", u"Rotate the blank's port", kind=cf.BOOL,
+                 help=u"On: the blank moves one port along on each worksheet on the same manifold."),
     ]), (u"Spikes", [
         # spike_presets: on, a spiked QC sample is given one of the method's
         # spike levels; off, the amount spiked is entered as a whole number
@@ -700,6 +702,9 @@ def matrix_references(profile, removed):
     hit = sorted(m for m in (profile.get("nominal_amounts") or {}) if m in removed)
     if hit:
         found.append(u"a nominal amount for %s" % u", ".join(hit))
+    hit = sorted(m for m, v in (profile.get("bench_checks") or {}).items() if m in removed and v)
+    if hit:
+        found.append(u"bench checks for %s" % u", ".join(hit))
     held = set()
     for _key, _l, _c, _st, hold in KEPT:
         held.update(m for m, v in ((profile or {}).get(hold) or {}).items()
@@ -1011,28 +1016,219 @@ def matrix_factor_rows(profile):
 
 
 def nominal_amount_rows(profile):
-    rows = [{"key": (m,), "group": u"nom", "label": m}
+    stored = profile.get("nominal_amounts") or {}
+    rows = [{"key": (m,), "group": u"nom", "label": m,
+             "stored": stored.get(m) if isinstance(stored.get(m), dict) else {}}
             for m in profile.get("supported_matrices") or []]
     return _one_group(u"nom", u"Nominal amount"), rows
 
 
+BENCH_KEYS = ("water_added_ml", "ph_low", "ph_high", "chlorine_check", "no_portion")
+
+
+def _types(value):
+    """The QC types of a no-portion setting, whether stored as a list or typed
+    as words separated by commas."""
+    if isinstance(value, (list, tuple)):
+        parts = value
+    else:
+        parts = (value or u"").replace(u";", u",").split(u",")
+    out = []
+    for p in parts:
+        p = (u"%s" % p).strip() if p is not None else u""
+        if p and p not in out:
+            out.append(p)
+    return out
+
+
 def read_nominal_amounts(profile):
-    return dict(((m,), dict(v)) for m, v in (profile.get("nominal_amounts") or {}).items()
-                if isinstance(v, dict))
+    """One row per matrix holding a nominal amount or bench checks: the
+    nominal's fields and the bench values, each from its own stored key."""
+    out = dict(((m,), dict(v)) for m, v in (profile.get("nominal_amounts") or {}).items()
+               if isinstance(v, dict))
+    for m, v in (profile.get("bench_checks") or {}).items():
+        if isinstance(v, dict):
+            out.setdefault((m,), {}).update(dict((k, v.get(k)) for k in BENCH_KEYS))
+            if v.get("no_portion"):
+                out[(m,)]["no_portion"] = u", ".join(_types(v["no_portion"]))
+    return out
+
+
+def _num(v):
+    return v not in (None, u"", "") and not isinstance(v, bool)
 
 
 def write_nominal_amounts(profile, updates, env=None):
-    """{matrix: {"amount", "unit"}}; a matrix with no amount has no row."""
+    """{matrix: {"amount", "unit", "low", "high", "range_unit", "measured_by",
+    and the bench values}}. A matrix with no amount has no nominal row, its
+    range with it. The range is kept only when both ends are given, with the
+    unit it was entered in. A blank bench value is not stored: water blank
+    reads Not used, an empty pH range no range, chlorine off; a matrix with
+    nothing set has no bench row."""
     out = dict(profile.get("nominal_amounts") or {})
+    bench = dict(profile.get("bench_checks") or {})
     for (m,), vals in updates.items():
         amount, unit = vals.get(("amount",)), vals.get(("unit",))
         if amount is None:
             out.pop(m, None)
         else:
-            out[m] = {"amount": amount, "unit": unit or u"g"}
+            row = {"amount": amount, "unit": unit or u"g"}
+            low, high = vals.get(("low",)), vals.get(("high",))
+            if _num(low) and _num(high):
+                row["low"], row["high"] = low, high
+                row["range_unit"] = row["unit"]      # the save refused a range left in another unit
+            measured = vals.get(("measured_by",))
+            if measured in dict(MEASURED_BY) and row["unit"] == u"mL":
+                row["measured_by"] = measured
+            out[m] = row
+        row = dict((k, vals[(k,)]) for k in ("water_added_ml", "ph_low", "ph_high") if _num(vals.get((k,))))
+        if vals.get(("chlorine_check",)):
+            row["chlorine_check"] = True
+        if _types(vals.get(("no_portion",))):
+            row["no_portion"] = _types(vals.get(("no_portion",)))
+        if row:
+            bench[m] = row
+        else:
+            bench.pop(m, None)
     if out or "nominal_amounts" in profile:
         profile["nominal_amounts"] = out
+    if bench or "bench_checks" in profile:
+        profile["bench_checks"] = bench
     return profile
+
+
+# how a volume is measured at the amount stage, set per matrix by the lab
+MEASURED_BY = ((u"weighed_bottle", u"Weighed bottle"), (u"cylinder", u"Graduated cylinder"))
+RANGE_UNIT_WORDS = u"The accepted range for {matrix} was entered in {old}: clear it and save, then enter it in {new}."
+
+
+def stored_range_unit(profile, matrix):
+    """The unit the matrix's stored accepted range was entered in; blank
+    where it has none, so a range typed now is judged in the unit chosen."""
+    row = (profile.get("nominal_amounts") or {}).get(matrix) or {}
+    if row.get(u"low") is None:
+        return u""
+    return row.get(u"range_unit") or row.get(u"unit") or u""
+
+
+def _check_nominal(row, values):
+    """One matrix's row: the accepted range holds the nominal, in the unit it
+    is entered in; a volume is measured only where the nominal is in mL; the
+    pH range has both ends, low below high."""
+    amount, unit = values.get(u"f__amount"), values.get(u"f__unit") or u"g"
+    label = row.get("label")
+    low, high = values.get(u"f__low"), values.get(u"f__high")
+    stored = row.get("stored") or {}
+    if amount is None and not stored and (_num(low) or _num(high) or values.get(u"f__measured_by")):
+        return u"%s: enter the nominal amount first." % label
+    if amount is None and stored and (_num(low) or _num(high)) and \
+            (low, high) != (stored.get(u"low"), stored.get(u"high")):
+        return u"%s: the nominal amount is blank: clear the accepted range too, or enter the amount." % label
+    if amount is not None:
+        if _num(low) or _num(high):
+            old = values.get(u"f__range_unit")
+            # refused only while the range is the stored one, left in its old unit
+            left_in = (low, high) == (stored.get(u"low"), stored.get(u"high"))
+            if old and old != unit and left_in:
+                return RANGE_UNIT_WORDS.format(matrix=label, old=old, new=unit)
+            if not (_num(low) and _num(high) and low < amount < high):
+                return u"%s: the accepted range must hold the nominal: low below %s below high." % (label, amount)
+        if values.get(u"f__measured_by") and unit != u"mL":
+            return u"%s: Volume measured by applies to a nominal in mL." % label
+    ph_low, ph_high = values.get(u"f__ph_low"), values.get(u"f__ph_high")
+    if _num(ph_low) != _num(ph_high):
+        return u"%s: enter both ends of the pH range, or neither." % label
+    if _num(ph_low) and not ph_low < ph_high:
+        return u"%s: the pH range must run from a lower to a higher value." % label
+    return None
+
+
+def _stage_weighs_amount(profile, matrix, stages=None):
+    """True when a stage that records the sample amount lists a balance that
+    is used for this matrix; `stages` are the stages to judge (the stages in
+    force), else the profile's own."""
+    from senaite.pfas.bench_queue import equipment_family
+    from senaite.pfas import stage_quantities
+    for st in (profile.get("extraction_stages") if stages is None else stages) or []:
+        if isinstance(st, dict) and st.get("captures_samples") == "amount":
+            if any(equipment_family(e) == u"balance" for e in stage_quantities.equipment_for(st, matrix)):
+                return True
+    return False
+
+
+def check_nominal_profile(profile, stages=None):
+    """Weighed bottle needs a balance, used for that matrix, on the stage that
+    records the amount: one line for each matrix that has none. With `stages`
+    (the stages in force) they are judged, else the profile's own."""
+    rows = (profile or {}).get("nominal_amounts") or {}
+    return [u"Weighed bottle needs a balance on the stage that records the sample amount for {0}.".format(m)
+            for m in sorted(rows)
+            if isinstance(rows[m], dict) and rows[m].get("measured_by") == u"weighed_bottle"
+            and not _stage_weighs_amount(profile, m, stages)]
+
+
+class WidenedRefusal(ValueError):
+    """The method's results need a value the issued extraction form does not
+    record: the revision waits for the form. The message says so."""
+
+
+def form_state(portal, mid):
+    """(the stages in force, the draft's stages, the composed renames) of the
+    method's extraction form: the stages in force are None until a revision
+    has been issued, the draft None when there is none."""
+    from senaite.pfas import extraction_forms as ef, form_definition as fd
+    from senaite.pfas.method_profile_store import raw_profile
+    entry = ef.read_entry(portal, mid) if mid else None
+    if entry is None:
+        return None, None, {}
+    draft = fd.plan_stages(entry["draft"]) if isinstance(entry.get("draft"), dict) else None
+    if not ef.ever_issued(entry):
+        return None, draft, {}
+    return ef.stages_in_force(portal, mid, raw_profile(portal, mid) or {}), draft, ef.composed_renames(portal, mid)
+
+
+def stage_args(portal, mid, profile, stored=None):
+    """The keywords browser.method_profiles._stages_from_form takes for this
+    method: the stages in force (None before an issue), the draft's, the
+    renames, the stored stages and the method's matrices."""
+    in_force, draft, aliases = form_state(portal, mid)
+    return {"in_force": in_force, "draft": draft, "aliases": aliases,
+            "stored": (profile if stored is None else stored).get("extraction_stages"),
+            "matrices": list(profile.get("supported_matrices") or [])}
+
+
+def run_check(check, portal, mid, profile):
+    """One of PROFILE_CHECKS on the profile; the balance check judges the
+    stages in force (the profile's own where the form cannot be read)."""
+    if check is check_nominal_profile:
+        try:
+            from senaite.pfas import extraction_forms as ef
+            stages = ef.stages_in_force(portal, mid, profile)
+        except Exception:                                   # noqa: BLE001
+            stages = None
+        return check(profile, stages=stages)
+    return check(profile)
+
+
+def bench_checks(profile, matrix):
+    """The per-matrix bench checks: {"water_added_ml": float | None,
+    "ph": (low, high) | None, "chlorine": bool}. Absent reads as not used,
+    no range, off."""
+    row = ((profile or {}).get("bench_checks") or {}).get(matrix) or {}
+    low, high = row.get("ph_low"), row.get("ph_high")
+    water = row.get("water_added_ml")
+    return {"water_added_ml": float(water) if _num(water) else None,
+            "ph": (float(low), float(high)) if _num(low) and _num(high) else None,
+            "chlorine": bool(row.get("chlorine_check"))}
+
+
+def no_portion(profile, matrix, role):
+    """True when the method gives this QC type no test portion for the matrix:
+    it takes no amount and is not asked for one. A sample always has one;
+    nothing is listed by default."""
+    row = ((profile or {}).get("bench_checks") or {}).get(matrix) or {}
+    return (role or u"") not in (u"", u"Sample") and (role or u"").lower() in [
+        t.lower() for t in _types(row.get("no_portion"))]
 
 
 def read_matrix_factors(profile):
@@ -1539,9 +1735,22 @@ MATRIX_FACTORS = cf.Table(
 NOMINAL_AMOUNTS = cf.Table(
     id=u"nom", title=u"Nominal sample amount", base=("nominal_amounts",),
     columns=[cf.Field("amount", u"Amount", greater_than=0),
-             cf.Field("unit", u"Unit", kind=cf.CHOICE, choices=[(u"g", u"g"), (u"mL", u"mL")])],
+             cf.Field("unit", u"Unit", kind=cf.CHOICE, choices=[(u"g", u"g"), (u"mL", u"mL")]),
+             cf.Field("low", u"Accepted low", greater_than=0),
+             cf.Field("high", u"Accepted high", greater_than=0),
+             cf.Field("range_unit", u"Range unit", kind=cf.TEXT),
+             cf.Field("measured_by", u"Volume measured by", kind=cf.CHOICE, choices=list(MEASURED_BY)),
+             # what the bench records beyond the amount, per matrix, stored
+             # under bench_checks
+             cf.Field("water_added_ml", u"Water added (mL)", greater_than=0),
+             cf.Field("ph_low", u"pH low", minimum=0, maximum=14),
+             cf.Field("ph_high", u"pH high", minimum=0, maximum=14),
+             cf.Field("chlorine_check", u"Chlorine check", kind=cf.BOOL),
+             cf.Field("no_portion", u"No test portion for", kind=cf.TEXT,
+                      help=u"QC types that take no sample amount, separated by commas, for example MB, LRB.")],
     rows=nominal_amount_rows, read=read_nominal_amounts, write=write_nominal_amounts,
-    row_heading=u"Sample Type (core)")
+    check=_check_nominal, row_heading=u"Sample Type (core)")
+
 
 # ── Blank limits: the most each blank may hold, x RL ─────
 # A solvent blank (CCB) is reviewed on its chromatogram; with a limit entered
@@ -4019,7 +4228,8 @@ def check_cells_reported(profile):
 
 PROFILE_CHECKS = [((u"sur", u"ls", u"cmp"), check_profile), ((u"iso",), check_isomers),
                   ((u"ami", u"rl"), check_cells_reported),
-                  ((u"intg", u"intg_an"), check_integration)]
+                  ((u"intg", u"intg_an"), check_integration),
+                  ((u"nom", u"xbatch"), check_nominal_profile)]
 # Refusals of a tab's Save alone, never of an action: adding a standard
 # makes a surrogate linked to nothing, which the tab's next Save requires
 # linked; removing one never leaves a link missing that was not missing.

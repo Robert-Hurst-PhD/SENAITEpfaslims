@@ -9,7 +9,7 @@
 <body>
   <tal:t metal:fill-slot="header-title">Prepared Standards</tal:t>
   <tal:r metal:fill-slot="header-right">
-    <button type="button" class="btn-sm btn-primary" onclick="pfasOpenNew()">+ New Prepared Standard</button>
+    <button type="button" class="btn-sm btn-primary" onclick="pfasOpenNew()" tal:condition="not:view/read_only">+ New Prepared Standard</button>
   </tal:r>
 
   <div metal:fill-slot="content">
@@ -56,7 +56,7 @@
       <div class="pfas-empty" tal:condition="not:stds">
         <p class="pfas-empty-glyph"><svg class="pfas-ico" aria-hidden="true"><use href="#ico-prep-standards"/></svg></p>
         <p>No prepared standards recorded yet.</p>
-        <button type="button" class="btn btn-primary" onclick="pfasOpenNew()">
+        <button type="button" class="btn btn-primary" onclick="pfasOpenNew()" tal:condition="not:view/read_only">
           Record First Standard
         </button>
       </div>
@@ -87,7 +87,7 @@
                                       (u'Usage', 'href', u'%s/@@pfas-lot-usage?kind=prepared_standard&amp;uid=%s' % (context.absolute_url(), std['uid'])),
                                       (u'Certificate', 'href', u'%s/@@pfas-prep-standards?action=cert&amp;uid=%s' % (context.absolute_url(), std['uid']), {'blank': True}),
                                       (u'Print label', 'href', view.label_url(std), {'blank': True}),
-                                      (u'Request extension', 'href', u'%s/@@pfas-lot-extensions?lot=%s' % (view.portal_url(), std['uid'])),
+                                      (u'Request extension', 'href', u'%s/@@pfas-lot-extensions?lot=%s' % (view.portal_url(), std['uid'])) if not view.read_only() else None,
                                       (u'Mark emptied', 'form', u'ps-status-%s' % std['uid'], {'confirm': u'Mark this lot as emptied? It will no longer be offered in the lot pickers.', 'off': None if std.get('status') == 'active' else u'Only an active lot can be marked emptied, this one is %s' % std.get('status')}) if std.get('status') != 'exhausted' else None,
                                       (u'Reactivate', 'form', u'ps-status-%s' % std['uid'], {'note': u'Offer this lot in the lot pickers again'}) if std.get('status') == 'exhausted' else None)">
                 <td>
@@ -369,7 +369,7 @@
           <a class="btn btn-secondary" target="_blank" tal:attributes="href r/label_url">Print label</a>
           <a class="btn btn-secondary" target="_blank" tal:condition="r/labels_url" tal:attributes="href r/labels_url"
              tal:content="python:u'Print all %d labels' % len(r['sitting'])">Print all 7 labels</a>
-          <a class="btn btn-secondary" tal:attributes="href string:${view/portal_url}/@@pfas-lot-extensions?lot=${r/uid}">Request extension</a>
+          <a class="btn btn-secondary" tal:condition="not:view/read_only" tal:attributes="href string:${view/portal_url}/@@pfas-lot-extensions?lot=${r/uid}">Request extension</a>
           <span class="pfas-filterbar-spacer"></span>
           <a class="btn btn-secondary" tal:attributes="href string:${view/portal_url}/@@pfas-prep-standards">Close</a>
           <a class="btn btn-primary" target="_blank" tal:attributes="href r/cert_url">Print certificate</a>
@@ -378,7 +378,9 @@
     </div>
     </tal:rec>
 
-    <!-- ── New Prepared Standard: one sitting, made from its recipe ──── -->
+    <!-- ── New Prepared Standard: one sitting, made from its recipe; none
+         for a reader (perms.reads_only) ──── -->
+    <tal:new condition="not:view/read_only">
     <div id="psNewData" hidden="hidden" tal:attributes="data-new view/new_standard_json"></div>
     <div class="pfas-modal" id="psNew">
       <div class="pfas-modal-box is-wide" role="dialog" aria-modal="true" aria-labelledby="psNewTitle">
@@ -517,6 +519,7 @@
     <!-- Save opens the sign dialog; its Sign posts the form: a record is saved signed or not at all -->
     <div tal:define="esig view/make_esig"><metal:d use-macro="context/@@pfas-esig-macros/macros/sign_dialog" /></div>
     <script tal:attributes="src string:${view/portal_url}/++resource++senaite.pfas/prep_standard_new.js?v=${context/@@pfas-macros/asset_version}"></script>
+    </tal:new>
 
     <div class="pane-footer">
       <span>In-house prepared standards with full preparation parentage and auto-generated internal certificates</span>

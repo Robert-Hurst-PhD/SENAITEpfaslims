@@ -26,7 +26,7 @@
       <p class="bench-sub">
         <span tal:content="it/kind_label">Reagent</span>
         <tal:e condition="it/expiry">· expires <span tal:replace="it/expiry">2027-01-01</span></tal:e>
-        <tal:l condition="it/remaining_text">· <span tal:replace="it/remaining_text">3.5 L left</span></tal:l>
+        <tal:l condition="it/remaining_text">· <span tal:replace="it/remaining_text"></span></tal:l>
       </p>
     </section>
 

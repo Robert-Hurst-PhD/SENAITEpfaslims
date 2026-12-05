@@ -58,6 +58,11 @@ KINDS = [
     # SPE manifolds: each holds its own ports (spe_ports), offered at the
     # extraction stage that records the port each member was loaded on
     ("spe_manifold", u"SPE manifold"),
+    # bench equipment an extraction stage names: picked by unit, nothing daily
+    ("ph_meter", u"pH meter"),
+    ("stir_plate", u"Stir plate"),
+    ("centrifuge", u"Centrifuge"),
+    ("vortex", u"Vortex mixer"),
     ("other", u"Other"),
 ]
 KIND_KEYS = [k for k, _l in KINDS]
@@ -65,7 +70,8 @@ BALANCE_KINDS = ("balance_analytical", "balance_prep")
 # Kinds with no DAILY check: tracked by their due dates on the Equipment page,
 # not listed on the Daily Checklist.
 NOT_DAILY_KINDS = ("analytical", "pipette", "other", "saa", "thermometer", "ir_gun",
-                   "nitrogen_evaporator", "reference_thermometer", "homogeniser", "spe_manifold")
+                   "nitrogen_evaporator", "reference_thermometer", "homogeniser", "spe_manifold",
+                   "ph_meter", "stir_plate", "centrifuge", "vortex")
 SPE_MANIFOLD = "spe_manifold"
 FIELDS = ("kind", "cal_frequency_days", "correction_factor_required",
           "external_cert_required", "unit", "tolerance_pct", "correction_model")
@@ -203,6 +209,42 @@ def working_temps(raw):
         except (TypeError, ValueError):
             continue
     return out
+
+
+def measures_in(raw):
+    """The units an item measures in, each once, in the order given: from its
+    stored JSON list or a typed comma list ("g, \u00b5L")."""
+    import json
+    if isinstance(raw, (list, tuple)):
+        items = list(raw)
+    else:
+        text = (raw or u"")
+        text = text.strip() if hasattr(text, "strip") else u""
+        if not text:
+            return []
+        try:
+            items = json.loads(text)
+            if not isinstance(items, list):
+                items = [items]
+        except ValueError:
+            items = text.split(u",")
+    out = []
+    for x in items:
+        x = (x if isinstance(x, type(u"")) else (u"%s" % x)).strip()
+        if x and x not in out:
+            out.append(x)
+    return out
+
+
+def default_measures_in(kind):
+    """What an existing item of this kind measures in when the lab has named
+    nothing: a balance reads in grams, a pipette in microlitres, the rest
+    nothing."""
+    if kind in BALANCE_KINDS:
+        return [BALANCE_UNIT]
+    if kind == "pipette":
+        return [u"\u00b5L"]
+    return []
 
 
 def spe_ports(raw):

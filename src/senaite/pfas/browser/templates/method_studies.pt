@@ -357,7 +357,7 @@
                  tal:attributes="href string:${view/portal_url}/@@pfas-method-studies?id=${rec/id}&amp;evidence_file=1&amp;eid=${el/id}&amp;file=${fn}"
                  tal:content="fn">chromatogram.pdf</a>
             </div>
-            <form method="post" enctype="multipart/form-data" tal:condition="draft"
+            <form method="post" enctype="multipart/form-data" tal:condition="python:draft and not view.read_only()"
                   tal:attributes="action string:${view/portal_url}/@@pfas-method-studies?id=${rec/id}">
               <input tal:replace="structure context/@@authenticator/authenticator" />
               <input type="hidden" name="id" tal:attributes="value rec/id" />
@@ -414,7 +414,7 @@
             </tr>
           </tbody>
         </table>
-        <form method="post" enctype="multipart/form-data" tal:condition="draft"
+        <form method="post" enctype="multipart/form-data" tal:condition="python:draft and not view.read_only()"
               tal:attributes="action string:${view/portal_url}/@@pfas-method-studies?id=${rec/id}">
           <input tal:replace="structure context/@@authenticator/authenticator" />
           <input type="hidden" name="id" tal:attributes="value rec/id" />
@@ -445,7 +445,7 @@
         <h2 class="bench-h">Proficiency test</h2>
         <a class="btn-sm btn-secondary" target="_blank" tal:condition="pt/certificate|nothing"
            tal:attributes="href string:${view/portal_url}/@@pfas-method-studies?id=${rec/id}&amp;certificate=1">Certificate</a>
-        <form method="post" enctype="multipart/form-data" tal:condition="draft"
+        <form method="post" enctype="multipart/form-data" tal:condition="python:draft and not view.read_only()"
               tal:attributes="action string:${view/portal_url}/@@pfas-method-studies">
           <input tal:replace="structure context/@@authenticator/authenticator" />
           <input type="hidden" name="id" tal:attributes="value rec/id" />
@@ -491,7 +491,7 @@
 </tr>
           </tbody>
         </table>
-        <tal:d repeat="r view/replicate_rows">
+        <tal:d repeat="r python:[] if view.read_only() else view.replicate_rows()">
         <div class="pfas-modal" tal:attributes="id string:exclude-${repeat/r/index}">
           <div class="pfas-modal-box">
             <h2>Exclude <tal:i replace="r/injection">WS-1-LFB1</tal:i></h2>

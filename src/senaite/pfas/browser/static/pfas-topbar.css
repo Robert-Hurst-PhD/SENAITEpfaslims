@@ -294,9 +294,12 @@ body:not(.pfas-app) ol.breadcrumb > .breadcrumb-item.active > a.text-secondary {
   background: var(--frame); color: var(--on-frame); padding: var(--sp-2) var(--sp-3); }
 .pfas-skip:focus { left: var(--sp-2); top: var(--sp-2); }
 /* one visible focus ring everywhere: pages replaced the outline with a 1 px
-   border change below 3:1 (WCAG 1.4.11) */
+   border change below 3:1 (WCAG 1.4.11); a table row that opens or has a menu
+   takes the same ring from its cells (pfas-components.css), which no scroll box
+   clips and no pinned cell covers */
 .pfas-app a:focus-visible, .pfas-app button:focus-visible, .pfas-app input:focus-visible,
-.pfas-app select:focus-visible, .pfas-app textarea:focus-visible, .pfas-app [tabindex]:not(main):focus-visible,
+.pfas-app select:focus-visible, .pfas-app textarea:focus-visible,
+.pfas-app [tabindex]:not(main):not(tr[data-row-open], tr[data-row-dialog], tr[data-row-actions]):focus-visible,
 #pfas-topbar a:focus-visible, #pfas-topbar button:focus-visible, #pfas-topbar input:focus-visible {
   outline: 2px solid var(--s-dark) !important; outline-offset: 1px; }
 

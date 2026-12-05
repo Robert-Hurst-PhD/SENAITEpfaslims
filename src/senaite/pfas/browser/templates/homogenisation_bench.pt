@@ -65,6 +65,8 @@
           <input type="hidden" name="action" value="record" />
           <input type="hidden" name="open" tal:attributes="value row/uid" />
           <input type="hidden" value="on" tal:attributes="name string:sel__${row/uid}" />
+          <!-- a reader reads the record: main[data-readonly] (the view's read_only)
+               locks every box, and no Record is drawn -->
           <div class="pfas-cols-2">
             <label class="pfas-form-field">Technique used
               <select name="method" tal:define="mv python:view.method_value(row)">
@@ -109,7 +111,7 @@
             <span>Cleaned before use</span>
           </label>
           <div class="form-actions">
-            <button class="btn btn-primary" type="submit">Record</button>
+            <button class="btn btn-primary" type="submit" tal:condition="not:view/read_only">Record</button>
             <button class="btn btn-secondary" type="button" data-modal-close="data-modal-close">Cancel</button>
           </div>
         </form>

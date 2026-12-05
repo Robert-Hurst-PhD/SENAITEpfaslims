@@ -49,6 +49,10 @@ class PFASCoCView(ViewHelpers, BrowserView):
     field_macros = ViewPageTemplateFile("templates/field_receipt_panel.pt")
 
     def __call__(self):
+        from senaite.pfas.browser.perms import refuse_reader_post
+        refused = refuse_reader_post(api.get_portal(), self.request)
+        if refused is not None:
+            return refused
         flatten_form(self.request)
         self.errors, self.saved = [], u""
         f = self.request.form
@@ -69,11 +73,23 @@ class PFASCoCView(ViewHelpers, BrowserView):
         from senaite.pfas.browser.perms import is_staff
         return is_staff(api.get_portal())
 
+    def read_only(self):
+        """The page is drawn view-only: the inspector's role, a guest
+        account (perms.reads_only)."""
+        if not hasattr(self, "_read_only"):
+            from senaite.pfas.browser.perms import reads_only
+            self._read_only = reads_only(api.get_portal())
+        return self._read_only
+
     def may_receive(self):
         """Receiving changes records: a role that may change records, never
         the read-only inspector (the receipt page's own rule)."""
         from senaite.pfas.browser.perms import may_write
-        return may_write(api.get_portal())
+        return may_write(api.get_portal()) and not self.read_only()
+
+    def may_create(self):
+        """+ New CoC: anyone who may see the list, but a reader."""
+        return not self.read_only()
 
     def my_client(self):
         try:
@@ -94,7 +110,7 @@ class PFASCoCView(ViewHelpers, BrowserView):
 
     def can_edit(self):
         rec = self.record()
-        if rec is None or rec.get("origin") == cr.FIELD:
+        if rec is None or rec.get("origin") == cr.FIELD or self.read_only():
             return False
         return cr.may_edit(rec, self.is_staff(), self._own(rec))[0]
 
@@ -242,6 +258,40 @@ class PFASCoCView(ViewHelpers, BrowserView):
         # Sampled by starts empty: the person entering the CoC is not the
         # sampler unless they say so ("This is me")
         return dict((k, rec.get(k) or u"") for k in ce.HEADER_KEYS)
+
+    # ── a reader's CoC: every value as text ──────────────────────────────
+
+    READER_HEADER = ((u"project", u"Project"), (u"project_number", u"Project number"),
+                     (u"sampler", u"Sampled by"), (u"carrier", u"Carrier"),
+                     (u"tracking", u"Courier tracking number"))
+
+    def reader_header(self):
+        """[(label, text)] of the shipment, as a reader reads it."""
+        rec, h = self.record() or {}, self.header()
+        out = [(label, h.get(key) or u"\u2014") for key, label in self.READER_HEADER]
+        if rec.get("seals"):
+            out.append((u"Custody seals", rec.get("seals")))
+        if self.is_staff() and rec.get("contact_uid"):
+            names = dict(self.contacts(rec))
+            out.append((u"Client contact", names.get(rec.get("contact_uid")) or u"\u2014"))
+        return out
+
+    def reader_rows(self):
+        """The samples as text: client sample ID, its details in words,
+        matrix, sampled, method, field QC and the sample it is QC of."""
+        ch = self.choices()
+        types = dict(ch["sampletypes"])
+        methods = dict((m["id"], m["title"]) for m in ch["methods"])
+        out = []
+        for r in self.rows():
+            out.append({"client_sid": r.get("client_sid") or u"\u2014",
+                        "details": self.detail_summary(r),
+                        "matrix": types.get(r.get("sampletype")) or u"\u2014",
+                        "sampled": (r.get("sampled") or u"\u2014").replace(u"T", u" "),
+                        "method": methods.get(r.get("method")) or r.get("method") or u"\u2014",
+                        "field_qc": r.get("field_qc") or u"\u2014",
+                        "field_qc_of": r.get("field_qc_of") or u"\u2014"})
+        return out
 
     # ── actions ───────────────────────────────────────────────────────────
 

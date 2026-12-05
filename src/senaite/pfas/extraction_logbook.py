@@ -156,14 +156,133 @@ def spike_table(spike_rows, recorded):
     return out, []
 
 
+def per_sample(row):
+    """What one sample used of a lot row, as the stage recorded it
+    (qty_per with qty_unit, where the quantity was per sample): "5 mL". Empty
+    where the row records none or the quantity was for the worksheet."""
+    per, unit = row.get("qty_per"), row.get("qty_unit") or u""
+    if per in (None, u"") or (row.get("qty_basis") or u"member") != u"member":
+        return u""
+    return (u"%s %s" % (per, unit)).strip()
+
+
+BENCH_CHECK_KEYS = ((u"ph", u"pH"), (u"chlorine_primary", u"Chlorine, primary"),
+                    (u"chlorine_secondary", u"Chlorine, secondary"))
+
+
+def bench_check_rows(members, log):
+    """The pH and chlorine entries, long: [{sample, check, result}] in member
+    order. A chlorine result prints as its word."""
+    from senaite.pfas.member_checks import CHLORINE
+    words = dict(CHLORINE)
+    values = (log or {}).get("member_values") or {}
+    out = []
+    for m in members or []:
+        name = m.get("injection") or m.get("id") or u""
+        mine = values.get(name) or {}
+        for key, label in BENCH_CHECK_KEYS:
+            v = mine.get(key)
+            if v in (None, u""):
+                continue
+            out.append({"sample": u"%s" % name, "check": label,
+                        "result": u"%s" % v if key == u"ph" else words.get(v, u"%s" % v)})
+    return out
+
+
+def spikes_text(spikes):
+    """The spikes of one member as one cell: a lone role as its bare number,
+    several each under its role."""
+    spikes = dict(spikes or {})
+    if len(spikes) == 1:
+        return u"%s" % list(spikes.values())[0]
+    return u"; ".join(u"%s %s" % (role, v) for role, v in spikes.items())
+
+
+# the columns Review and Data Review draw for what was measured; a column no
+# row fills is left out, the sample and its amount never
+VIEW_COLUMNS = ((u"name", u"Sample ID"), (u"made_from", u"Made from"), (u"matrix", u"Matrix"),
+                (u"amount", u"Amount"), (u"measured_by_label", u"Measured by"),
+                (u"bottle_full_g", u"Full bottle (g)"), (u"bottle_empty_g", u"Empty bottle (g)"),
+                (u"water", u"Water (mL)"), (u"spikes", u"IS spike (\u00b5L)"),
+                (u"native_spike", u"Native spike (\u00b5L)"), (u"final_volume", u"Final volume (mL)"),
+                (u"spe_port", u"SPE port"), (u"note", u"Note"))
+ALWAYS = (u"name", u"amount")
+
+
+def measured_view(measured, stages=None, members=None, log=None):
+    """(columns, rows) of the measured table as drawn: columns [(key,
+    heading)], one per fixed column that some row fills and then one per
+    Reading after them (heading "Turbidity (NTU)"); rows [{key: text}]. The
+    amount carries its unit beside it, "236.4 mL", because the unit varies
+    by row."""
+    values = (log or {}).get("member_values") or {}
+    rows = []
+    for m in measured or []:
+        row = dict((k, u"%s" % (m.get(k) or u"")) for k, _h in VIEW_COLUMNS)
+        row["spikes"] = spikes_text(m.get("spikes"))
+        row["amount"] = (u"%s %s" % (m.get("amount") or u"", m.get("amount_unit") or u"")).strip()
+        for key, _head, _stage in reading_columns(stages, members, log):
+            row[key] = u"%s" % ((values.get(row["name"]) or {}).get(key) or u"")
+        rows.append(row)
+    columns = [(k, h) for k, h in VIEW_COLUMNS if k in ALWAYS or any(r[k] for r in rows)]
+    for key, head, _stage in reading_columns(stages, members, log):
+        columns.append((key, head))
+    return columns, rows
+
+
+def reading_columns(stages, members, log):
+    """[(column key, heading, stage name)] of every Reading the stages define
+    that a member holds a value for, in stage then element order. The key is
+    reading:<name>, as member_values stores it; the heading carries the unit,
+    "Turbidity (NTU)"."""
+    from senaite.pfas.member_record import READING_PREFIX
+    values = (log or {}).get("member_values") or {}
+    names = [m.get("injection") or m.get("id") or u"" for m in members or []]
+    out = []
+    for sc in stages or []:
+        for rdg in sc.get("readings") or []:
+            key = READING_PREFIX + u"%s" % rdg.get("name")
+            if any((values.get(n) or {}).get(key) not in (None, u"") for n in names):
+                label = u"%s" % (rdg.get("label") or rdg.get("name"))
+                if rdg.get("unit"):
+                    label = u"%s (%s)" % (label, rdg["unit"])
+                out.append((key, label, u"%s" % (sc.get("name") or u"")))
+    return out
+
+
+def reading_rows(stages, members, log):
+    """The Readings, long: [{sample, stage, reading, value}]. The value
+    carries its unit, "12.4 NTU", because the unit varies by Reading."""
+    from senaite.pfas.member_record import READING_PREFIX
+    values = (log or {}).get("member_values") or {}
+    out = []
+    for sc in stages or []:
+        for rdg in sc.get("readings") or []:
+            key = READING_PREFIX + u"%s" % rdg.get("name")
+            for m in members or []:
+                name = m.get("injection") or m.get("id") or u""
+                v = (values.get(name) or {}).get(key)
+                if v in (None, u""):
+                    continue
+                out.append({"sample": u"%s" % name, "stage": u"%s" % (sc.get("name") or u""),
+                            "reading": u"%s" % (rdg.get("label") or rdg.get("name")),
+                            "value": (u"%s %s" % (v, rdg.get("unit") or u"")).strip()})
+    return out
+
+
 def logbook_data(batch_id, batch_title, session, profile, generated, spike_rows=None,
-                 extracted=None, dilution_rows=None, fullname=None):
+                 extracted=None, dilution_rows=None, fullname=None, members=None, log=None):
     """Everything the logbook prints, as plain data. `spike_rows`: the
     extraction record's batch QC as spike rows (sample_id, spike_of, spike_amount, spike_unit,
     logged_by, logged_at, qc_type), printed first in the spikes. `extracted`:
     roster(members, sample_rows=None, ports=None) -- what the batch extracted. `fullname`: a user id
     to the person's name (a stored name, from before the finaliser was kept
-    as a user id, comes back as it is); the finaliser is printed by name."""
+    as a user id, comes back as it is); the finaliser is printed by name. `members` and `log` (the
+    extraction record's members and its samples rows, member values and
+    ports): the tables of what was measured, the bench checks and the
+    Readings, each empty without them."""
+    from senaite.pfas import stage_plan
+    from senaite.pfas.extraction_review import criteria_lines, measured_table
     session, profile = session or {}, profile or {}
     method_name = profile.get("display_name") or session.get("method_id") or u""
     from senaite.pfas.stage_plan import stages_for
@@ -192,6 +311,9 @@ def logbook_data(batch_id, batch_title, session, profile, generated, spike_rows=
                           sorted((sd.get("equipment_sns") or {}).items())],
             "reagents": [cells(r) for r in rows if not r["consumable"]],
             "consumables": [cells(r) for r in rows if r["consumable"]],
+            # what the method sets for one sample, in the order of the two lists above
+            "per_sample": {"reagents": [per_sample(r["row"]) for r in rows if not r["consumable"]],
+                           "consumables": [per_sample(r["row"]) for r in rows if r["consumable"]]},
             # what the deviation note had to explain
             "warnings": [_text(w) for w in sd.get("warnings") or []],
             # the stage's checks the chemist ticked (stage editor)
@@ -231,8 +353,13 @@ def logbook_data(batch_id, batch_title, session, profile, generated, spike_rows=
                    (u"Started", _stamp(session.get("started_at"))),
                    (u"Finalised", _stamp(session.get("finalized_at"))),
                    (u"Finalised by", finaliser),
+                   (u"Extraction form", _text(stage_plan.form_words(session))),
                    (u"PDF Generated", generated)],
         "extracted": list(extracted or []),
+        "measured": measured_table(session, members, log) if members else [],
+        "bench_checks": bench_check_rows(members, log),
+        "readings": reading_rows(stages_config, members, log),
+        "criteria": criteria_lines(session),
         "dilutions": dilutions(dilution_rows),
         "summary": summary, "details": details, "spikes": spikes, "pedigree": pedigree,
         # a spike with no lot or volume recorded is listed with what needed
