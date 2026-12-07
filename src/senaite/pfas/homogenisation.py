@@ -16,6 +16,13 @@ The method "none" (not homogenised: a liquid mixed by inversion, a sample
 taken as it is) is always offered; the lab cannot remove it. A sample whose
 method is blank is treated as not requested.
 
+The request "client" (homogenised by the client: the sample arrives already
+homogenised) is offered wherever a sample's request is chosen (the CoC, the
+sample's own field), never as a matrix default and never as what the lab
+records doing. Such a sample is not offered on the homogenisation bench and
+never counts as the lab's homogenisation; the extraction record and the
+batch record say it arrived homogenised by the client.
+
 Pure helpers first; the storage helpers import Plone lazily. Python 2.7 and 3.
 """
 from __future__ import absolute_import, unicode_literals
@@ -29,6 +36,11 @@ RECORD_KEY = "senaite.pfas.homogenisation"
 
 NONE_ID = u"none"
 NONE_TITLE = u"Not homogenised"
+CLIENT_HOMOGENISED = u"client"
+CLIENT_TITLE = u"Homogenised by the client"
+# ids and titles no technique of the lab may take
+RESERVED_IDS = (NONE_ID, CLIENT_HOMOGENISED)
+RESERVED_TITLES = (NONE_TITLE, CLIENT_TITLE)
 
 # offered to type over on the setup page, never saved by itself
 STARTER_TITLES = (u"IKA mill", u"Cryogrinder")
@@ -42,7 +54,7 @@ def slug(title, taken):
     """A stable id for a new method: never reused, never the reserved one."""
     base = re.sub(r"[^a-z0-9]+", u"-", (title or u"").lower()).strip(u"-") or u"method"
     sid, n = base, 2
-    while sid in taken or sid == NONE_ID:
+    while sid in taken or sid in RESERVED_IDS:
         sid, n = u"%s-%d" % (base, n), n + 1
     return sid
 
@@ -53,7 +65,7 @@ def parse_methods(rows, existing):
     changes only the title, so every sample naming it still does); a row
     with no title and no id is ignored. Returns (methods, errors)."""
     known = dict((m["id"], m) for m in existing or [] if m.get("id"))
-    taken = set(known) | set([NONE_ID])
+    taken = set(known) | set(RESERVED_IDS)
     out, errors, titles = [], [], set()
     for r in rows or []:
         title = (r.get("title") or u"").strip()
@@ -63,11 +75,11 @@ def parse_methods(rows, existing):
         if not title:
             errors.append(u"A technique needs a name (it can be retired instead).")
             continue
-        if title.lower() in titles or title.lower() == NONE_TITLE.lower():
+        if title.lower() in titles or title.lower() in [t.lower() for t in RESERVED_TITLES]:
             errors.append(u"Two techniques are named “%s”." % title)
             continue
         titles.add(title.lower())
-        if mid not in known:
+        if mid not in known or mid in RESERVED_IDS:
             mid = slug(title, taken)
             taken.add(mid)
         out.append({"id": mid, "title": title,
@@ -76,17 +88,21 @@ def parse_methods(rows, existing):
     # a method the page did not send is kept, retired: samples name it
     sent = set(m["id"] for m in out)
     for mid, m in known.items():
-        if mid not in sent and mid != NONE_ID:
+        if mid not in sent and mid not in RESERVED_IDS:
             out.append(dict(m, active=False))
     return out, errors
 
 
-def choices(methods, current=u""):
-    """[(id, title)] for a picker: "none" first, then the active methods,
-    and the current value even when retired (so it is never lost)."""
+def choices(methods, current=u"", requests=False):
+    """[(id, title)] for a picker: "none" first, then (for a sample's
+    request, `requests`) "Homogenised by the client", then the active
+    methods, and the current value even when retired (so it is never lost).
+    A matrix default and a lab record never offer the client's choice."""
     out = [(NONE_ID, NONE_TITLE)]
+    if requests:
+        out.append((CLIENT_HOMOGENISED, CLIENT_TITLE))
     for m in methods or []:
-        if m.get("id") and m["id"] != NONE_ID and (m.get("active", True) or m["id"] == current):
+        if m.get("id") and m["id"] not in RESERVED_IDS and (m.get("active", True) or m["id"] == current):
             out.append((m["id"], m.get("title") or m["id"]))
     return out
 
@@ -94,6 +110,8 @@ def choices(methods, current=u""):
 def title_of(methods, mid):
     if mid == NONE_ID:
         return NONE_TITLE
+    if mid == CLIENT_HOMOGENISED:
+        return CLIENT_TITLE
     for m in methods or []:
         if m.get("id") == mid:
             return m.get("title") or mid
@@ -178,10 +196,24 @@ def latest(records):
     return (records or [None])[-1]
 
 
+def lab_homogenises(method):
+    """True when a requested method is one the lab carries out: not blank,
+    not "none", not homogenised by the client."""
+    return bool(method) and method not in RESERVED_IDS
+
+
+def on_bench(req, records):
+    """True when the homogenisation bench lists the sample: something is
+    recorded, or a method the lab carries out is requested. A sample not
+    requested, not homogenised, or homogenised by the client before it
+    arrived is not the bench's."""
+    return bool(records) or lab_homogenises((req or {}).get("method"))
+
+
 def awaiting(req, records):
-    """True when a sample still needs homogenising: a method other than
-    "none" is requested and nothing is recorded."""
-    return bool((req or {}).get("method")) and req["method"] != NONE_ID and not records
+    """True when a sample still needs homogenising: a method the lab carries
+    out is requested and nothing is recorded."""
+    return lab_homogenises((req or {}).get("method")) and not records
 
 
 def _shown_at(at):
@@ -203,13 +235,17 @@ def stage_rows(samples, methods):
         rec = latest(records) or {}
         want = req.get("method") or u""
         warning = u""
+        done = title_of(methods, rec.get("method")) if rec else u""
+        if not rec and want == CLIENT_HOMOGENISED:
+            # it arrived homogenised: the record says so, the lab did nothing
+            done = CLIENT_TITLE
         if awaiting(req, records):
             warning = u"%s: no homogenisation recorded (%s requested)" % (sid, title_of(methods, want))
         out.append({
             "sample_id": sid,
             "requested": title_of(methods, want) if want else u"",
             "composite": composite_line(req.get("composite"), req.get("units"), req.get("description")),
-            "method": title_of(methods, rec.get("method")) if rec else u"",
+            "method": done,
             "unit": rec.get("unit_name") or u"",
             "units_combined": rec.get("units_combined"),
             "by": rec.get("by") or u"", "at": _shown_at(rec.get("at")),
@@ -251,7 +287,7 @@ def homogenised_titles():
     try:
         brains = api.search({"portal_type": "SampleType"}, "senaite_catalog_setup")
         return sorted(api.safe_unicode(api.get_title(b)) for b in brains
-                      if type_default(api.get_object(b)) not in (u"", NONE_ID))
+                      if lab_homogenises(type_default(api.get_object(b))))
     except Exception as exc:                                # noqa: BLE001
         logging.getLogger("senaite.pfas.homogenisation").warning("homogenised matrices: %s", exc)
         return None

@@ -107,11 +107,20 @@
       permission="zope2.View"
       />
 
-  <!-- The system tour: ten stops through the lab's work, for staff and the inspector -->
+  <!-- The client tour: eleven steps of the client's journey, for staff and the inspector -->
   <browser:page
       name="pfas-tour"
       for="*"
       class=".tour_view.PFASTourView"
+      permission="zope2.View"
+      layer="senaite.pfas.interfaces.ISenaitePFASLayer"
+      />
+
+  <!-- A step's picture for the client tour: a known step's file only, else 404 -->
+  <browser:page
+      name="pfas-tour-image"
+      for="*"
+      class=".tour_image.PFASTourImageView"
       permission="zope2.View"
       layer="senaite.pfas.interfaces.ISenaitePFASLayer"
       />

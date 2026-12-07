@@ -5,9 +5,6 @@
       xmlns:metal="http://xml.zope.org/namespaces/metal">
 <head>
   <title metal:fill-slot="title">System tour</title>
-  <tal:extras metal:fill-slot="head-extra">
-  <link rel="stylesheet" tal:attributes="href string:${context/portal_url}/++resource++senaite.pfas/pfas-tour.css?v=${context/@@pfas-macros/asset_version}" />
-  </tal:extras>
 </head>
 <body>
   <tal:t metal:fill-slot="header-title">System tour</tal:t>
@@ -15,17 +12,15 @@
   <tal:r metal:fill-slot="header-right"><tal:h define="hid string:system-tour"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></tal:r>
 
   <div metal:fill-slot="content">
-  <div class="page-body pfas-tour" tal:define="ic context/@@pfas-icons; nb view/neighbours; stop view/current">
+  <div class="page-body pfas-tour" data-step-keys="data-step-keys" tal:define="nb view/neighbours; step view/current">
 
-    <nav aria-label="Tour stops">
+    <nav class="pfas-tour-steps" aria-label="Tour steps">
       <ol class="pfas-tour-rail">
         <li tal:repeat="r view/rail" tal:attributes="class string:pfas-tour-step is-${r/state}">
           <a class="btn-sm btn-secondary pfas-tour-link"
-             tal:attributes="href r/url; aria-current python:'step' if r['state'] == 'now' else None;
-                             aria-label string:Stop ${r/n}, ${r/title}, ${r/state}">
-            <tal:i replace="structure python:ic.svg(r['icon'], r['title'], state=r['state'], size='lg', hidden=True)" />
+             tal:attributes="href r/url; aria-current python:'step' if r['state'] == 'now' else None">
             <span class="pfas-tour-n" tal:content="r/n">1</span>
-            <span class="pfas-tour-name" tal:content="r/title">Chain of custody</span>
+            <span class="pfas-tour-name" tal:content="r/title">Plan the project with us</span>
           </a>
         </li>
       </ol>
@@ -33,32 +28,79 @@
 
     <article class="pfas-card pfas-tour-stop" aria-labelledby="pfas-tour-title">
       <div class="pfas-tour-head">
-        <tal:i replace="structure python:ic.svg(stop['icon'], stop['title'], size='xl', hidden=True)" />
         <div>
-          <div class="pfas-tour-count" tal:content="string:Stop ${nb/n} of ${nb/of}">Stop 1 of 10</div>
-          <h2 class="pfas-section-title" id="pfas-tour-title" tal:content="stop/title">Chain of custody</h2>
+          <div class="pfas-tour-count" tal:content="string:Step ${step/n} of ${step/of}">Step 1 of 11</div>
+          <h2 class="pfas-section-title" id="pfas-tour-title" tal:content="step/title">Plan the project with us</h2>
+        </div>
+        <a class="btn-sm btn-secondary" tal:condition="step/real_url"
+           tal:attributes="href step/real_url">Open the real page</a>
+      </div>
+      <p class="pfas-tour-lead" tal:content="step/lead"></p>
+
+      <div tal:define="shot step/shot" tal:attributes="class python:'pfas-tour-body' + (' is-phone' if step['phone'] else '')">
+        <div class="pfas-tour-pic">
+          <div class="pfas-tour-shot" data-tour-shot="data-tour-shot">
+            <div class="pfas-tour-frame" tal:condition="shot">
+              <svg class="pfas-tour-pic-svg" role="img" xmlns="http://www.w3.org/2000/svg" aria-labelledby="pfas-tour-alt"
+                   tal:attributes="viewBox shot/viewbox; width shot/width; height shot/height">
+                <title id="pfas-tour-alt" tal:content="shot/alt">A picture of the page</title>
+                <image class="pfas-tour-img" x="0" y="0" tal:attributes="href shot/src; width shot/width; height shot/height" />
+                <g tal:repeat="b shot/boxes" class="pfas-tour-mark" tal:attributes="data-box b/n">
+                  <rect class="pfas-tour-box" rx="6" tal:attributes="x b/x; y b/y; width b/w; height b/h" />
+                  <rect class="pfas-tour-dot" tal:attributes="x b/mx; y b/my; width b/ms; height b/ms; rx b/mrx" />
+                  <text class="pfas-tour-num" text-anchor="middle" aria-hidden="true"
+                        tal:attributes="x b/cx; y b/ty; font-size b/fs" tal:content="b/n">1</text>
+                </g>
+              </svg>
+            </div>
+            <p class="pfas-tour-missing" tal:condition="not:shot">The picture for this step isn't available yet.</p>
+          </div>
+          <div class="pfas-tour-tools" tal:condition="shot">
+            <button type="button" class="btn-sm btn-secondary" data-modal-open="pfas-tour-full">Full size</button>
+          </div>
+        </div>
+        <ol class="pfas-tour-notes">
+          <li tal:repeat="t step/texts">
+            <button type="button" class="pfas-tour-note" tal:condition="shot" tal:attributes="data-tour-box t/n">
+              <span class="pfas-tour-badge" aria-hidden="true" tal:content="t/n">1</span>
+              <span tal:content="t/text"></span>
+            </button>
+            <span class="pfas-tour-note" tal:condition="not:shot">
+              <span class="pfas-tour-badge" aria-hidden="true" tal:content="t/n">1</span>
+              <span tal:content="t/text"></span>
+            </span>
+          </li>
+        </ol>
+
+        <div class="pfas-modal" id="pfas-tour-full" tal:condition="shot">
+          <div class="pfas-modal-box is-picture">
+            <h2 tal:content="step/title">Plan the project with us</h2>
+            <div class="pfas-tour-full">
+              <div class="pfas-tour-frame is-natural">
+                <svg class="pfas-tour-pic-svg" role="img" xmlns="http://www.w3.org/2000/svg" aria-labelledby="pfas-tour-full-alt"
+                     tal:attributes="viewBox shot/viewbox; width shot/width; height shot/height">
+                  <title id="pfas-tour-full-alt" tal:content="shot/alt">A picture of the page</title>
+                  <image class="pfas-tour-img" x="0" y="0" tal:attributes="href shot/src; width shot/width; height shot/height" />
+                  <g tal:repeat="b shot/boxes" class="pfas-tour-mark">
+                    <rect class="pfas-tour-box" rx="6" tal:attributes="x b/x; y b/y; width b/w; height b/h" />
+                    <rect class="pfas-tour-dot" tal:attributes="x b/mx; y b/my; width b/ms; height b/ms; rx b/mrx" />
+                    <text class="pfas-tour-num" text-anchor="middle" aria-hidden="true"
+                          tal:attributes="x b/cx; y b/ty; font-size b/fs" tal:content="b/n">1</text>
+                  </g>
+                </svg>
+              </div>
+            </div>
+            <div class="form-actions">
+              <button type="button" class="btn btn-secondary" data-modal-close="data-modal-close">Close</button>
+            </div>
+          </div>
         </div>
       </div>
-      <p tal:repeat="line stop/lines" tal:content="line"></p>
-      <p class="pfas-tour-caption" tal:condition="stop/caption" tal:content="stop/caption"></p>
-
-      <ul class="pfas-tour-targets">
-        <li tal:repeat="t stop/targets">
-          <a class="btn-sm btn-secondary" tal:condition="t/ok"
-             tal:attributes="href t/url" tal:content="t/label">Destination</a>
-          <tal:u condition="not:t/ok">
-            <button type="button" class="btn-sm btn-secondary" disabled="disabled"
-                    tal:attributes="aria-describedby t/dom" tal:content="t/label">Destination</button>
-            <span class="pfas-tour-why" tal:attributes="id t/dom"
-                  tal:content="string:Unavailable. ${t/why}">Unavailable.</span>
-          </tal:u>
-        </li>
-      </ul>
     </article>
 
     <div class="pfas-tour-nav">
-      <a class="btn-sm btn-secondary" tal:condition="nb/prev" tal:attributes="href nb/prev">Previous stop</a>
-      <a class="btn-sm btn-secondary" tal:condition="nb/next" tal:attributes="href nb/next">Next stop</a>
+      <a class="btn-sm btn-secondary" data-step-prev="data-step-prev" tal:condition="nb/prev" tal:attributes="href nb/prev">Back</a>
+      <a class="btn-sm btn-primary" data-step-next="data-step-next" tal:condition="nb/next" tal:attributes="href nb/next">Next</a>
     </div>
 
   </div>

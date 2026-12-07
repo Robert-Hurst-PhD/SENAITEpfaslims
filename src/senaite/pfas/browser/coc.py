@@ -210,7 +210,7 @@ class PFASCoCView(ViewHelpers, BrowserView):
         self._choices = {
             "sampletypes": _setup("SampleType"), "points": _setup("SamplePoint"),
             "containers": _setup("SampleContainer"), "preservations": _setup("SamplePreservation"),
-            "methods": methods, "homogenisation": hg.choices(hg.load_methods(portal)),
+            "methods": methods, "homogenisation": hg.choices(hg.load_methods(portal), requests=True),
             "field_qc": cr.FIELD_QC_TYPES}
         return self._choices
 

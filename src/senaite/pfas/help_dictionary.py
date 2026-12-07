@@ -1849,21 +1849,24 @@ ENTRIES = [
          ("The button every section's header ends in", P + "help_dictionary.py", "def help_button(entry_id)"),
      ]},
     {"id": "system-tour", "term": "The system tour",
-     "text": "The tour walks a visitor through the lab's work in ten stops: chain of custody, "
-             "receipt and temperatures, the worksheet and extraction log, run import and peak "
-             "review, the QC and Data Review gates, method profiles, the certificate and its "
-             "report levels, the EDD, data integrity and the client portal. Each stop says in "
-             "two lines what it shows, and it opens the page for it. If your role can't open a "
-             "stop's page, the stop is shown as unavailable and says why. The tour script can "
-             "point a stop's page at one worksheet, sample or certificate, so a demo shows real "
-             "records. The tour is for laboratory staff and the read-only inspector, never for "
-             "clients. Taking it doesn't change anything.",
+     "text": "The tour walks a visitor through the client's side of the lab's work in eleven steps. "
+             "It starts with the project and its field plan, then covers bottle kits, the phone in "
+             "the field, a sample that wasn't planned, the chain of custody and receipt. It ends "
+             "with the client portal, the release checks, the certificate and the client's own EDD "
+             "codes. Each step is a picture of a real page of this site with numbered boxes over "
+             "what the client fills in or reads, and one sentence for each box. The Left and Right "
+             "keys move between steps. A step whose picture hasn't been taken yet says so. Where "
+             "your role may open the page itself, the step offers Open the real page. The pictures "
+             "are taken by the lab's capture script, which can't save anything on the site. The "
+             "tour is for laboratory staff and the read-only inspector, never for clients. Taking "
+             "it doesn't change anything.",
      "where": [("System tour", "@@pfas-tour")],
      "who": "bench",
      "effects": [
-         ("Who is shown the tour", P + "tour.py", "def visible_to(roles)"),
-         ("A path under the site only", P + "tour.py", "def clean_path(text)"),
-         ("An unavailable stop and its reason", P + "tour.py", "def availability("),
+         ("Who is shown the tour", P + "client_tour.py", "def visible_to(roles)"),
+         ("A picture is drawn only when it matches its step", P + "client_tour.py", "def capture(key, folder=None, steps=None)"),
+         ("Only a known step's picture is read from the disk", P + "client_tour.py", "def image_path(key, folder=None, steps=None)"),
+         ("Open the real page only where you may open it", P + "client_tour.py", "def shown(step, index, total, cap, base, may_open)"),
      ]},
     # ── Review: the warnings ──────────────────────────────────────────────
     {"id": "warnings-strip", "term": "The warnings strip",

@@ -100,7 +100,7 @@ class HomogenisationVocabulary(object):
             current = (field.get(instance) or u"") if field is not None else u""
         except AttributeError:
             pass
-        items = [(u"", u"")] + hg.choices(hg.load_methods(api.get_portal()), current)
+        items = [(u"", u"")] + hg.choices(hg.load_methods(api.get_portal()), current, requests=True)
         return DisplayList(items)
 
     def isFlat(self):

@@ -1,0 +1,342 @@
+{
+  "_about": [
+    "The client tour (@@pfas-tour): eleven steps, each a page of the site photographed by tools/tour/capture.py",
+    "with numbered boxes over what the client fills in or reads. Text only in the voice of docs/WRITING.md, and",
+    "generic: no lab, client, state or institution name. A page is a path under the site; {demo:<key>} is filled",
+    "at capture time from the tour's demo register (client_tour.REGISTER_KEYS). A selector is a Playwright",
+    "selector; on a PDF page it is text=<words> on the first page. 'click' runs before 'type', in order, a",
+    "'right:' click opening an element's own menu; typed values are never submitted. 'also' holds up to two more",
+    "pages of the same step, drawn under the first. 'height' is the browser's height for a tall page. 'blocked'",
+    "names the views a step is known to call by a request other than GET (still aborted by the capture)."
+  ],
+  "steps": [
+    {
+      "key": "plan",
+      "title": "Plan the project with the lab",
+      "lead": "Your project holds the plan you agreed with the lab, with the analyses for each sample type. The lab sets your report level on your account.",
+      "account": "client",
+      "viewport": "desktop",
+      "page": "@@pfas-client-project?project={demo:project}&tab=overview",
+      "boxes": [
+        {
+          "selector": "button[data-tab=field]",
+          "text": "The Field plan tab holds your sample points and what to measure at each one."
+        },
+        {
+          "selector": ".pfas-fp-card",
+          "text": "This is your project, with its code and its status."
+        }
+      ],
+      "also": [
+        {
+          "page": "@@pfas-client-project?project={demo:project}&tab=field",
+          "height": 1500,
+          "boxes": [
+            {
+              "selector": "section.pfas-fp-sec:has(h3:text-is(\"Analyses to request\"))",
+              "text": "You choose the analysis for each sample type here. The bottles and their preservation follow from it."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "field-plan",
+      "title": "Your field plan",
+      "lead": "You set your own sample points, and the sampling dates are agreed with the lab when the plan is set up.",
+      "account": "client",
+      "viewport": "desktop",
+      "height": 2700,
+      "page": "@@pfas-client-project?project={demo:project}&tab=field",
+      "boxes": [
+        {
+          "selector": "section.pfas-fp-sec:has(h3:text-is(\"Field measurements\"))",
+          "text": "Each measurement can carry the lower range of your meter, which the field EDD needs."
+        },
+        {
+          "selector": "section.pfas-fp-sec:has(h3:text-is(\"Sample points\"))",
+          "text": "Each sample point carries the ID the regulator knows it by."
+        },
+        {
+          "selector": "section.pfas-fp-sec:has(h3:text-is(\"Field staff\"))",
+          "text": "Your field staff are the people who may record samples on the phone."
+        }
+      ]
+    },
+    {
+      "key": "kits",
+      "title": "The lab plans your bottle kits",
+      "lead": "The lab plans a kit from your field plan, with a client sample ID for each bottle.",
+      "account": "staff",
+      "viewport": "desktop",
+      "page": "@@pfas-field-kit?client={demo:client}&project={demo:project}&action=preview",
+      "boxes": [
+        {
+          "selector": "table.pfas-table >> nth=0",
+          "text": "The lab plans the bottles from the sample points in your field plan."
+        },
+        {
+          "selector": "table.pfas-table >> nth=1",
+          "text": "The field QC your plan asks for goes into the kit too."
+        },
+        {
+          "selector": "table.pfas-table >> nth=2",
+          "text": "Each bottle gets its own client sample ID, with its point and analysis."
+        }
+      ],
+      "below": 6
+    },
+    {
+      "key": "field",
+      "title": "In the field",
+      "lead": "A phone page picks the nearest sample point by GPS and fills in what the plan already knows.",
+      "account": "field",
+      "viewport": "phone",
+      "page": "@@pfas-sampling",
+      "click": [
+        "button[data-act=start]"
+      ],
+      "boxes": [
+        {
+          "selector": "button[data-act=point] >> nth=0",
+          "text": "The phone puts the sample point nearest to you first, with how far away it is."
+        }
+      ],
+      "also": [
+        {
+          "page": "@@pfas-sampling",
+          "height": 2000,
+          "click": [
+            "button[data-act=start]",
+            "button[data-act=point] >> nth=0",
+            "button[data-act=sample]"
+          ],
+          "boxes": [
+            {
+              "selector": ".smp-bar",
+              "text": "The point and the collection time are filled in for you."
+            },
+            {
+              "selector": "button[data-act=pick][aria-pressed=true] >> nth=0",
+              "text": "The defaults from your field plan come already chosen."
+            },
+            {
+              "selector": ".smp-card:has(.smp-lbl:text-is(\"What the EDD needs\"))",
+              "text": "The phone shows what the EDD still needs before you save the sample."
+            }
+          ]
+        }
+      ],
+      "blocked": [
+        "@@pfas-sampling-sync"
+      ]
+    },
+    {
+      "key": "off-plan",
+      "title": "Something that wasn't in the plan",
+      "lead": "On the phone, New point here adds a sample point where you stand, and its sample joins the same trip. You can also send it on a separate chain of custody.",
+      "account": "field",
+      "viewport": "phone",
+      "page": "@@pfas-sampling",
+      "click": [
+        "button[data-act=start]"
+      ],
+      "boxes": [
+        {
+          "selector": "button[data-act=newpoint]",
+          "text": "New point here makes a new sample point at your GPS position."
+        }
+      ],
+      "also": [
+        {
+          "page": "@@pfas-sampling",
+          "click": [
+            "button[data-act=start]",
+            "button[data-act=newpoint]"
+          ],
+          "boxes": [
+            {
+              "selector": ".smp-card:has(.smp-lbl:text-is(\"New point\"))",
+              "text": "A new point needs registering with the regulator before its results reach the EDD."
+            }
+          ]
+        }
+      ],
+      "blocked": [
+        "@@pfas-sampling-sync"
+      ]
+    },
+    {
+      "key": "coc",
+      "title": "Tell the lab what you need",
+      "lead": "Each sample names its sample type and analysis. It also says whether you homogenised it yourself or want the lab to do it.",
+      "account": "client",
+      "viewport": "desktop",
+      "page": "@@pfas-coc?coc={demo:coc_draft}",
+      "boxes": [
+        {
+          "selector": "select[name=r__0__sampletype]",
+          "text": "Each sample names its sample type."
+        },
+        {
+          "selector": "tr:has(input[name=r__0__sampled]) span.pfas-date-wrap",
+          "text": "You give the date and time each sample was collected."
+        },
+        {
+          "selector": "select[name=r__0__method]",
+          "text": "You choose the analysis you want for each sample."
+        }
+      ],
+      "also": [
+        {
+          "page": "@@pfas-coc?coc={demo:coc_draft}",
+          "click": [
+            "right:td:has(select[name=r__0__method])",
+            "text=Sample details >> visible=true"
+          ],
+          "type": [
+            {
+              "selector": "select[data-detail=homogenisation]",
+              "value": "client"
+            }
+          ],
+          "boxes": [
+            {
+              "selector": "select[data-detail=homogenisation]",
+              "text": "Choose Homogenised by the client when you send it already homogenised, or leave the homogenising to the lab."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "receipt",
+      "title": "Receipt",
+      "lead": "The lab records the temperature on arrival against the method's range. You get a receipt with a tracking number for each sample.",
+      "account": "staff",
+      "viewport": "desktop",
+      "page": "@@pfas-coc-receive?coc={demo:coc_received}",
+      "boxes": [
+        {
+          "selector": "table.pfas-table >> nth=0",
+          "text": "Each sample's temperature on arrival is checked against the range its method allows."
+        }
+      ],
+      "also": [
+        {
+          "page": "@@pfas-receipt?coc={demo:coc_received}",
+          "boxes": [
+            {
+              "selector": "table.pfas-table >> nth=0",
+              "text": "Your receipt gives each sample a tracking number and a QR code."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "follow",
+      "title": "Follow your samples",
+      "lead": "Your portal lists every sample with its status and its certificates.",
+      "account": "client",
+      "viewport": "desktop",
+      "height": 2300,
+      "page": "@@pfas-track",
+      "boxes": [
+        {
+          "selector": "table.pfas-table >> nth=0",
+          "text": "Each of your samples is listed with its status."
+        },
+        {
+          "selector": "section.trk-section:has(#trk-certs-h)",
+          "text": "Your issued certificates are listed here, ready to download."
+        },
+        {
+          "selector": "form:has(input.search-input)",
+          "text": "Anyone with a tracking number can follow a sample here without signing in."
+        }
+      ]
+    },
+    {
+      "key": "quality",
+      "title": "How the lab makes sure the data is right",
+      "lead": "Every batch passes the same release checks before a certificate is issued, from the chain of custody and the extraction record to the instrument report. The system judges some checks itself, and a person reviews and signs off the rest.",
+      "account": "staff",
+      "viewport": "desktop",
+      "height": 1000,
+      "page": "@@pfas-data-review?batch_id={demo:worksheet}",
+      "boxes": [
+        {
+          "selector": ".cl-card:has(.cl-card-title:text-is(\"Chain of Custody\"))",
+          "text": "A person reviews a check like this one, and the record keeps who did it and when."
+        },
+        {
+          "selector": ".cl-card:has(.cl-card-title:text-is(\"Reagent/Standard Traceability\"))",
+          "text": "The system judges a check like this one from the batch's own records."
+        }
+      ],
+      "show": ".cl-grid",
+      "real_page": "@@pfas-data-review?batch_id={demo:worksheet}"
+    },
+    {
+      "key": "certificate",
+      "title": "Your certificate",
+      "lead": "The lab sets your report level, from the results alone up to the results with their QC and calibration. It can differ from one sample to the next.",
+      "account": "staff",
+      "viewport": "desktop",
+      "page": "{demo:certificate}",
+      "boxes": [
+        {
+          "selector": "text=Certificate tier",
+          "text": "Your report level is printed on every certificate."
+        },
+        {
+          "selector": "text=MDL RL MCL",
+          "text": "Each result is shown with its detection and reporting limits and the regulatory limit it is compared with."
+        },
+        {
+          "selector": "text=Key",
+          "text": "The key explains each qualifier on your results."
+        }
+      ]
+    },
+    {
+      "key": "edd",
+      "title": "Your data, your codes",
+      "lead": "Your EDD keeps the standard columns. The lab puts your own codes into your copy of the format, such as the qualifier a flag produces, your site and sample point codes and your method codes.",
+      "account": "staff",
+      "viewport": "desktop",
+      "page": "{demo:client_path}/@@pfas-edd-client-config",
+      "boxes": [
+        {
+          "selector": "label.pfas-form-field:has([name=edd_profile])",
+          "text": "This is your own copy of the EDD format."
+        },
+        {
+          "selector": "label.pfas-form-field:has([name=field_project_site])",
+          "text": "Your site code goes into every row of your EDD."
+        }
+      ],
+      "also": [
+        {
+          "page": "@@pfas-edd-config?profile={demo:edd_profile}&tab=qualifiers",
+          "boxes": [
+            {
+              "selector": "tr:has(input[value=\"B\"])",
+              "text": "Each of the lab's qualifiers is given your own code here."
+            }
+          ]
+        },
+        {
+          "page": "@@pfas-edd-config?profile={demo:edd_profile}&tab=methods",
+          "boxes": [
+            {
+              "selector": "label.pfas-form-field:has([name=FDA_32PFAS__test_code])",
+              "text": "Each method is given your own method code here."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -6292,9 +6292,68 @@
     if (window.addEventListener) { window.addEventListener("resize", function () { pins(doc); }); }
   }
 
+  /* A step-by-step page ([data-step-keys], the client tour): the Left and
+     Right keys follow its Back ([data-step-prev]) and Next
+     ([data-step-next]) buttons, unless the key is typed into a field. */
+  /* What a key does on a step-by-step page: "prev", "next", "close" (the
+     tour's own Full size dialog, on Escape) or null. With any dialog open
+     the arrows stay in it, so a picture at full size is scrolled, never
+     left for the next step. Only the tour's dialog closes on Escape here:
+     the shared dialogs may hold unsaved entries, so Escape is not given to
+     them all. */
+  function stepKeyAction(key, typing, dialogOpen, tourDialogOpen) {
+    if (key === "Escape") { return tourDialogOpen ? "close" : null; }
+    if (typing || dialogOpen) { return null; }
+    return key === "ArrowLeft" ? "prev" : key === "ArrowRight" ? "next" : null;
+  }
+  function initStepKeys(root) {
+    var pager = root.querySelector ? root.querySelector("[data-step-keys]") : null;
+    if (!pager || pager.__pfasKeys) { return; }
+    pager.__pfasKeys = true;
+    doc.addEventListener("keydown", function (e) {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) { return; }
+      var t = e.target, tag = t && t.tagName ? t.tagName.toLowerCase() : "";
+      var typing = tag === "input" || tag === "textarea" || tag === "select" || !!(t && t.isContentEditable);
+      var tour = doc.getElementById("pfas-tour-full");
+      var act = stepKeyAction(e.key, typing, !!doc.querySelector(".pfas-modal.open"),
+                              !!(tour && tour.classList.contains("open")));
+      if (act === "close") { e.preventDefault(); tour.classList.remove("open"); return; }
+      var go = act ? pager.querySelector(act === "prev" ? "[data-step-prev]" : "[data-step-next]") : null;
+      if (go && go.href) { e.preventDefault(); window.location.href = go.href; }
+    });
+  }
+
+
+  /* The client tour's sentences ([data-tour-box="n"]): each is a button that
+     scrolls the step's picture ([data-tour-shot]) to its numbered box and
+     lights the box and itself, so a box below the fold is one press away. */
+  function initTourNotes(root) {
+    var notes = root.querySelectorAll ? root.querySelectorAll("button[data-tour-box]") : [];
+    Array.prototype.forEach.call(notes, function (b) {
+      if (b.__pfasTour) { return; }
+      b.__pfasTour = true;
+      b.addEventListener("click", function () {
+        var body = b.closest(".pfas-tour-body"), shot = body && body.querySelector("[data-tour-shot]");
+        var mark = shot && shot.querySelector('.pfas-tour-mark[data-box="' + b.getAttribute("data-tour-box") + '"]');
+        if (!mark) { return; }
+        Array.prototype.forEach.call(body.querySelectorAll(".is-lit"), function (e) { e.classList.remove("is-lit"); });
+        mark.classList.add("is-lit");
+        b.classList.add("is-lit");
+        var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        var top = mark.getBoundingClientRect().top - shot.getBoundingClientRect().top + shot.scrollTop - 24;
+        var left = mark.getBoundingClientRect().left - shot.getBoundingClientRect().left + shot.scrollLeft - 24;
+        if (shot.scrollTo) { shot.scrollTo({ top: Math.max(0, top), left: Math.max(0, left), behavior: calm ? "auto" : "smooth" }); }
+        else { shot.scrollTop = Math.max(0, top); }
+        if (shot.scrollIntoView) { shot.scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" }); }
+      });
+    });
+  }
+
   function init(root) {
     root = root || doc;
     picks(root);
+    initTourNotes(root);
+    initStepKeys(root);
     pins(root);
     lockReadOnly(root);
     initUnsaved();
@@ -6525,7 +6584,7 @@
   }
   window.PFAS = window.PFAS || {};
   /* range, picker, num: one control drawn where init() does not reach (a drawer, outside the content area) */
-  window.PFAS.components = { readOnly: { page: readOnlyPage, lock: lockReadOnly, rowActions: rowActions, tile: tileSpec }, muteIf: applyMuteIf, esc: esc, labToday: labToday, labelListSearch: labelListSearch, stripCue: stripCue, init: init, enhance: enhance, theme: theme, drawer: drawer, placePill: placePill, seg: initSeg, wrapTables: wrapTables, sheet: sheet,
+  window.PFAS.components = { stepKeyAction: stepKeyAction, readOnly: { page: readOnlyPage, lock: lockReadOnly, rowActions: rowActions, tile: tileSpec }, muteIf: applyMuteIf, esc: esc, labToday: labToday, labelListSearch: labelListSearch, stripCue: stripCue, init: init, enhance: enhance, theme: theme, drawer: drawer, placePill: placePill, seg: initSeg, wrapTables: wrapTables, sheet: sheet,
                              range: initRange, picker: initPicker, num: makeNum, fields: houseFields, initNavTiles: initNavTiles, resetNavTiles: resetNavTiles,
                              tables: initTables, alignBoxes: alignBoxes, initColResize: initColResize, initScrollCue: initScrollCue, switchWord: switchWord,
                              hscroll: { init: initHScroll, railBox: railBox, autoSpeed: autoSpeed, scroller: scroller,

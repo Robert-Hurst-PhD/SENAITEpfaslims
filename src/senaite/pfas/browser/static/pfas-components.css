@@ -2728,3 +2728,57 @@ td img.pfas-core-img { display: none; }
 .pfas-table.is-kv th, .pfas-table.is-kv td { border-bottom: 1px solid var(--s-border); }
 .pfas-table.is-kv tr:last-child th, .pfas-table.is-kv tr:last-child td { border-bottom: 1px solid var(--s-border); }
 .pfas-table.is-kv tbody th { width: 30%; text-align: left; }
+
+/* ── The client tour (@@pfas-tour): a list of steps, one step at a time, a
+   frozen picture of the page with numbered boxes over it (shape and number,
+   never colour alone) and one sentence per box beside it, under it on a
+   phone. The picture scrolls inside its own box; the page never scrolls
+   sideways. ── */
+.pfas-tour-rail { display: flex; flex-wrap: wrap; gap: var(--sp-2); list-style: none; margin: 0 0 var(--sp-4); padding: 0; }
+a.pfas-tour-link { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 44px; }
+.pfas-tour-step.is-now a.pfas-tour-link { border-color: var(--s-primary-dk); background: var(--s-success-lt); font-weight: var(--fw-strong); }
+.pfas-tour-n { display: inline-flex; align-items: center; justify-content: center; min-width: 1.6em; height: 1.6em;
+  border-radius: var(--radius); border: 1px solid currentColor; font-size: var(--fs-xs); }
+.pfas-tour-stop { padding: var(--sp-5); margin-bottom: var(--sp-4); min-width: 0; }
+.pfas-tour-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap; }
+.pfas-tour-head .pfas-section-title { margin: 0; }
+.pfas-tour-count { font-size: var(--fs-sm); color: var(--text-muted); }
+.pfas-tour-lead { margin: var(--sp-3) 0 var(--sp-4); }
+.pfas-tour-body { display: grid; grid-template-columns: minmax(0, 1fr) 18rem; gap: var(--sp-5); align-items: start; }
+.pfas-tour-body.is-phone { grid-template-columns: minmax(0, 26rem) minmax(16rem, 1fr); }
+.pfas-tour-pic { min-width: 0; }
+.pfas-tour-shot { min-width: 0; max-height: 75vh; overflow: auto; border: 1px solid var(--s-border); border-radius: 8px; background: var(--s-bg-alt); }
+.pfas-tour-tools { display: flex; justify-content: flex-end; margin-top: var(--sp-2); }
+/* the picture and its marks are one SVG (the picture an <image>): drawn to
+   the column's width here, at its own size in the Full size dialog */
+.pfas-tour-frame { position: relative; }
+.pfas-tour-pic-svg { display: block; width: 100%; height: auto; }
+/* the marks sit on a picture of a light page in either theme: the frame's
+   ink, which is dark in both themes, with its light text */
+.pfas-tour-box { fill: none; stroke: var(--s-dark); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.pfas-tour-dot { fill: var(--s-dark); stroke: var(--on-frame); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.pfas-tour-num { fill: var(--on-frame); font-weight: var(--fw-heading); font-family: inherit; }
+.pfas-tour-missing { margin: 0; padding: var(--sp-5); color: var(--text-muted); }
+.pfas-tour-notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+.pfas-tour-note { display: flex; align-items: flex-start; gap: var(--sp-3); width: 100%; padding: var(--sp-2);
+  border: 1px solid transparent; border-radius: var(--radius); background: none; color: inherit; font: inherit;
+  text-align: left; }
+button.pfas-tour-note { cursor: pointer; }
+button.pfas-tour-note:hover { border-color: var(--s-border); }
+button.pfas-tour-note:focus-visible { outline: 2px solid var(--s-focus-ring); outline-offset: 2px; }
+button.pfas-tour-note.is-lit { border-color: var(--s-dark); background: var(--s-bg-alt); }
+.pfas-tour-mark.is-lit .pfas-tour-box { stroke-width: 5; fill: var(--s-dark); fill-opacity: .08; }
+/* the picture at its own size, in the shared dialog, scrolling both ways */
+.pfas-modal-box.is-picture { width: auto; max-width: 96vw; }
+.pfas-tour-full { overflow: auto; max-height: 72vh; }
+.pfas-tour-frame.is-natural { display: inline-block; }
+.pfas-tour-frame.is-natural .pfas-tour-pic-svg { width: auto; height: auto; max-width: none; }
+.pfas-tour-badge { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.8em; height: 1.8em;
+  border-radius: var(--radius); background: var(--s-info-text); color: var(--s-bg); font-weight: var(--fw-heading); font-size: var(--fs-sm); }
+.pfas-tour-nav { display: flex; gap: var(--sp-3); flex-wrap: wrap; }
+@media (max-width: 900px) {
+  .pfas-tour-body, .pfas-tour-body.is-phone { grid-template-columns: minmax(0, 1fr); }
+  .pfas-tour-stop { padding: var(--sp-4); }
+  .pfas-tour-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .pfas-tour-shot { max-height: 70vh; }
+}

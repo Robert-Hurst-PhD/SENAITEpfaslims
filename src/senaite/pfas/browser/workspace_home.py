@@ -80,11 +80,11 @@ def front_page_for(roles, staff_roles, field_flags=None):
 
 
 def guest_landing(roles, guest):
-    """Where a shared guest account starts: the system tour, when its roles
+    """Where a shared guest account starts: the client tour, when its roles
     may see the tour (a guest client may not, and keeps the tracker). None
     for every other account, which keeps its role's landing."""
-    from senaite.pfas import tour
-    return u"@@pfas-tour" if guest and tour.visible_to(roles) else None
+    from senaite.pfas import client_tour
+    return u"@@pfas-tour" if guest and client_tour.visible_to(roles) else None
 
 
 def client_landing(roles, field_flags):

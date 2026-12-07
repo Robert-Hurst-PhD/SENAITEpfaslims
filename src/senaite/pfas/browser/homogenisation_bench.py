@@ -74,7 +74,7 @@ class PFASHomogenisationView(ReaderMixin, ViewHelpers, GateMixin, BrowserView):
             s = api.get_object(brain)
             req = hg.sample_request(s)
             records = hg.load_records(s)
-            if not req["method"] or (req["method"] == hg.NONE_ID and not records):
+            if not hg.on_bench(req, records):
                 continue
             st = s.getSampleType()
             last = hg.latest(records) or {}

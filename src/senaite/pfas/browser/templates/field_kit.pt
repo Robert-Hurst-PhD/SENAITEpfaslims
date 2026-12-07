@@ -89,7 +89,7 @@
             <tr tal:repeat="r view/preview">
               <td tal:content="r/client_sample_id">WELL-01-01</td><td tal:content="r/title">WELL-01</td>
               <td tal:content="python:r['field_qc'].replace('_', ' ') if r['field_qc'] != 'normal' else u'-'">-</td>
-              <td tal:content="r/method">EPA_537_1</td>
+              <td tal:content="python:dict((m['id'], m['title']) for p in view.points() for m in p['methods']).get(r['method'], r['method'])">EPA 537.1 Drinking Water</td>
               <td tal:content="python:u', '.join(x for x in (r['container'], r['preservation']) if x) or u'-'">250 mL</td>
             </tr>
             <tr tal:condition="not:view/preview"><td colspan="5">Plan at least one sample.</td></tr>
