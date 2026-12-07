@@ -36,7 +36,7 @@ from senaite.pfas.browser.view_helpers import ViewHelpers
 logger = logging.getLogger("senaite.pfas.extraction_forms")
 
 NOT_SIGNED = u"Not signed"
-NO_FORM = u"No extraction form: release is not held for this method"
+NO_FORM = u"There's no extraction form, so release isn't held for this method"
 FIX_FIRST = u"Fix the problems first"
 NOTHING_TO_ISSUE = u"No changes to issue"
 RESTORE_FIRST = u"Restore the form first"
@@ -705,7 +705,7 @@ class ExtractionFormView(_Address, GateMixin, BrowserView):
         if revision is not None:
             return u"%s, read only" % fd.revision_words(entry["id"], revision["rev"])
         newest = ef.newest(entry)
-        return u"Draft of rev %d" % (newest + 1) if newest else u"Draft: no revision issued yet"
+        return u"Draft of rev %d" % (newest + 1) if newest else u"Draft, with no revision issued yet"
 
     @staticmethod
     def lock_rows(locks, definition):
@@ -818,7 +818,7 @@ class ExtractionFormView(_Address, GateMixin, BrowserView):
             logger.warning("cross checks not read", exc_info=True)
         out.extend(ef.issue_warnings(portal, st["method_id"], st["definition"], st["profile"]))
         if not st["ever_issued"]:
-            out.append(u"Made from the method's stages as they are: make the stage changes you want before issuing")
+            out.append(u"Made from the method's stages as they are. Make the stage changes you want before you issue it")
         return out
 
     def issue_esig(self):

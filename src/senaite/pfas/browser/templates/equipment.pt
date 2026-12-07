@@ -14,7 +14,7 @@
   <div metal:fill-slot="content">
   <div class="page-body" tal:define="rows view/rows">
 
-    <p class="form-note">Each item is a SENAITE instrument; its type sets what it owes. <tal:h define="hid string:equipment-types"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
+    <p class="form-note">Each item is a SENAITE instrument, and its type sets what it owes. <tal:h define="hid string:equipment-types"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
 
     <p class="form-note" tal:condition="not:rows">No equipment yet.</p>
 
@@ -45,7 +45,7 @@
               <div class="cf-hint" tal:condition="i/due" tal:content="string:due ${i/due}"></div>
             </tal:i>
             <tal:n condition="not:i">
-              <span class="cf-hint">No frequency: set on its type</span>
+              <span class="cf-hint">No frequency yet. Set it on the equipment type</span>
             </tal:n>
             <div tal:condition="r/daily">
               <span class="cf-hint" tal:content="string:Daily check: ${r/daily_label}">Daily</span>

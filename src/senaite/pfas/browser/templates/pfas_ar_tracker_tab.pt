@@ -27,7 +27,7 @@
 
     <!-- No tracking number yet -->
     <div class="pfas-muted" tal:condition="not:info/tracking_number">
-      No tracking number yet: one is issued when the sample is received.
+      No tracking number yet. One is issued when the sample is received.
     </div>
   </div>
 

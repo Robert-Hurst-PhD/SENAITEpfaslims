@@ -24,11 +24,11 @@
         <span tal:condition="python:ip['status'] != 'refused'" tal:content="python:u'%s, attempt %s (%s). %s' % (ip['file'], ip['attempts'], ip['error'], u'Upload the run again.' if ip['status'] == 'failed' else u'The worker tries again shortly.')">x</span></li>
     </ul>
     <div class="alert alert-success" tal:condition="view/built">
-      Run built and saved to the worksheet&#8217;s manifest — download the worklist below.
+      The run is built and saved to the worksheet&#8217;s manifest. Download the worklist below.
     </div>
     <div class="alert alert-error" tal:define="w request/form/warn|nothing" tal:condition="w" tal:content="w">warning</div>
 
-    <p class="pfas-lead is-narrow" tal:condition="view/selected_batch">The run follows the worksheet: its method&rsquo;s extraction log supplies the samples. Choose the analyst and confirm them.</p>
+    <p class="pfas-lead is-narrow" tal:condition="view/selected_batch">The run follows the worksheet, and its method&rsquo;s extraction log supplies the samples. Choose the analyst and confirm the samples.</p>
     <p class="pfas-lead is-narrow" tal:condition="not:view/selected_batch">Pick the worksheet to build a run for.</p>
 
     <!-- a chosen worksheet: the filter bar switches to another; its blank
@@ -64,7 +64,7 @@
           </tr>
         </tbody>
       </table>
-      <p class="pfas-empty" tal:condition="python:ready == []">No worksheet is ready to build: one is listed once its extraction is finalized.
+      <p class="pfas-empty" tal:condition="python:ready == []">No worksheet is ready to build. A worksheet is listed here once its extraction is finalised.
         <a class="btn-sm btn-secondary" tal:attributes="href string:${view/portal_url}/@@pfas-extraction-guide">Extraction Guide</a></p>
       <p class="pfas-muted" tal:condition="python:ready is None">Could not list the worksheets.</p>
     </div>
@@ -78,7 +78,7 @@
           </tr>
         </tbody>
       </table>
-      <p class="pfas-empty" tal:condition="python:going == []">No run is in progress: a built run is listed until its results and dilutions are in.</p>
+      <p class="pfas-empty" tal:condition="python:going == []">No run is in progress. A built run stays listed until its results and dilutions are in.</p>
       <p class="pfas-muted" tal:condition="python:going is None">Could not list the worksheets.</p>
     </div>
     <!-- every other open worksheet: its extraction's state and why it is
@@ -187,7 +187,7 @@
             </script>
           </div>
           <p tal:condition="not:ctx/rows" class="pfas-banner is-warn">
-            No samples found: complete the extraction log, or add sample names below.
+            No samples were found. Complete the extraction log, or add sample names below.
           </p>
 
           <form method="post" id="build"
@@ -207,7 +207,7 @@
                 </select>
                 <tal:empty tal:condition="not:staff">
                   <input type="text" name="initials" id="initials" maxlength="4" class="pfas-input is-upper"/>
-                  <span class="pfas-hint">No analysts: add Lab Contacts in
+                  <span class="pfas-hint">There are no analysts yet. Add lab contacts in
                     <a class="btn-sm btn-secondary" tal:attributes="href string:${view/portal_url}/bika_setup/bika_labcontacts">SENAITE setup</a>
   </span>
                 </tal:empty>
@@ -338,7 +338,7 @@
             <span tal:content="python:view.method_name(m.get('method_id'))">FDA</span> ·
             CCV/<span tal:content="m/ccv_interval">6</span>
           </span>
-          <a class="btn btn-primary is-end" title="The run in the instrument software's sample-list format: import it on the LC-MS PC"
+          <a class="btn btn-primary is-end" title="The run in the instrument software's sample-list format. Import it on the LC-MS PC."
              tal:attributes="href string:${view/portal_url}/@@pfas-run-builder?action=download_masslynx&batch_id=${m/batch_id}">
             Load Injection List to LC-MS/MS
           </a>
@@ -348,7 +348,7 @@
           </a>
           <tal:h define="hid string:sequence-export"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h>
         </h3>
-        <p class="pfas-note-sm">The LIMS does not send the run to the instrument: load the instrument sample list on its computer.</p>
+        <p class="pfas-note-sm">The LIMS doesn't send the run to the instrument. Load the instrument sample list on the instrument's computer.</p>
         <p class="pfas-note-sm" tal:condition="m/loaded|nothing">Loaded on the instrument by
           <b tal:content="m/loaded/by">INI</b>,
           <span tal:content="python:view.lab_at(m['loaded'].get('at'), m['loaded'].get('at'))"></span>.</p>
@@ -385,7 +385,7 @@
     <div id="step-3" tal:condition="view/selected_batch"
          tal:attributes="class python:'pfas-card is-spaced pfas-pane' + (' is-active' if view.active_step() == '3' else '')">
       <h3>3 &#183; Import results <tal:h define="hid string:import-profiles"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></h3>
-      <p class="pfas-note-sm">After the run, upload the instrument&rsquo;s results export; it is read with the instrument&rsquo;s active Import Studio layout.</p>
+      <p class="pfas-note-sm">After the run, upload the instrument&rsquo;s results export. It's read with the instrument&rsquo;s active Import Studio layout.</p>
       <form method="post" enctype="multipart/form-data" class="rb-upload" tal:condition="not:view/read_only"
             tal:attributes="action string:${view/portal_url}/@@pfas-run-builder">
         <input type="hidden" name="action" value="upload_export"/>

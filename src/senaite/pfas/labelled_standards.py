@@ -104,7 +104,7 @@ def check(profile, keywords=None):
             errors.append("%s cannot be linked to itself." % kw)
         elif ref and (_cmp.is_composite(profile, ref) or _cmp.is_id(ref)):
             # a composite is never a link target: its members each carry their own
-            errors.append("%s: link it to an internal standard, not a composite." % kw)
+            errors.append("Link %s to an internal standard, not a composite." % kw)
         elif ref and ref not in g:
             errors.append("%s is linked to %s, which this method does not use: "
                           "add %s, or change the link." % (kw, ref, ref))

@@ -54,8 +54,8 @@ import re
 COMPOUND = "[compound]"          # the column a group / block heading becomes
 # a choice's options are short names; what each means is its hint
 LAYOUTS = (("long", "Long"), ("wide", "Wide"), ("blocks", "Blocks"))
-LAYOUT_HINTS = {"long": "One header row; a row per injection and compound.",
-                "wide": "Two header rows; a block of columns per compound.",
+LAYOUT_HINTS = {"long": "One header row, with a row per injection and compound.",
+                "wide": "Two header rows, with a block of columns per compound.",
                 "blocks": "One block of rows per compound, after any preamble."}
 DELIMITERS = (("auto", "Detect"), ("comma", "Comma"), ("tab", "Tab"),
               ("semicolon", "Semicolon"), ("pipe", "Vertical bar"))
@@ -594,8 +594,8 @@ def match(profiles, text_head, instrument_uid=""):
         if len(top) == 1:
             return top[0][1]
         raise LayoutRefused(
-            "The file fits %d import layouts equally well (%s): make their columns or "
-            "instruments differ in Import Studio." % (
+            ("The file fits %d import layouts equally well (%s). Make their columns or instruments differ in "
+             "Import Studio.") % (
                 len(top), ", ".join(x[1].get("name") or x[1].get("id") for x in top)))
     if near:
         near.sort(key=lambda x: (-x[2]["matched"], x[2]["unmatched"], x[0][0]))

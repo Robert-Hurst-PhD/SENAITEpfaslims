@@ -87,7 +87,7 @@
           <thead><tr><th>Removed</th><th>Which</th></tr></thead>
           <tbody>
             <tr tal:repeat="r dr/removes"><td tal:content="python:r[0]">what</td><td tal:content="python:r[1]">which</td></tr>
-            <tr><td>Configuration History</td><td>The deletion is recorded; earlier changes are kept</td></tr>
+            <tr><td>Configuration History</td><td>The deletion is recorded, and earlier changes are kept</td></tr>
           </tbody>
         </table>
         <form method="post" class="form-actions" action="@@pfas-method-profile-edit">
@@ -360,7 +360,7 @@
             </tal:w>
             <div class="mp-qc-view" tal:omit-tag="python:ed['id'] != 'qc-ed-windows'">
             <tal:w condition="python:ed['id'] == 'qc-ed-windows'">
-              <p class="pane-intro">The window each analyte gets in each matrix, from the tiers; click a cell to see what sets it or to set it there.</p>
+              <p class="pane-intro">The window each analyte gets in each matrix, from the tiers. Click a cell to see what sets it, or to set it there.</p>
               <tal:g replace="structure view/windows_box" />
             </tal:w>
             <!-- the window grid's own editors: its sheet tools and every
@@ -443,7 +443,7 @@
            matrix shares in its heading row ───────────────────────────── -->
       <div class="pfas-pane" id="pane-matrices">
         <div><!-- a wide grid: the full content width -->
-          <p class="pane-intro">All matrices holds the ranges every matrix shares; each matrix holds its own values.</p>
+          <p class="pane-intro">All matrices holds the ranges every matrix shares, and each matrix holds its own values.</p>
           <div class="alert alert-warn" tal:define="sc view/storage_conflicts" tal:condition="sc">
             Storage ranges that clash:
             <ul><li tal:repeat="w sc" tal:content="w">unit</li></ul></div>
@@ -516,7 +516,7 @@
           <details class="pfas-sec" data-sec="run_template">
             <summary><span class="pfas-sec-t">Run template</span><span class="pfas-sec-s" tal:content="python:view.section_summary('run_template')"></span><tal:h define="hid python:view.section_help('run_template')"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></summary>
             <div class="pfas-sec-b">
-              <p class="pane-intro">The Run Builder builds every run of this method from it. One run sequence; drag to reorder.</p>
+              <p class="pane-intro">The Run Builder builds every run of this method from this one run sequence. Drag to reorder it.</p>
         <div id="rb-tpl-form">
           <!-- saved with the profile from this tab's own form (profile_form.apply_loose) -->
           <input type="hidden" name="run_template_present" value="1" form="section-run"/>
@@ -562,8 +562,8 @@
 
           <p class="pfas-note-sm">
             A <b>CCV</b> is inserted every
-            <span tal:content="python:rte['ccv']">6</span> injections, the CCV frequency on QC criteria;
-            each one pushes the later positions back.
+            <span tal:content="python:rte['ccv']">6</span> injections, the CCV frequency on QC criteria.
+            Each one pushes the later positions back.
           </p>
 
         </div>
@@ -711,7 +711,7 @@
           <details class="pfas-sec" data-sec="stages">
             <summary><span class="pfas-sec-t">Extraction stages</span><span class="pfas-sec-s" tal:content="python:view.section_summary('stages')"></span><tal:h define="hid python:view.section_help('stages')"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></summary>
             <div class="pfas-sec-b" tal:define="stages_json view/extraction_stages_json">
-              <p class="pane-intro"><span tal:condition="not:view/form_issued">Each worksheet&#8217;s guided extraction follows these stages; drag a stage to reorder.</span>
+              <p class="pane-intro"><span tal:condition="not:view/form_issued">Each worksheet&#8217;s guided extraction follows these stages. Drag a stage to reorder it.</span>
                 <span tal:condition="view/form_issued">The issued extraction form sets the stages.</span>
                 <a class="btn-sm btn-secondary" id="stage-form-edit" tal:condition="view/form_issued"
                    tal:attributes="href view/form_url">Edit in Extraction Forms</a></p>
@@ -913,7 +913,7 @@
           <details class="pfas-sec" data-sec="names">
             <summary><span class="pfas-sec-t">Method &amp; names</span><span class="pfas-sec-s" tal:content="python:view.section_summary('names')"></span><tal:h define="hid python:view.section_help('names')"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></summary>
             <div class="pfas-sec-b">
-              <p class="pane-intro">What this method and its checks are called. Naming only: a check is judged by its role in the Run Builder, never by its name.</p>
+              <p class="pane-intro">What this method and its checks are called. A check is judged by its role in the Run Builder, never by its name.</p>
               <div class="cf-settings">
                 <div class="cf-label"><label for="display_name">Display name</label></div>
                 <div class="cf-control">

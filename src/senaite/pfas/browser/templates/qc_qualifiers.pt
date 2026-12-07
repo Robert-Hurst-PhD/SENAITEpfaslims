@@ -22,7 +22,8 @@
          What a certificate says when a QC criterion fails. Report
          configuration, so it belongs on the report editor.
          ─────────────────────────────────────────────────────────────────── -->
-    <p class="form-note">A failed QC criterion qualifies the result with the code below or holds it; control-material failures always hold. Edit draft wording before issuing. <tal:h define="hid string:qualified-release"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
+    <p class="form-note">When a QC check fails, the result either gets the qualifier code below or is held. A failed control material always holds the result. <tal:h define="hid string:qualified-release"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
+    <p class="form-note">You can edit the wording while it's still a draft.</p>
 
     <form method="post" id="qc-qualifiers-form"
           tal:attributes="action string:${view/portal_url}/@@pfas-qc-qualifiers">

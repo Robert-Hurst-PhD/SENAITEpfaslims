@@ -13,7 +13,7 @@
               tal:define="msg view/message; token context/@@authenticator/token; info view/info">
     <div class="alert alert-success" tal:condition="python: msg[0]" tal:content="python: msg[0]">ok</div>
     <div class="alert alert-error" tal:condition="python: msg[1]" tal:content="python: msg[1]">error</div>
-    <p class="pfas-banner" tal:condition="view/guest">A shared guest account: it changes nothing. <tal:h define="hid string:read-only-accounts"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
+    <p class="pfas-banner" tal:condition="view/guest">This is a shared guest account. You can look at everything, but you can't change anything. <tal:h define="hid string:read-only-accounts"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
 
     <section class="bench-block">
       <h2 class="bench-h" tal:content="info/fullname">AN1</h2>
@@ -22,9 +22,9 @@
         <tal:c condition="info/credentials"> &middot; <span tal:replace="info/credentials">B.Sc.</span></tal:c>
         <span class="badge badge-active" tal:condition="view/is_director">Laboratory Director</span>
       </p>
-      <p class="bench-sub">Signed in as <strong tal:content="view/userid">an1</strong>; roles:
+      <p class="bench-sub">Signed in as <strong tal:content="view/userid">an1</strong>. Your roles:
         <span tal:replace="python: u', '.join(view.role_titles()) or u'none'">Analyst</span>.
-        Job title, credentials and what you may sign are set by a manager on People &amp; Roles.</p>
+        A manager sets your job title, credentials and what you may sign on People &amp; Roles.</p>
       <p class="bench-sub">May sign documents as:
         <strong tal:content="python: u', '.join(view.sign_titles(info['sign_as'])) or u'nothing yet'">Preparer</strong></p>
     </section>
@@ -33,20 +33,20 @@
       <h2 class="bench-h">Signature</h2>
       <p class="bench-sub" tal:condition="python:view.guest() and not info['has_contact']">No signature.</p>
       <p class="alert alert-warning rt-line" tal:condition="python:not info['has_contact'] and not view.guest()">
-        Your account is not linked to a Lab Contact yet, so there is nowhere to keep a signature:
-        ask a manager on People &amp; Roles.</p>
+        Your account isn't linked to a lab contact yet, so there's nowhere to keep a signature.
+        Ask a manager to link it on People &amp; Roles.</p>
       <tal:has condition="python:info['has_contact'] and not view.guest()">
         <img class="staff-sig staff-sig-lg" alt="Your signature" tal:condition="info/signature"
              tal:attributes="src info/signature" />
-        <p class="bench-sub" tal:condition="not:info/signature">No signature yet. It is printed beside your
-          name on the documents you prepare, review or authorize.</p>
+        <p class="bench-sub" tal:condition="not:info/signature">You haven't added a signature yet. It's printed beside your
+          name on the documents you prepare, review or authorise.</p>
         <form method="post" enctype="multipart/form-data" class="rt-form"
               tal:attributes="action string:${view/portal_url}/@@pfas-my-profile">
           <input type="hidden" name="_authenticator" tal:attributes="value token" />
           <input type="hidden" name="action" value="upload_my_signature" />
           <input type="file" name="signature" accept="image/png,image/jpeg" aria-label="Signature picture" />
           <button class="btn-sm btn-primary" type="submit">Upload signature</button>
-          <span class="cf-hint">PNG or JPEG, up to 512 KB; dark ink on white.</span>
+          <span class="cf-hint">Use a PNG or JPEG of up to 512 KB, with dark ink on white.</span>
         </form>
         <form method="post" class="rt-form" tal:condition="info/signature"
               tal:attributes="action string:${view/portal_url}/@@pfas-my-profile">
@@ -60,7 +60,7 @@
     <section class="bench-block" id="signing" tal:define="sg view/signing">
       <h2 class="bench-h">Signing</h2>
       <p class="bench-sub" tal:condition="not:view/guest" tal:content="sg/summary"></p>
-      <p class="bench-sub" tal:condition="view/guest">A guest account signs nothing.</p>
+      <p class="bench-sub" tal:condition="view/guest">A guest account can't sign anything.</p>
       <tal:own condition="not:view/guest">
       <div class="form-actions">
         <a class="btn-sm btn-secondary" tal:attributes="href string:${view/portal_url}/@@change-password">Change password</a>
@@ -126,14 +126,14 @@
       <h2 class="bench-h">Badge</h2>
       <p class="bench-sub" tal:condition="python: b and b['active']"
          tal:content="python: u'A badge was issued to you on %s. Scan it at a registered lab terminal to sign in.' % view.lab_at(b['issued_at'], b['issued_at'][:10], u'%Y-%m-%d')">issued</p>
-      <p class="bench-sub" tal:condition="python: not (b and b['active'])">No badge: a manager issues badges on People &amp; Roles.</p>
+      <p class="bench-sub" tal:condition="python: not (b and b['active'])">You don't have a badge. A manager issues badges on the People &amp; Roles page.</p>
     </section>
 
     <section class="bench-block">
       <h2 class="bench-h">My permissions</h2>
       <p class="bench-sub">What your roles let you do.
         <!-- a guest's banner says it once, with the one Help button -->
-        <tal:r condition="python:view.reader() and not view.guest()">This account changes nothing.</tal:r>
+        <tal:r condition="python:view.reader() and not view.guest()">This account can't change anything.</tal:r>
         <tal:h condition="not:view/guest" define="hid string:read-only-accounts"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
       <div class="table-wrap">
       <table class="pfas-table" data-col-resize="my-profile-1">

@@ -375,7 +375,7 @@ def _layout_problems(where, kind, layout):
         elif kind in LOT_BLOCKS:
             for key, share in columns.items():
                 if key not in LOT_CELL_KEYS and key not in RETIRED_LOT_CELL_KEYS:
-                    errors.append(u"%s: %s is not a lot cell." % (where, _t(key)))
+                    errors.append(u"For %s, %s is not a lot cell." % (where, _t(key)))
                     break
                 if not _share_ok(share):
                     errors.append(u"%s: a column takes 5 to 60 per cent in steps of 5, or Auto." % where)
@@ -479,14 +479,14 @@ def _read_with_problems(where, stage, f):
         return []
     name = _label(f)
     if not stage_form.readable(f):
-        return [u"%s: %s cannot be read with equipment: it records no amount." % (where, name)]
+        return [u"For %s, %s can't be read with equipment, because it records no amount." % (where, name)]
     labels = stage_form.read_labels(stage)
     fam = stage_form.link_family(stage, link)
     # a link is the stage's own label, or a type of the same family as one of them (a stored
     # title and the method's label for it read differently)
     if link not in [_t(e) for e in labels] and not (
             fam and fam in [stage_form.link_family(stage, e) for e in labels]):
-        return [u"%s: %s is read with %s, which is not on this stage's equipment." % (where, name, link)]
+        return [u"For %s, %s is read with %s, which isn't on this stage's equipment." % (where, name, link)]
     return []
 
 
@@ -503,7 +503,7 @@ def _equipment_item_problems(where, stage):
         if not uid:
             out.append(u"%s: a named piece of equipment has no reference to the pool." % where)
         elif uid in seen:
-            out.append(u"%s: %s is named twice." % (where, _t(it.get("name")) or uid))
+            out.append(u"For %s, %s is named twice." % (where, _t(it.get("name")) or uid))
         seen.add(uid)
     return out
 
@@ -557,7 +557,7 @@ def problems(definition, profile):
             if f.get("type") == "member_column" and f.get("binding") == u"is_volume":
                 roles = [_t(x.get("label")) for x in _fields(st) if x.get("type") == "reagent_role"]
                 if _t(f.get("role")) and _t(f.get("role")) not in roles:
-                    out.append(u"%s: %s is not a reagent on this stage, so it has no volume column." %
+                    out.append(u"For %s, %s isn't a reagent on this stage, so it has no volume column." %
                                (where, _t(f.get("role"))))
             if f.get("type") == "sample_capture" and f.get("binding"):
                 key = u"capture:" + f["binding"]
@@ -576,7 +576,7 @@ def problems(definition, profile):
             continue
         for kind, layout in blocks.items():
             if kind not in BLOCKS:
-                out.append(u"%s: %s is not a block." % (where, _t(kind)))
+                out.append(u"For %s, %s is not a block." % (where, _t(kind)))
                 continue
             out += _layout_problems(where, kind, layout)
     out += share_problems(definition, profile)

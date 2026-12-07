@@ -122,7 +122,7 @@ def problems(template, qc_types=None):
         if not r:
             out.append(u"%s: choose the %s." % (el.get("name") or el.get("id"), what))
         elif qc_types is not None and r not in qc_types:
-            out.append(u"%s: %s is not a QC type of this method." % (el.get("name") or el.get("id"), r))
+            out.append(u"For %s, %s is not a QC type of this method." % (el.get("name") or el.get("id"), r))
     if not (template.get("name") or u"").strip():
         out.append(u"Name the template.")
     if not template.get("method"):
@@ -396,7 +396,7 @@ def apply_form(template, form):
     def number(el, field, label):
         v = _num(_f(form, el, field))
         if v is False:
-            bad.append(u"%s: %s is not a number." % (el.get("name") or el["id"], label))
+            bad.append(u"For %s, %s is not a number." % (el.get("name") or el["id"], label))
             return None
         return v
 

@@ -22,7 +22,7 @@
   </div>
   <div class="pfas-banner" tal:condition="p/plan_changed">
     <span tal:replace="structure python:ic.mark('note', u'Field plan')" />
-    <span tal:content="python:u'The field plan changed during the trip: the trip used revision %s.' % p['plan_revision']">The field plan changed</span>
+    <span tal:content="python:u'The field plan changed during the trip. The trip used revision %s.' % p['plan_revision']">The field plan changed</span>
   </div>
   <div class="pfas-banner is-warn" tal:condition="p/needs_registration">
     <span tal:replace="structure python:ic.mark('warn', u'Needs registration')" />

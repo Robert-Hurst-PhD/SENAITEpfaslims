@@ -612,7 +612,7 @@ class PFASCoCReceiveView(ViewHelpers, BrowserView):
         # a field trip of readings and visits with no sample is received
         # too: its field data EDD is made from the received CoC
         if not rec.get("samples") and not (entries.get("measurements") or entries.get("attempts")):
-            self.errors.append(u"The CoC has no samples yet: enter or transcribe them first.")
+            self.errors.append(u"The CoC has no samples yet. Enter or transcribe them first.")
             return
         receipt = self._receipt_from_form()
         asked = self.asked()

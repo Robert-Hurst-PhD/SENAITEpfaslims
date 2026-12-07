@@ -684,7 +684,7 @@ def named_blocks(entries, serials):
             continue
         pick = [o for o in e["units"] if o["serial"] == serial]
         if not pick:
-            out.append(u"%s: %s is not one of the equipment named for this stage." % (e["label"], serial))
+            out.append(u"For %s, %s is not one of the equipment named for this stage." % (e["label"], serial))
         elif pick[0]["disabled"]:
             out.append(u"%s (%s): %s." % (e["label"], pick[0]["name"], pick[0]["note"] or u"cannot be used"))
     return out

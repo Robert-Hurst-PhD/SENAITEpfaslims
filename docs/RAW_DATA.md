@@ -371,7 +371,7 @@ time. The change log records who chose it, and when.
   says "Still processing the run" and keeps waiting while the dialog is
   open; closed, the page takes over the wait. A failed processing shows the
   run's failure. If the session ended, the card keeps the drawn edit and
-  says "Your session ended: sign in again, then apply."; nothing is sent
+  says "Your session ended. Sign in again, then apply."; nothing is sent
   twice. Edits made while the run is processed are written one at a time
   and the card shows waiting until the worker has caught up. Such a peak is
   a manual integration: filled in amber (`--s-manual-fill`), the automatic
@@ -429,7 +429,7 @@ time. The change log records who chose it, and when.
   previews the fit in the browser: each component dashed, the reported one
   filled, the residual under the chart, and the area with an "approximate
   95 % interval" from the fit's covariance; a span longer than 400 samples
-  is not previewed ("Too long to preview: the fit is checked when the run
+  is not previewed ("Too long to preview. The fit is checked when the run
   is processed.") and Apply stays on. The reported component is the one
   nearest the expected retention time to begin with; a click picks another.
   The worker's fit is the reported value: it fits each start under two
@@ -535,8 +535,9 @@ time. The change log records who chose it, and when.
   - A qualifier is read only beside a quantifier peak. A qualifier edit is
     refused while the quantifier has no peak, or its deletion waits. One
     made before the quantifier lost its peak, or beside a quantifier not
-    detected, is kept but has no effect: its card reads "No effect: the
-    quantifier has no peak in <injection>", and it does not hold submit.
+    detected, is kept but has no effect: its card reads "The quantifier has
+    no peak in <injection>, so a qualifier edit would have no effect.", and
+    it does not hold submit.
   - A deleted peak of an isotope standard asks for a confirmation that names
     the natives in that injection. They lose their concentration and read
     N.Q., not quantified, never N.D.: the certificate prints N.Q. with its
@@ -586,8 +587,8 @@ time. The change log records who chose it, and when.
   keeps the reason and comment it was given when applied, and needs no
   initials or countersign; the panel lists it as "No effect" with why,
   and the history keeps them all. An edit in the run's file that no change
-  lists holds submit and release ("an edit has no record; undo it on the Raw
-  Data tab"); an undo retried after its edit was already removed completes
+  lists holds submit and release ("An edit to <injection> / <analyte> has no record. Undo it
+  on the Integration Review tab"); an undo retried after its edit was already removed completes
   by closing the change.
   These changes are stored apart from the instrument report's manual
   integrations, which keep their own flow.

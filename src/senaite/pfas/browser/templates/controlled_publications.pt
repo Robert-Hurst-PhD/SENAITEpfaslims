@@ -40,7 +40,7 @@
     <div class="cp-head">
       <div class="cp-title" i18n:translate="">Certificates</div>
       <div class="cp-sub" i18n:translate="">
-        Register of every issued certificate. Each row is an issue that never changes; an amended reissue supersedes
+        Register of every issued certificate. Each row is an issue that never changes. An amended reissue supersedes
         the prior revision. The original certificate is never altered.
       </div>
     </div>
@@ -71,7 +71,7 @@
                             data-row-actions python:rm.actions(
                                 (r.get('retry_label') or u'Retry the certificate', 'form', u'cp-retry-%s' % r['report_uid'])
                                     if r['package_retry'] and view.can_retry() else None,
-                                (u'Send to issue', 'href', r.get('send_url'), {'note': u'Open the e-mail form: Send issues the certificate'})
+                                (u'Send to issue', 'href', r.get('send_url'), {'note': u'Opens the e-mail form, where Send issues the certificate'})
                                     if r.get('send_url') and not r['package_retry'] and view.may_change() else None,
                                 (u'Open PDF', 'href', r.get('pdf_url'), {'blank': True}),
                                 (u'Delete', 'form', u'cp-delete-%s' % r['report_uid'], {'danger': True})
@@ -227,7 +227,7 @@
     </div>
     <div class="pfas-empty is-boxed" tal:condition="python:not rows and not view.interim_only()">
       <span i18n:translate="">No certificate has been issued yet. A certificate is issued from a published
-        sample&#8217;s report; the samples that can be published are listed under Published samples.</span>
+        sample&#8217;s report, and the samples that can be published are listed under Published samples.</span>
       <a class="btn-sm btn-secondary" i18n:translate=""
          tal:attributes="href string:${context/portal_url}/samples?samples_review_state=published">Open Published samples</a>
     </div>

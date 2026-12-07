@@ -104,7 +104,7 @@ EXTRACTION_PARTS = ("receipt", "members", "stages")
 MEMBER_REVIEW_KEYS = ("subtract",)
 RECEIPT_DESCRIPTIVE = ("client_name", "project_name")
 # Approve Release over a preparer signature on other content
-EXTRACTION_CHANGED = "The extraction changed after it was finalised: send it back to be finalised again."
+EXTRACTION_CHANGED = "The extraction changed after it was finalised. Send it back to be finalised again."
 KIND = "batch_record"
 # the preparer cell of a record finalised before signatures were kept
 FINALISED_BEFORE = "Finalised before signatures"
@@ -458,10 +458,10 @@ REEXTRACTED_IN = "Re-extracted in %s"
 REV_WORDS = "Record rev %d"
 AMENDED_AFTER = "Record rev %d · amended after release"
 # signing a correction made after release (sign_corrected)
-NOT_AFTER_RELEASE = "%s is not an amendment made after release: it is countersigned at verification."
-UNDONE = "%s is undone: it is not signed."
-NOT_RELEASED = "The record is not released: its corrections are countersigned at verification."
-NOT_AUTHOR = "%s was made by another person: the Lab Manager who made it signs it."
+NOT_AFTER_RELEASE = "%s isn't an amendment made after release, so it's countersigned at verification."
+UNDONE = "%s is undone, so it isn't signed."
+NOT_RELEASED = "The record isn't released, so its corrections are countersigned at verification."
+NOT_AUTHOR = "%s was made by another person. The Lab Manager who made it signs it."
 
 
 def revision_words(rev):

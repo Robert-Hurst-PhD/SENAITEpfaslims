@@ -294,7 +294,7 @@ def sign(state, rec_id, role, who, when, name=""):
     if need:
         raise ValueError("%s: needs %s" % (rec_id, ", ".join(need)))
     if role == "reviewer" and rec["analyst"]["userid"] == who:
-        raise ValueError("%s: the reviewer must not be the analyst" % rec_id)
+        raise ValueError("The reviewer of %s can't be the analyst" % rec_id)
     rec[role] = {"userid": who, "name": name or who, "at": when}
     if role == "analyst":
         rec["reviewer"] = None
@@ -354,7 +354,7 @@ def refused_text(review_status):
     worksheet is in; a submitted worksheet still takes the reviewer's
     signature (action_allowed)."""
     word = {"verified": u"verified", "published": u"published"}.get(review_status, u"submitted")
-    return u"This worksheet is %s: its manual integration records are read only%s." % (
+    return u"This worksheet is %s, so its manual integration records are read only%s." % (
         word, u" except the reviewer's signature" if word == u"submitted" else u"")
 
 
@@ -386,7 +386,7 @@ def reopen(state, rec_id, who, when):
     except KeyError:
         raise ValueError("%s: no such record" % rec_id)
     if not (rec.get("analyst") or rec.get("reviewer")):
-        raise ValueError("%s: it is not signed" % rec_id)
+        raise ValueError("%s isn't signed" % rec_id)
     rec["analyst"] = rec["reviewer"] = None
     state["stamped"] = None
     _log(state, who, when, rec_id, "reopened for editing", {"signatures": ["cleared", None]})
@@ -520,9 +520,9 @@ def countersign(state, kind, who, when, name="", page=None):
     else:
         raise ValueError("unknown countersignature %s" % kind)
     if not entry:
-        raise ValueError("%s: nothing to countersign" % label)
+        raise ValueError("%s has nothing to countersign" % label)
     if maker == who:
-        raise ValueError("%s: the reviewer must not be the person who made it" % label)
+        raise ValueError("The reviewer of %s can't be the person who made it" % label)
     entry["reviewer"] = {"userid": who, "name": name or who, "at": when}
     _log(state, who, when, "", "countersigned " + label)
     return entry
@@ -883,11 +883,11 @@ def _unrecorded(state, overrides):
         try:
             injection, analyte, transition = parse_edit_key(key)
         except ValueError:
-            out.append("%s: an edit has no record; undo it on the Integration Review tab" % key)
+            out.append("An edit to %s has no record. Undo it on the Integration Review tab" % key)
             continue
         rec = _raw_find(state, injection, analyte, transition)
         if rec is None or rec.get("dropped"):
-            out.append("%s / %s: an edit has no record; undo it on the Integration Review tab" % (injection, analyte))
+            out.append("An edit to %s / %s has no record. Undo it on the Integration Review tab" % (injection, analyte))
     return out
 
 
@@ -1181,10 +1181,10 @@ def method_held_signed(state, held):
 # that had no record: the file was written and its record never saved
 PROCESSING_ORPHAN_UNDONE = "undone; no record was saved"
 # a change in the file that no record in force shows, and where it is undone
-PROCESSING_UNRECORDED = "%s: a processing change has no record; undo it under Processing changes on the Overview tab"
+PROCESSING_UNRECORDED = "A processing change to %s has no record. Undo it under Processing changes on the Overview tab"
 # a record in force whose change the run's file does not hold: the record
 # claims a change the run does not apply
-PROCESSING_NOT_IN_FILE = ("%s: the recorded processing change is not in the run's file: undo it under "
+PROCESSING_NOT_IN_FILE = ("The recorded processing change to %s isn't in the run's file. Undo it under "
                           "Processing changes on the Overview tab")
 
 
@@ -1246,13 +1246,13 @@ def undo_orphan_processing(state, key, who, when, record=None, restored=None):
 # stored peaks smoothed by a smoothing change of the run while none is in
 # force on record: the run's file lost it, or the run is not yet processed
 # again after an undo
-SMOOTHING_UNRECORDED_PEAKS = ("%s: the run's stored peaks are smoothed by a change with no record in force; "
-                              "process the run again")
+SMOOTHING_UNRECORDED_PEAKS = ("The run's stored peaks of %s are smoothed by a change with no record in force. "
+                              "Process the run again")
 # stored peaks measured by a run's own processing change of a trace while
 # no record of it is in force: the file lost it with its record, or the run
 # is not yet processed again after an undo
-PROCESSING_UNRECORDED_PEAKS = ("%s: the run's stored peaks show a processing change with no record in force; "
-                               "process the run again")
+PROCESSING_UNRECORDED_PEAKS = ("The run's stored peaks of %s show a processing change with no record in force. "
+                               "Process the run again")
 
 
 def processing_gate(state, phase, processing, method=None, stored_smoothing=None, label=None,

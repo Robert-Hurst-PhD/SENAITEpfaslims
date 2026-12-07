@@ -174,30 +174,29 @@ def check(profile, keywords=None):
         mem = [_t(m) for m in entry.get("members") or []]
         title = name_of(mem)
         if not is_id(cid) or cid.lower() in lib:
-            errors.append("%s: its id %s is not one this page made; remove it and combine the "
-                          "standards again." % (title, cid))
+            errors.append("In %s, the id %s isn't one this page made. Remove it and combine the standards again." % (title, cid))
         if (entry.get("averaged") or "area") not in AVERAGED:
-            errors.append("%s: a composite is averaged on its members' areas only." % title)
+            errors.append("%s can only be averaged on its members' areas." % title)
         if len([m for m in mem if m]) < 2:
-            errors.append("%s: a composite needs two or more members." % title)
+            errors.append("%s needs two or more members." % title)
             continue
         twice = sorted(set(m for m in mem if mem.count(m) > 1))
         if twice:
-            errors.append("%s: %s is listed twice." % (title, ", ".join(twice)))
+            errors.append("In %s, %s is listed twice." % (title, ", ".join(twice)))
         absent = [m for m in mem if m not in grid]
         if absent:
-            errors.append("%s: %s %s not one of this method's standards: add %s, or edit its members."
+            errors.append("In %s, %s %s not one of this method's standards. Add %s, or edit its members."
                           % (title, ", ".join(absent), "is" if len(absent) == 1 else "are",
                              "it" if len(absent) == 1 else "them"))
             continue
         roles = sorted(set(_t((grid.get(m) or {}).get("role")) for m in mem))
         if len(roles) > 1:
-            errors.append("%s: its members have different roles; a composite's members share one role."
+            errors.append("In %s, the members have different roles, but a composite's members share one role."
                           % title)
         refs = sorted(set(_t((grid.get(m) or {}).get("reference")) for m in mem))
         if len(refs) > 1:
-            errors.append("%s: its members are linked to different standards (%s); a composite's "
-                          "members share one link." % (title, ", ".join(r or "none" for r in refs)))
+            errors.append(("In %s, the members are linked to different standards (%s), but a composite's members "
+                           "share one link.") % (title, ", ".join(r or "none" for r in refs)))
         same = frozenset(mem)
         if same in seen:
             errors.append("%s is combined twice." % title)
@@ -209,8 +208,8 @@ def check(profile, keywords=None):
         if is_id(v) and v not in table and row.get("analyte") and row["analyte"] not in orphan:
             orphan.append(row["analyte"])
     if orphan:
-        errors.append("Cannot remove the composite: it quantifies %s. Change their Quantified by "
-                      "first." % _and(orphan))
+        errors.append(("The composite can't be removed, because it quantifies %s. Change their Quantified by "
+                       "first.") % _and(orphan))
     return errors
 
 

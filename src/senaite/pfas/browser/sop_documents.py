@@ -695,9 +695,9 @@ class PFASSOPView(ReaderMixin, ViewHelpers, BrowserView):
         "no_active_rev":    "No active revision to sign.",
         "not_pdf":          "Documents must be uploaded as PDF files.",
         "not_found":        "Document not found.",
-        "archived":         "Document deleted — moved to Archived.",
+        "archived":         "The document was deleted and moved to Archived.",
         "restored":         "Document restored to the active list.",
-        "qam_marked":       "Marked as the laboratory's QAM; certificates name it.",
+        "qam_marked":       "Marked as the laboratory's QAM, which certificates name.",
         "qam_cleared":      "No document is marked as the laboratory's QAM.",
     }
 

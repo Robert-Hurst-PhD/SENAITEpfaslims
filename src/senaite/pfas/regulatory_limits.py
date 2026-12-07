@@ -266,7 +266,7 @@ def _subtypes(form, i, subtypes, matrix_uids, label):
         if not form.get("lim.%d.st.%s" % (i, sid)):
             continue
         if type_uid not in (matrix_uids or []):
-            raise ValueError(u"%s: %s is a sub-type of a matrix this limit does not name" % (label, name))
+            raise ValueError(u"For %s, %s is a sub-type of a matrix this limit does not name" % (label, name))
         ids.append(sid)
         names.append(name)
     return ids, names

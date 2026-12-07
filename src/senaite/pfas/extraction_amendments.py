@@ -110,48 +110,48 @@ REJECTED = "rejected"
 NO_REASON = "A reason is required. Nothing was saved."
 NOT_ALLOWED = "Only a person who records the extraction corrects it."
 AUTOMATED = "An automated account does not correct an extraction record."
-NOT_FINALISED = ("The extraction is not finalised: its samples and QC are edited on the extraction "
+NOT_FINALISED = ("The extraction isn't finalised yet, so its samples and QC are edited on the extraction "
                  "worksheet. Nothing was saved.")
-CLOSED = "The worksheet is {0}: send it back first. Nothing was saved."
-REJECTED_CLOSED = "The worksheet is rejected: its record is not corrected. Nothing was saved."
-RELEASED_MANAGER = ("The worksheet is {0}: only a Lab Manager amends a released record, "
+CLOSED = "The worksheet is {0}, so send it back first. Nothing was saved."
+REJECTED_CLOSED = "The worksheet is rejected, so its record isn't corrected. Nothing was saved."
+RELEASED_MANAGER = ("The worksheet is {0}. Only a Lab Manager can amend a released record, and it's "
                     "signed as its next revision. Nothing was saved.")
 NO_MEMBER = "{0} is not a sample ID of this extraction batch."
 NO_SAMPLE_ROW = "{0} is not a sample of this extraction batch."
 NOT_FIELD = "{0} is not amended here."
 FIELD_ROLE = "The {0} of {1}, a {2}, is not amended."
-LFSM_LEVEL = ("{0} was spiked other than recorded: that is the wrong amount added, so it is "
-              "re-extracted. Use Needs re-extraction.")
+LFSM_LEVEL = ("{0} was spiked differently from the record. That means the wrong amount was added, "
+              "so it's re-extracted. Use Needs re-extraction.")
 NOT_OFFERED = "{0} is not one of the values this method allows here."
 SAME = "{0} is already {1}."
-WITHHELD = "{0} is withheld for re-extraction: it is not amended."
+WITHHELD = "{0} is withheld for re-extraction, so it isn't amended."
 NOT_A_NUMBER = "{0} must be a number greater than zero."
 NOTHING_TO_UNDO = "{0} is not a correction in force."
-UNDO_RELEASED = ("The worksheet is {0}: an amendment to a released record is not undone; "
-                 "amend it again, signed. Nothing was saved.")
-UNDO_CONFIRMED = ("{0} is confirmed: it is not undone. Send the batch back to record "
+UNDO_RELEASED = ("The worksheet is {0}, so an amendment to its released record can't be undone. "
+                 "Amend it again and sign it. Nothing was saved.")
+UNDO_CONFIRMED = ("{0} is confirmed, so it can't be undone. Send the batch back to record "
                   "the fact again.")
 # a whole batch re-extracted is final: every analysis leaves the worksheet
 NO_WHAT = "Choose what went wrong."
 NO_SCOPE = "Choose what is re-extracted."
-NOTHING_WITHHELD = "Nothing to re-extract: no sample ID is chosen."
+NOTHING_WITHHELD = "There's nothing to re-extract, because no sample ID is chosen."
 ALREADY_WITHHELD = "{0} is already withheld for re-extraction."
 NO_TARGET = "Choose where the batch goes back to."
 NO_STAGE = "Choose the stage the extraction is reopened from."
-SEND_BACK_MANAGER = "The worksheet is submitted: only a Lab Manager sends it back."
-SEND_BACK_RELEASED = "The worksheet is {0}: it is not sent back."
+SEND_BACK_MANAGER = "The worksheet is submitted, so only a Lab Manager can send it back."
+SEND_BACK_RELEASED = "The worksheet is {0}, so it can't be sent back."
 SEND_BACK_NOT_ALLOWED = "Only an Analyst or a Lab Manager sends a batch back."
-SEND_BACK_STUDY = "A study run is not sent back: its review is its Data Review checklist. Nothing was saved."
+SEND_BACK_STUDY = "A study run isn't sent back. Its review is its Data Review checklist. Nothing was saved."
 NOT_VERIFIER = "Only a Lab Manager confirms an extraction correction."
 # the Lab Manager's act, one wording on the batch record and in Data Review
 CONFIRM_LABEL = "Confirm the correction"
 CONFIRM_STATE = "A correction is confirmed at verification, once the worksheet is submitted."
-OWN = "{0} was made by you: a different person confirms it."
-NO_SIGN_RIGHT = "{0} has no reviewer sign right in People & Roles, so does not confirm a correction."
+OWN = "You made {0}, so a different person must confirm it."
+NO_SIGN_RIGHT = "{0} has no reviewer sign right in People & Roles, so they can't confirm a correction."
 ALREADY = "{0} is already confirmed."
 NOT_TO_CONFIRM = "{0} is not a correction waiting to be confirmed."
-UNCONFIRMED = ("Confirm each extraction correction before verifying, or send the batch back: "
-               "not confirmed: {0}.")
+UNCONFIRMED = ("Confirm each extraction correction before verifying, or send the batch back. "
+               "Not confirmed yet: {0}.")
 NOT_WITHHELD = "{0} is not withheld for re-extraction in this batch."
 
 STATE_WORDS = dict(ii.STATE_WORDS)
@@ -848,7 +848,7 @@ def rejudged(field, member):
         out += ["Expected value for every analyte at the new level",
                 "%s recovery and its verdict" % role, "The %s flag on the batch's samples" % role]
     elif field == ROLE:
-        out += ["Which rules judge it: the new QC type's", "The flags it gave the batch's samples"]
+        out += ["The new QC type's rules now judge it", "The flags it gave the batch's samples"]
     elif field == PARENT:
         out += ["Which sample's native amount is subtracted", "Its recovery and its verdict",
                 "Which sample carries its matrix code"]
@@ -859,7 +859,7 @@ def rejudged(field, member):
     elif field in SAMPLE_FIELDS:
         out += ["The sample's results, worked from the amended value"]
     if field in (LEVEL, ROLE) and (member or {}).get("named"):
-        out.append("Its name follows; the issued name still matches the file")
+        out.append("Its name follows, and the issued name still matches the file")
     out.append("Final Data and Instrument Report sign-offs are cleared")
     return out
 

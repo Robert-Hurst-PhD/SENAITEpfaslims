@@ -189,7 +189,7 @@ def edit(stored, name, rows, new_label=u""):
         for flag, title in FLAGS.get(name, ()):
             if locked_off(name, t["key"], flag):
                 if r.get(flag):
-                    problems.append(u"%s: %s cannot be switched on." % (t["label"], title))
+                    problems.append(u"For %s, %s cannot be switched on." % (t["label"], title))
                 t[flag] = False
                 continue
             t[flag] = bool(r.get(flag))

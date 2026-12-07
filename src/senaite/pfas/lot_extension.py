@@ -119,11 +119,11 @@ AFTER_PARENTS = u"The new expiry is after its parent lots' date in force, %s: ex
 NOT_REQUESTED = u"Only an extension waiting for QA can be approved or refused."
 OWN_REQUEST = u"The person who asked for the extension cannot approve it."
 NO_REFUSAL = u"Give the reason for refusing the extension."
-CHILD_AFTER_PARENT = u"Lot %s: the new expiry may not be after the parent's new expiry, %s."
-CHILD_NOT_LATER = u"Lot %s: the new expiry must be after its date in force, %s."
-CHILD_AFTER_ITS_PARENTS = u"Lot %s: the new expiry is after its other parent lots' date in force, %s."
+CHILD_AFTER_PARENT = u"The new expiry of lot %s can't be after the parent's new expiry, %s."
+CHILD_NOT_LATER = u"The new expiry of lot %s must be after its date in force, %s."
+CHILD_AFTER_ITS_PARENTS = u"The new expiry of lot %s is after the date in force of its other parent lots, %s."
 CHILD_OPEN = u"Lot %s has an extension of its own waiting for QA."
-NO_EXPIRY_LOT = u"Lot %s has no expiry: there is nothing to extend."
+NO_EXPIRY_LOT = u"Lot %s has no expiry, so there's nothing to extend."
 
 
 def _valid_day(value):

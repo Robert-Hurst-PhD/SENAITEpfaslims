@@ -734,7 +734,7 @@
   }
 
   /* ── the dialog's live judgement, in raw_edit.decide's order and words ── */
-  var STORED_BEFORE = "This trace was stored before it could be edited: process the run again.";
+  var STORED_BEFORE = "This trace was stored before it could be edited. Process the run again.";
   var NO_SMOOTHING = "Set the compound's smoothing on the Integration tab, then process the run again.";
   var PREVIEW_FIELDS = { classic: ["smooth_points", "edge_points"], adaptive: ["smoothing"] };
 
@@ -752,7 +752,7 @@
   function given(v, what) {
     if (v == null || String(v).replace(/^\s+|\s+$/g, "") === "") { throw new Error("Give the " + what + "."); }
     var n = typeof v === "number" ? v : Number(String(v).replace(/^\s+|\s+$/g, ""));
-    if (isNaN(n) || !isFinite(n)) { throw new Error("The " + what + " is a number."); }
+    if (isNaN(n) || !isFinite(n)) { throw new Error("The " + what + " must be a number."); }
     return n;
   }
   function tracePreview(tr, start, end, baseline, levels, amp) {
@@ -898,7 +898,7 @@
       if (d > tol) { continue; }
       if (best < 0 || d < bestD) { best = i; bestD = d; shared = false; } else if (d === bestD) { shared = true; }
     }
-    if (shared) { throw new Error("Two peaks share the apex at " + pyFixed(apex, 3) + " min: choose one by its edges instead."); }
+    if (shared) { throw new Error("Two peaks share the apex at " + pyFixed(apex, 3) + " min. Choose one by its edges instead."); }
     return best;
   }
   function matchCandidate(tr, apex) {
@@ -937,7 +937,7 @@
       if (edit.baseline && BASELINES.indexOf(edit.baseline) < 0) { throw new Error("The baseline is Valley, Drop, Flat or Skim."); }
       /* a qualifier is read only beside a quantifier peak: said before anything of the trace is */
       if (tr !== card.quant && quantHasNoPeak(card.quant)) {
-        throw new Error("The quantifier has no peak in " + card.injection + ": a qualifier edit would have no effect.");
+        throw new Error("The quantifier has no peak in " + card.injection + ", so a qualifier edit would have no effect.");
       }
       if (!card.method_baseline) { throw new Error("The method's Integration names no baseline."); }
       /* the compound's rules for a manual peak: its fewest points, its peak
@@ -967,7 +967,7 @@
         var chosen = matchCandidate(tr, apex);
         if (!chosen) {
           throw new Error("No peak of " + card.injection + " / " + shown(card) + " has its apex at " + pyFixed(apex, 3) +
-                          " min: choose one of its candidates.");
+                          " min. Choose one of its candidates.");
         }
         manual = measured(card, tr, chosen.start, chosen.end, base, null, amp);
         res.start = chosen.start;
@@ -1044,7 +1044,7 @@
   }
 
   /* ── the edit's answer and the wait for the run ──────────────────────── */
-  var SESSION_ENDED = "Your session ended: sign in again, then apply.";
+  var SESSION_ENDED = "Your session ended. Sign in again, then apply.";
   var POLL_MS = 5000, STALL_MS = 60000, PAGE_POLL_MS = 5000, MIN_POLL_MS = 2000;
   /* the wait between two looks at the run's status: what the server sends (poll_ms), never under the floor,
      so a wrong figure cannot make the page hammer the server; no figure, the page's own */
@@ -1070,8 +1070,8 @@
     if (typeof r.text === "string") { out.text = r.text; out.needs_confirm = !!r.needs_confirm; out.natives = r.natives || []; out.major = !!r.major; }
     return out;
   }
-  var NO_ANSWER = "The server did not answer: try again.";
-  var STATUS_LOST = "The run's status could not be read: reload the page.";
+  var NO_ANSWER = "The server didn't answer. Try again.";
+  var STATUS_LOST = "The run's status couldn't be read. Reload the page.";
   /* the answer to a fetch (its response and text): the JSON the server wrote, whatever the
      status (a refusal is JSON); else the sign-in page (a redirect, 401 or 403) is an ended
      session and any other answer is none */
@@ -1237,14 +1237,14 @@
   /* ── the fit tool: overlapping peaks fitted between two edges ─────────── */
   var FIT_APEXES = "Click two or three apexes between the edges.";
   var FIT_UNSET = "Set the fit limit on the method's Integration tab.";
-  var FIT_MAJOR = "This changes how the compound is processed: it is countersigned at release.";
+  var FIT_MAJOR = "This changes how the compound is processed, so it's countersigned at release.";
   /* the preview's interval is the covariance's; the worker judges the resampled one */
   var FIT_FINAL = "The final check uses the resampled interval.";
   var FIT_FITTING = "Fitting the peaks.";
   var FIT_FAILED = "The preview could not be computed.";
   /* past the most samples the preview fits (raw_fit.MOST_POINTS): the preview is not drawn, but the
      fit may still be applied; the cap limits the preview's cost, not what an analyst may fit */
-  var FIT_WIDE = "Too long to preview: the fit is checked when the run is processed.";
+  var FIT_WIDE = "Too long to preview. The fit is checked when the run is processed.";
   var FIT_NO_FLOOR = "Process the run again to preview the detection floor.";
   var FIT_MOST = 3;
   /* the apexes in time order, as posted: "4.2500,4.3100" */
@@ -1625,7 +1625,7 @@
   }
   /* the words under the smoothing stepper: why it is shut, what is previewed against the stored step, that a
      drawn edit went with it (and is sent no further), and that it was set aside (Ctrl+Z brings it back) */
-  var SMOOTH_ASIDE = "Your drawn edit was set aside; Ctrl+Z brings it back.";
+  var SMOOTH_ASIDE = "Your drawn edit was set aside. Ctrl+Z brings it back.";
   function smoothNote(o) {
     var out = [];
     if (o.blocked) { out.push(o.blocked); }
@@ -1662,7 +1662,7 @@
   }
   /* the worker's note on a fit left unscored with no fit limit (raw_run.NOT_TRIED_NO_LIMIT): no score is
      asked of the server for it, and the badge says why; the automatic peak's score on a trace edited by hand */
-  var FIT_NOT_TRIED = "not tried: no fit limit", SCORE_NO_LIMIT = "Not scored: no fit limit", SCORE_AUTOMATIC = "Automatic",
+  var FIT_NOT_TRIED = "not tried: no fit limit", SCORE_NO_LIMIT = "No fit limit to score against", SCORE_AUTOMATIC = "Automatic",
       SCORE_REFUSED = "Refused peak";
   function scoreBadge(step, threshold, labels, open, o) {
     o = o || {};
@@ -1690,7 +1690,7 @@
   }
   /* a total under its checks' points: a failed check holds a fit under the score to accept a fit
      (peak_limits.capped), said under the total so the breakdown adds up */
-  var SCORE_HELD = "Held under the score to accept a fit: a check failed.";
+  var SCORE_HELD = "Held under the score to accept a fit, because a check failed.";
   function heldUnder(checks, score) {
     var got = 0, most = 0, failed = false;
     checks.forEach(function (c) { got += Number(c.points) || 0; most += Number(c.max) || 0; failed = failed || !c.ok; });

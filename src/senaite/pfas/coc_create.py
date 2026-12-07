@@ -9,7 +9,7 @@ Python 2.7 and 3; Plone is imported lazily.
 """
 from __future__ import absolute_import, unicode_literals
 
-NO_PROFILE = u"{0} is not analysed for this matrix: choose another analysis."
+NO_PROFILE = u"{0} isn't analysed for this matrix. Choose another analysis."
 NOT_SAMPLING = u"This sample template does not require sampling, so its samples would not wait for the field."
 
 

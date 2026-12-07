@@ -705,7 +705,7 @@ class PFASWasteLogView(ReaderMixin, SignedIn, ViewHelpers, BrowserView):
             f = self.request.form
             # a log names one registered SAA (equipment of kind SAA)
             if f.get("unit_id", "") not in [u["id"] for u in self.waste_units()]:
-                self.error = u"Choose the SAA container; register it as equipment first."
+                self.error = u"Choose the SAA container. Register it as equipment first."
                 return self._template()
             db.save_waste_log(
                 unit_id=f.get("unit_id", ""),
@@ -921,7 +921,7 @@ class PFASPipetteCalibrationView(ReaderMixin, SignedIn, ViewHelpers, BrowserView
             return u"Choose the balance used and the calibration date."
         ok, _note = db.balance_verified_on(bal, day)
         if not ok:
-            return u"The balance was not checked on %s: check it first, then record the calibration." % day
+            return u"The balance wasn't checked on %s. Check it first, then record the calibration." % day
         return None
 
     def balance_checks_json(self):

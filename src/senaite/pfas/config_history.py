@@ -246,8 +246,7 @@ def track(portal, store, key, getter, label=u"", action=u"", reason=u""):
     except Exception as exc:                                        # noqa: BLE001
         if store in STRICT_STORES:
             raise HistoryNotRecorded(
-                u"The change to %s %s was not saved: its history entry could not be "
-                u"prepared (%s)." % (store, key, exc))
+                u"The change to %s %s wasn't saved, because its history entry couldn't be prepared (%s)." % (store, key, exc))
         # elsewhere history does not block the save it describes
         logger.warning("config_history.track(%s, %s): %s", store, key, exc)
 
@@ -354,8 +353,7 @@ def _write_entries(reg):
         except Exception as exc:                                    # noqa: BLE001
             if store in STRICT_STORES:
                 raise HistoryNotRecorded(
-                    u"The change to %s %s was not saved: its history entry could "
-                    u"not be written (%s)." % (store, key, exc))
+                    u"The change to %s %s wasn't saved, because its history entry couldn't be written (%s)." % (store, key, exc))
             logger.error("config_history: entry for %s/%s not written: %s",
                          store, key, exc)
 
@@ -473,8 +471,7 @@ class _Writer(object):
             strict = [e for e in self.entries if e.get("store") in STRICT_STORES]
             if strict:
                 raise HistoryNotRecorded(
-                    u"The change to %s %s was not saved: its history entry could not be "
-                    u"written (%s)." % (strict[0].get("store"), strict[0].get("key"), exc))
+                    u"The change to %s %s wasn't saved, because its history entry couldn't be written (%s)." % (strict[0].get("store"), strict[0].get("key"), exc))
             logger.error("config_history: %d entries not written: %s", len(pairs), exc)
         self.entries = []
 
@@ -786,9 +783,9 @@ def revert(portal, eid):
     if spec is None:
         return False, u"This kind of setting cannot be reverted from history yet."
     if entry["store"] == "method_profile" and panel_change(entry.get("changes")):
-        return False, (u"Not reverted: the analyte panel follows the services' Method "
-                       u"links. Link or unlink the service in Setup (Analysis Services, "
-                       u"Methods) and the panel follows.")
+        return False, ((u"The change wasn't reverted, because the analyte panel follows the services' Method links. Link or "
+                        u"unlink the service in Setup, under Analysis Services and Methods, and the panel "
+                        u"follows."))
     current = spec["getter"](portal, entry["key"])
     changes = entry["changes"]
     if spec.get("map_changes"):
@@ -797,13 +794,13 @@ def revert(portal, eid):
             return False, refusal
     bad = revert_conflicts(current, changes)
     if bad:
-        return False, (u"Not reverted: a later change touched "
+        return False, (u"The change wasn't reverted, because a later change touched "
                        + u", ".join(u"/".join(u"%s" % x for x in p) for p in bad[:4])
                        + u". Revert the later change first.")
     value = reverted(current, changes)
     stored = spec["as_saved"](copy.deepcopy(value)) if spec.get("as_saved") else value
     if not diff(current, stored):
-        return False, u"Not reverted: the stored setting would not change."
+        return False, u"The change wasn't reverted, because the stored setting wouldn't change."
     set_note(u"revert of %s" % eid)
     spec["saver"](portal, entry["key"], value)
     return True, u"Reverted."

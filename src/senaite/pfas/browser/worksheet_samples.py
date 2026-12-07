@@ -410,12 +410,12 @@ class PFASWorksheetSamplesView(ViewHelpers, BrowserView):
         form = self.request.form
         ws = self.context
         if not self.is_open():
-            return self._back(error=u"This worksheet is closed: no sample can be added.")
+            return self._back(error=u"This worksheet is closed, so no sample can be added.")
         portal = self._portal()
         mid, matrix = self.method(), self.matrix()
         asked_mid, asked_matrix = _text(form.get("method")), _text(form.get("matrix"))
         if self.locked() and (asked_mid, asked_matrix) != (mid, matrix):
-            return self._back(error=u"This worksheet's method and matrix are set; they cannot change.")
+            return self._back(error=u"This worksheet's method and matrix are already set, and they can't be changed.")
         if not mid or not matrix:
             return self._back(error=u"Choose the method and the matrix first.")
         method = get_core_method(portal, mid)

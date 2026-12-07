@@ -1212,7 +1212,7 @@ def _field(col, cell):
         if cell.none:
             box = _tag("input", [("type", "checkbox"), ("class", "pfas-sheet-in"), ("value", "on"),
                                  ("checked", bool(cell.none[1])), ("disabled", off)])
-            words = (cell.data or {}).get("none-text") or "None: recovery is not assessed for {0}".format(cell.none[2])
+            words = (cell.data or {}).get("none-text") or "None, so recovery isn't assessed for {0}".format(cell.none[2])
             control += '<label class="pfas-cell-none">{0}<span>{1}</span></label>'.format(box, _esc(words))
     elif col.kind == "select":
         control = _select(cell, None, label, False, disabled=off)
@@ -2433,10 +2433,10 @@ STD_LIST_ID = "standards-list"
 FOLLOWS_AQ = "Follows Aqueous"
 NOT_LINKED = "Not linked"
 NOT_SET_WORDS = "Not set"
-STD_NONE_NOTE = "Not assessed in this matrix class: its None box is ticked."
+STD_NONE_NOTE = "Not assessed in this matrix class, because its None box is ticked."
 ADD_STD_WORDS = "+ Add standard"
 REMOVE_STD_WORDS = "Remove from method"
-STD_OFF_NOTE = "Not judged: {0} is Off."
+STD_OFF_NOTE = "This isn't judged, because {0} is Off."
 IS_AREA_LABEL = "Area against the calibration"
 IS_AREA_NOTE = "Set on Internal standards"
 # each group's parent node and card: its rules, their states and limits,
@@ -2456,7 +2456,7 @@ STD_RULES_ID = "std-rules"
 # the IS response windows each IS rule judges by (section cal_is)
 IS_RULE_FIELDS = {"is_response": ("vs_ical_avg_min", "vs_ical_avg_max"),
                   "is_vs_ccv": ("vs_last_ccv_min", "vs_last_ccv_max")}
-IS_RULE_CAPTIONS = {"is_response": "Method-wide: every matrix, against the initial calibration average",
+IS_RULE_CAPTIONS = {"is_response": "Method-wide, for every matrix, against the initial calibration average",
                     "is_vs_ccv": "Against the most recent CCV. Off: greyed, still editable."}
 # a group card's two headings: its rules' states, then their windows
 STD_RULES_HEAD = "Rules"
@@ -2541,7 +2541,7 @@ CURVE_STEP = {
               {"symbol": "RRF", "label": "the mean response factor, on an average-factor fit",
                "source": CURVE_SOURCE}]}
 RATIO_FOOT = "Read only. The switch on the card changes the setting."
-RATIO_UNUSED = "No analyte is quantified on a surrogate: the choice is kept for when one is."
+RATIO_UNUSED = "No analyte is quantified on a surrogate. The choice is kept for when one is."
 # the Analytes tab's one setting for a diluted sample's surrogate recovery
 # (method_profile_sections.DILUTION_RECOVERY), each option over its
 # equation; read only where the response ratio is linked
@@ -2553,15 +2553,15 @@ DILREC_TERMS = (
     ("C_{spiked}", "the surrogate spiked into the sample", RUN_SOURCE, ("fold", "measured")),
     ("R_{parent}", "the undiluted sample's recovery", "the parent sample", ("parent",)))
 DILREC_FOOT = "Read only. The choice on this tab changes the setting."
-DILREC_UNSET = "Not set: a diluted sample's surrogate recovery is not judged"
+DILREC_UNSET = "This isn't set, so a diluted sample's surrogate recovery isn't judged"
 # the links each tab requires before its Save (method_profile_sections
 # LINK_CHECKS), named in a warning on the tab
 UNLINKED_SUR_HEAD = "Surrogates not linked to an internal standard"
-UNLINKED_SUR_NOTE = ("Set each one's Linked to an internal standard, never a surrogate: "
-                     "the tab is not saved while one is not.")
+UNLINKED_SUR_NOTE = ("Set each one's Linked to an internal standard, never a surrogate. "
+                     "The tab isn't saved until each one is.")
 UNQUANTIFIED_HEAD = "Analytes with no Quantified by"
-UNQUANTIFIED_NOTE = ("Set each one's Quantified by to a surrogate or an internal standard: "
-                     "the tab is not saved while one is missing.")
+UNQUANTIFIED_NOTE = ("Set each one's Quantified by to a surrogate or an internal standard. "
+                     "The tab isn't saved while one is missing.")
 YES_WORDS = "Yes"
 NO_WORDS = "No"
 # composite standards: the mean of two or more surrogates' areas, each its
@@ -2577,9 +2577,9 @@ CMP_CAPTION = "Composite"
 CMP_LINKED = "linked to {0} as its members are"
 CMP_UNLINKED = "its members linked to no standard"
 CMP_NOTE = ("The analyte's area is divided by the mean of the members' areas in the same injection. "
-            "Each member is judged on its own; a member missing leaves no reading.")
+            "Each member is judged on its own, and a missing member leaves no reading.")
 ALSO_IN = "Also in {0}: {1}"
-HELD_REFUSED = "Refused: it is a member of {0}. Edit or remove that composite first."
+HELD_REFUSED = "Refused, because it's a member of {0}. Edit or remove that composite first."
 
 
 def _and_words(names):
@@ -2593,7 +2593,7 @@ def remove_refused(natives, held=()):
     the grid's row menu words it), else the composites it is a member of,
     or "" when nothing points at it."""
     if natives:
-        return "Refused: it quantifies {0}. Change their Quantified by first.".format(_and_words(natives))
+        return "Refused, because it quantifies {0}. Change their Quantified by first.".format(_and_words(natives))
     if held:
         return HELD_REFUSED.format(_and_words(held))
     return ""
@@ -3747,7 +3747,7 @@ def _an_block(head, tiles, key, note=""):
 # the Transitions block's note, after AN_TRANS_NOTE: how its windows are
 # worked out (rt_window)
 TRANS_TOL_SET = "Windows are worked out from the profile-wide Retention time tolerance, {0}."
-TRANS_TOL_UNSET = ("The profile's Retention time tolerance is not set: each window is the one stored with "
+TRANS_TOL_UNSET = ("The profile's Retention time tolerance isn't set, so each window is the one stored with "
                    "its transition.")
 TRANS_PEAK_WORDS = {"linear": "Linear", "branched": "Branched"}
 
@@ -4067,7 +4067,7 @@ def _holding_cell(value, name, matrix):
     return Cell("" if marked else value, name=name, none=(name, marked, matrix),
                 title="No holding time for {0}".format(matrix) if marked else None,
                 data={"set-none": "1", "none-hover": "No holding time for {0}".format(matrix),
-                      "none-text": "None: no holding time for {0}".format(matrix)})
+                      "none-text": "None, so there's no holding time for {0}".format(matrix)})
 
 
 def matrices_sheet(profile, env=None):
@@ -5246,8 +5246,8 @@ def _blank_words(vals):
 
 
 NO_LIMIT_WORDS = "no limit set"
-NO_LIMIT_HOVER = "Enforced, but no limit is set: set one or switch the rule off"
-NO_LIMIT_EVALUATE = "Evaluate, but no limit is set: set one or switch the rule off"
+NO_LIMIT_HOVER = "Enforced, but no limit is set. Set one or switch the rule off"
+NO_LIMIT_EVALUATE = "Evaluate, but no limit is set. Set one or switch the rule off"
 # a rule whose value is a list, not a limit: none listed is nothing to judge
 # (inert by design), never a missing limit
 NOT_A_LIMIT = ("single_transition_confirm",)
@@ -6016,7 +6016,7 @@ def windows_sheet(profile, env=None, qc_type="LFSM", level="ordinary", posted=No
             data.update(own_data(kw, m, ms))
             if c.get("off"):
                 return Cell(OFF_WORDS, state="set", source="This cell", data=data,
-                            title="Not judged for {0} in {1}: set on this cell".format(titles.get(kw, kw), column))
+                            title="Not judged for {0} in {1}, as set on this cell".format(titles.get(kw, kw), column))
             return Cell(value(c["window"]), state="set", source="This cell", data=data,
                         title="Set on this cell for {0}".format(titles.get(kw, kw)))
         winner = tiers[c["index"]] if c["index"] is not None else None
@@ -6263,10 +6263,10 @@ NOT_SET = "not set"
 # footnote, once under the list and once under its card, says why
 OWN_CELLS = "Own cells"
 OFF_MARK = '<span class="pfas-sheet-val is-empty">\u2014</span><sup>1</sup>'
-OFF_NOTE = "Not judged in these cells: each is set off on its own."
+OFF_NOTE = "Not judged in these cells, because each one is set off on its own."
 # a QC type whose rule row is Off: its tiers and windows kept, greyed
-OFF_WINDOWS_NOTE = "{0} is Off in the rules: these windows are kept and judge nothing until it is set to Evaluate or Enforced."
-OFF_TYPE_NOTE = "{0} is Off in the rules: these tiers are kept and judge nothing until it is set to Evaluate or Enforced."
+OFF_WINDOWS_NOTE = "{0} is Off in the rules. These windows are kept, but they judge nothing until it's set to Evaluate or Enforced."
+OFF_TYPE_NOTE = "{0} is Off in the rules. These tiers are kept, but they judge nothing until it's set to Evaluate or Enforced."
 
 
 def _stores(tier, key):
@@ -6643,7 +6643,7 @@ FLAG_NO_NOTE = "No note"
 FLAG_PRINTS_NOTHING = "Nothing prints"
 FLAG_NO_LETTER = "Its QC Qualifiers entry has no code: nothing prints."
 FLAG_CODE_HELP = "From QC Qualifiers, where the QAO writes its wording."
-FLAG_NOTE_HELP = "For reviewers. Shown with the flag in Data Review; never printed."
+FLAG_NOTE_HELP = "For reviewers. It's shown with the flag in Data Review, and never printed."
 FLAG_EDIT_WORDS = "Edit flag"
 FLAG_LIBRARY_WORDS = "Go to QC Qualifiers"
 FLAG_JOINS_LEGEND = "When {0} prints, its wording joins the legend on the certificate and in the EDD."
@@ -6660,8 +6660,8 @@ QUALIFIERS_PAGE = "@@pfas-qc-qualifiers"
 # the Low-level recoveries note may name each low-level tier's N (in
 # "\u2264 N \u00d7 RL"), written {0:g}: the tile reads it as N
 LOW_LEVEL_N = re.compile(r"\{0(?::[^}]*)?\}")
-LOW_LEVEL_NOTE_HELP = ("Write {0:g} where the note names N, the multiple of the RL: "
-                       "each low-level tier fills in its own.")
+LOW_LEVEL_NOTE_HELP = ("Write {0:g} where the note names N, the multiple of the RL. "
+                       "Each low-level tier fills in its own.")
 
 
 def _kind_tile(rule_key, profile, library):
@@ -7387,7 +7387,7 @@ CAL_GROUP = RULE_GROUPS[0][0]
 CAL_GROUP_KEY = "group-cal"
 CAL_TILE_FIELDS = ("r2_min", "point_pct_dev_max", "low_point_pct_dev_max", "max_cal_dropped", "origin",
                    "weighting", "fit")
-CAL_GROUP_CAP = "Method-wide: every curve starts from these"
+CAL_GROUP_CAP = "Every curve in the method starts from these"
 LEVELS_LABEL = "Levels"
 LEVELS_NOTE = "Calibration levels"
 RANGE_LABEL = "Per-analyte range"
@@ -7453,8 +7453,8 @@ REMOVED_WORDS = "Removed"
 ADD_QC_WORDS = "+ Add QC type"
 REMOVE_QC_WORDS = "Remove QC type"
 RESTORE_WORDS = "Restore"
-REMOVE_QC_HELP = "Remove sets it Off and folds it under Removed: nothing stored is deleted, and Restore brings back every value."
-ADDED_HELP = "Added on this page: nothing regulatory is filled in, so Save waits until its limit is typed."
+REMOVE_QC_HELP = "Remove sets it Off and folds it under Removed. Nothing stored is deleted, and Restore brings back every value."
+ADDED_HELP = "Added on this page. Nothing regulatory is filled in, so Save waits until its limit is typed."
 OPEN_TIERS_WORDS = "Show its tiers"
 COMPOSITION_WORDS = "Edit QC composition"
 
@@ -7467,7 +7467,7 @@ def composition_window(code):
     names = [[f.name, _text(f.label)] for _t, fields in mps.QC_COMPOSITION.groups for f in fields
              if f.path[0] == code]
     return inplace("{0}: {1}".format(_text(mps.QC_COMPOSITION.title), code), names=names)
-FOLLOWS_LFSM_CAP = "Its tiers are LFSM's, by name: each keeps its own RPD"
+FOLLOWS_LFSM_CAP = "Its tiers are LFSM's, by name, and each keeps its own RPD"
 QC_TYPE_CAP = "QC type × analyte group × matrix"
 BLANK_CAP = "Blank limit · method-wide"
 # words the page writes in a node's state line, by the state its input holds

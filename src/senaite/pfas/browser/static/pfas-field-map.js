@@ -69,25 +69,25 @@
   function areaProblems(features, choices, planPoints) {
     var out = [], prefixes = {};
     (features || []).forEach(function (f) {
-      var p = f.properties || {}, name = String(p.name || "").trim() || "An area";
-      if (!String(p.name || "").trim()) { out.push("Areas: give every area a name"); }
+      var p = f.properties || {}, name = String(p.name || "").trim() || "an area";
+      if (!String(p.name || "").trim()) { out.push("Under Areas, give every area a name"); }
       if (p.sample_type && !find(choices.sample_types, "uid", p.sample_type)) {
-        out.push("Areas: " + name + " has a sample type this client's EDD cannot report");
+        out.push("Under Areas, " + name + " has a sample type this client's EDD cannot report");
       }
       if (p.collection_method && !find(choices.collection_methods, "code", p.collection_method)) {
-        out.push("Areas: " + name + " has a collection method that is not offered");
+        out.push("Under Areas, " + name + " has a collection method that is not offered");
       }
       if (p.id_prefix) {
         if (!new RegExp("^[A-Z0-9]{1," + PREFIX_MAX + "}-$").test(p.id_prefix)) {
-          out.push("Areas: the ID prefix of " + name + " is letters and digits, at most " + PREFIX_MAX + ", and a dash");
+          out.push("Under Areas, the ID prefix of " + name + " must be letters and digits, at most " + PREFIX_MAX + ", and a dash");
         } else if (p.active !== false && prefixes[p.id_prefix]) {
-          out.push("Areas: " + name + " and " + prefixes[p.id_prefix] + " both number from " + p.id_prefix);
+          out.push("Under Areas, " + name + " and " + prefixes[p.id_prefix] + " both number from " + p.id_prefix);
         } else if (p.active !== false) {
           prefixes[p.id_prefix] = name;
         }
       }
       if (p.point && (planPoints || []).indexOf(p.point) < 0) {
-        out.push("Areas: the sample point of " + name + " is not in this plan");
+        out.push("Under Areas, the sample point of " + name + " is not in this plan");
       }
     });
     return out;
@@ -124,7 +124,7 @@
   }
 
   /* ── pure: the answer of a request, whatever came back ─────────────── */
-  var SIGN_IN = "Sign in again to continue; nothing was lost on this page.";
+  var SIGN_IN = "Sign in again to continue. Nothing was lost on this page.";
   var OFFLINE = "The laboratory could not be reached. Check the connection and try again.";
   function readAnswer(res) {
     var type = (res.headers && res.headers.get && res.headers.get("content-type")) || "";
@@ -512,9 +512,9 @@
 
     /* ── drawing ── */
     function hint() {
-      if (S.mode === "draw") { return "Tap the map to place corners; tap the first corner to finish."; }
+      if (S.mode === "draw") { return "Tap the map to place corners. Tap the first corner to finish."; }
       if (S.mode === "place") { return "Tap the map to place the point."; }
-      if (S.mode === "reshape") { return "Drag a corner to move it; choose Done when the shape is right."; }
+      if (S.mode === "reshape") { return "Drag a corner to move it. Choose Done when the shape is right."; }
       return "";
     }
     /* the layer switcher: which basemap the map is drawn on */
@@ -526,7 +526,7 @@
         }).join("") + "</select></label>";
     }
     function drawTools() {
-      if (!S.mayEdit) { els.tools.innerHTML = '<p class="pfas-muted">You may look at this map; the client\'s QAPP manager or the lab edits it.</p>' + switcherHtml(); return; }
+      if (!S.mayEdit) { els.tools.innerHTML = '<p class="pfas-muted">You may look at this map. The client\'s QAPP manager or the lab edits it.</p>' + switcherHtml(); return; }
       var selArea = S.sel && S.sel.kind === "area", selPoint = S.sel && S.sel.kind === "point", busy = !!S.mode;
       var h = button("new-area", "New area", { icon: "add", disabled: busy }) +
         button("add-point", "Add point", { icon: "pin", disabled: busy }) +
@@ -603,7 +603,7 @@
       });
       if (!ro) { h += button("loc-add", "Add location", { icon: "add" }); }
       h += '<p class="pfas-muted">' + (live.length > 1 ? "The phone offers these " + live.length + " as choices; the sampler taps one."
-                                                      : "One location or none: the phone does not ask.") +
+                                                      : "There's one location or none, so the phone doesn't ask.") +
         (locs.length > live.length ? " " + (locs.length - live.length) + " no longer in use." : "") + "</p>";
       return h;
     }
@@ -626,7 +626,7 @@
         });
         h += "</tbody></table></div>";
       }
-      h += '<p class="pfas-muted">Areas can overlap: the smallest area that holds the phone wins. Near an edge, within the GPS accuracy, ' +
+      h += '<p class="pfas-muted">Areas can overlap, and the smallest area that holds the phone wins. Near an edge, within the GPS accuracy, ' +
         "the phone shows both areas and the sampler taps one.</p>";
       h += '<h2 class="pfas-fm-title">Sample points</h2><div class="table-wrap"><table class="pfas-table" data-col-resize="fm-points"><thead><tr><th>Point</th><th>Matrix</th>' +
         "<th>On the map</th><th>In this plan</th></tr></thead><tbody>";
@@ -725,11 +725,11 @@
       });
       h += "</tbody></table></div>" + '<div class="form-actions">' + button("bm-add", "Add a basemap") + "</div>" +
         field("Google Map Tiles API key", "fm-gk", '<input id="fm-gk" type="password" class="pfas-input" autocomplete="off" placeholder="' +
-          (d.google_key_set ? "A key is kept; type a new one to replace it" : "Paste the lab's own key") + '" data-f="bm_key" />') +
+          (d.google_key_set ? "A key is kept. Type a new one to replace it" : "Paste the lab's own key") + '" data-f="bm_key" />') +
         '<p class="pfas-muted">' + esc(d.terms) + "</p>" +
         (d.google_key_set ? button("bm-key-clear", d.google_key_clear ? "The key will be removed" : "Remove the key", { pressed: !!d.google_key_clear }) : "") +
         '<div class="pfas-form-field"><label>Allow an online basemap on the phone ' + sw("bm_phone", "Allow an online basemap on the phone", d.phone_online) +
-        '</label><span class="pfas-muted">Off: the phone asks no other site for anything and shows a plain ground.</span></div>' +
+        '</label><span class="pfas-muted">When it\'s off, the phone asks no other site for anything and shows a plain ground.</span></div>' +
         '<div class="form-actions">' + button("bm-save", "Save backgrounds", { primary: true, disabled: S.bm.busy }) + "</div>";
       if (S.bm.problems.length) {
         h += '<div class="alert alert-danger" role="alert"><ul>' + S.bm.problems.map(function (p) { return "<li>" + esc(p) + "</li>"; }).join("") + "</ul></div>";

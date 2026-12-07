@@ -174,11 +174,11 @@ def parse(form, label=u"type"):
         kind = "other"
     days, err = _num(form.get("cal_frequency_days"), int)
     if err or (days is not None and days <= 0):
-        errors.append(u"%s: calibration frequency must be a whole number of days" % label)
+        errors.append(u"The calibration frequency of %s must be a whole number of days" % label)
         days = None
     pct, err = _num(form.get("tolerance_pct"))
     if err or (pct is not None and pct <= 0):
-        errors.append(u"%s: tolerance must be a positive %%" % label)
+        errors.append(u"The tolerance of %s must be a positive %%" % label)
         pct = None
     on = lambda k: form.get(k) in (u"on", u"1", u"true", True, 1)  # noqa: E731
     model = (form.get("correction_model") or u"").strip() or None

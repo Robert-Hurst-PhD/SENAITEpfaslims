@@ -108,7 +108,7 @@ def problems(data, store=None, rid=None):
         for lv in levels:
             f = _num(lv.get("final"))
             if f is None or f <= 0:
-                out.append(u"%s: give its final volume." % (lv.get("level") or u"A level"))
+                out.append(u"Give the final volume of %s." % (lv.get("level") or u"each level"))
     else:
         fv = _num(data.get("final_volume"))
         if fv is None or fv <= 0:
@@ -188,7 +188,7 @@ def save_draft(store, rid, rev, data):
     if cur is None:
         return store, u"No such recipe revision."
     if cur.get("status") != DRAFT:
-        return store, u"Revision %d is %s: make a new revision to change it." % (rev, cur.get("status"))
+        return store, u"Revision %d is %s. Make a new revision to change it." % (rev, cur.get("status"))
     out = copy.deepcopy(store)
     for r in out[rid]:
         if r.get("revision") == rev:

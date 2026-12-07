@@ -319,8 +319,13 @@ class PFASQCReviewReportView(ViewHelpers, BrowserView):
         return self._gates
 
     def qc_summary(self):
+        """The worksheet's QC summary as Data Review reads it, its read error
+        (if any) in Data Review's words: never a raw code on the report."""
         review = self._review()
-        return review.get_qc_summary() if review else {}
+        summary = review.get_qc_summary() if review else {}
+        if summary.get("error"):
+            summary = dict(summary, error=review.qc_error_text(summary["error"]))
+        return summary
 
     def labelled_names(self, section):
         """The analytes of a pivoted QC section that are labelled standards

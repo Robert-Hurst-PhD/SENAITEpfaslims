@@ -383,7 +383,7 @@ def lfsmd_spike_cells(member, members):
 MEMBER_FACTS = ("parent", "lfsm_of", "level", "lot", "amount", "spike_lot", "spike_volume_ul")
 # the page's actions that add, remove or populate members
 MEMBER_ACTIONS = ("populate", "add", "remove")
-FINALISED_REFUSED = u"The extraction is finalised: its members are read only. Nothing was saved."
+FINALISED_REFUSED = u"The extraction is finalised, so its members are read only. Nothing was saved."
 
 
 def finalised_refusal(action, members, form, finalised):
@@ -475,7 +475,7 @@ def batch_size(members, limit):
 
 
 def over_size_words(size, limit):
-    return (u"The worksheet holds %d %s; the method allows %d. Move %d to another worksheet."
+    return (u"The worksheet holds %d %s, but the method allows %d. Move %d to another worksheet."
             % (size[0], u"members" if (limit or {}).get("count_qc") else u"samples",
                size[1], size[0] - size[1]))
 
@@ -529,7 +529,7 @@ def capacity_words(cap, limit=None, holds=u"would hold"):
     members; the limit is 8. Move 4 to another worksheet." A method limit
     that counts samples only says samples."""
     noun = u"samples" if cap["by"] == u"method" and not (limit or {}).get("count_qc") else u"members"
-    return (u"The worksheet %s %d %s; the limit is %d. Move %d to another worksheet."
+    return (u"The worksheet %s %d %s, but the limit is %d. Move %d to another worksheet."
             % (holds, cap["counted"], noun, cap["top"], cap["counted"] - cap["top"]))
 
 
@@ -577,29 +577,29 @@ def problems(members, limit=None, presets=True, ports=None):
         if role in NEEDS_PARENT:
             parent = by_id.get(m.get("parent"))
             if parent is None or parent.get("role") != u"Sample":
-                out.append(u"%s: choose the sample it is made from." % label)
+                out.append(u"Choose the sample %s is made from." % label)
         if role == u"LFSMD":
             lfsm = by_id.get(m.get("lfsm_of"))
             if lfsm is None or lfsm.get("role") != u"LFSM":
-                out.append(u"%s: choose the LFSM it duplicates." % label)
+                out.append(u"Choose the LFSM that %s duplicates." % label)
         if role == u"MxB" and not (m.get("lot") or u"").strip():
-            out.append(u"%s: choose the blank-matrix lot it is made from." % label)
+            out.append(u"Choose the blank-matrix lot %s is made from." % label)
         follows = role == u"LFSMD" and m.get("lfsm_of") in by_id         # it follows its LFSM
         preset = presets is not None and presets is not False
         if role in SPIKED and not follows:
             from senaite.pfas import spike_presets
             level = (m.get("level") or u"").strip()
             if preset and not level:
-                out.append(u"%s: choose the spike level." % label)
+                out.append(u"Choose the spike level for %s." % label)
             elif preset and isinstance(presets, dict) and spike_presets.amount_of(presets, role, level) is None:
-                out.append(u"%s: the spike level %s has no amount set. Set it on the method's "
-                           u"Recovery Tiers tab, Spike levels." % (label, level))
+                out.append(u"The spike level %s of %s has no amount set. Set it under Spike levels "
+                           u"on the method's Recovery Tiers tab." % (level, label))
             elif not preset and not (u"%s" % (m.get("amount") or u"")).strip():
-                out.append(u"%s: enter the amount spiked." % label)
+                out.append(u"Enter the amount spiked for %s." % label)
             elif not preset and spike_presets.amount_problem(m.get("amount")):
                 out.append(u"%s: %s" % (label, spike_presets.AMOUNT_TEXT))
         if (m.get("amount") or u"") != u"" and not (m.get("unit") or u"").strip():
-            out.append(u"%s: an amount needs the matrix's reporting unit." % label)
+            out.append(u"The amount for %s needs the matrix's reporting unit." % label)
     for name, who in names.items():
         if name and len(who) > 1:
             out.append(u"%s is used by %d members." % (name, len(who)))

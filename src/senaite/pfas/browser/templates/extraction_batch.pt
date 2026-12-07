@@ -64,7 +64,7 @@
          batch has QC there is nothing to set and it says so -->
     <section class="bench-block" id="eb-levels">
       <h2 class="bench-h">3. Parents and levels</h2>
-      <p class="bench-sub" tal:condition="not:view/qc_members">Add QC first; spike levels are set here.</p>
+      <p class="bench-sub" tal:condition="not:view/qc_members">Add the QC first. Its spike levels are set here.</p>
       <tal:qc condition="view/qc_members">
       <p class="bench-sub">Amount in <span tal:replace="python:unit or 'the matrix unit'">ng/L</span>.</p>
       <form method="post" id="eb-qc-form" tal:attributes="action string:${context/absolute_url}/@@pfas-extraction-batch">

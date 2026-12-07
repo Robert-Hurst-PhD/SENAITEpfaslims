@@ -261,7 +261,7 @@
       <input class="pfas-input limit-input" type="number" id="limit" name="limit"
              min="5" max="300" onchange="this.form.submit()"
              tal:attributes="value view/selected_limit"
-             title="Caps the most-recent points within the date range. Default 20; set 200+ for annual review." />
+             title="The most points to show within the date range. The default is 20. Set 200 or more for the annual review." />
     </div>
 
     <span class="pfas-filterbar-spacer"></span>
@@ -348,7 +348,7 @@
           <div class="wg-head">
             <tal:i tal:replace="structure python:ic.svg('note', hidden=True)" />
             <h3 tal:content="python:u'Westgard notes \u00b7 %d' % len(violations)">Westgard notes &#183; 2</h3>
-            <span class="pfas-muted">For information; nothing is held.</span>
+            <span class="pfas-muted">This is for information only, and nothing is held.</span>
           </div>
           <div class="wg-row" tal:repeat="v violations">
             <b class="wg-rule" tal:content="python:view.rule_label(v['rule'])">2-2S</b>
@@ -531,7 +531,7 @@
         <div class="chart-card" tal:condition="bruns">
           <div class="chart-title">Blanks &#8212; what changed</div>
           <div class="chart-subtitle">A dashed marker on the chart is a run whose lots differ from the run before it.
-            Below: this blank against the previous comparable one (same kind, method and matrix), what rose, and every lot both used.</div>
+            Below, this blank is compared with the last blank of the same kind, method and matrix. It shows what rose and every lot both blanks used.</div>
           <form method="GET" class="pfas-filterbar" tal:condition="python:len(bruns) > 1"
                 tal:attributes="action string:${context/absolute_url}/@@pfas-control-chart">
             <input type="hidden" name="method" tal:attributes="value view/selected_method" />

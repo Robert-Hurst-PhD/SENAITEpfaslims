@@ -10,7 +10,7 @@
             <th class="is-right num">Result</th><th>Unit</th></tr></thead>
           <tbody><tr tal:repeat="r fb">
             <td><tal:s tal:replace="r/sample_id">FRB-1</tal:s><span class="pfas-tag" tal:condition="r/withheld|nothing"
-                      title="Withheld for re-extraction: not reported">Withheld</span></td>
+                      title="Withheld for re-extraction, so it isn't reported">Withheld</span></td>
             <td tal:define="code python:r.get('type_code') or (u'Dup' if r.get('kind') == 'duplicate' else u'')"><tal:k
                   tal:condition="code" tal:replace="structure python:ti.cell(code, code)">FRB</tal:k></td>
             <td tal:content="python:r.get('duplicate_of') or u'—'">S-1</td>

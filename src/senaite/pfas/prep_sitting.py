@@ -137,7 +137,7 @@ def build(rev, rid, code, sitting, parents):
         # a standard is calculated, never typed: refuse what cannot be calculated
         it = first["item"]
         if not stock:
-            problems.append(u"No concentrations can be calculated: %s lot %s has no %s on file." % (
+            problems.append(u"No concentrations can be calculated, because %s lot %s has no %s on file." % (
                 it.get("name") or u"the parent", it.get("lot_number") or u"",
                 u"concentrations" if it.get("kind") == u"prepared_standard" else u"certificate values"))
         else:

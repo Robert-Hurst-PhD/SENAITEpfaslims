@@ -63,7 +63,7 @@ def items(facts):
     for profile, codes in sorted((facts.get("edd_missing") or {}).items()):
         if codes:
             out.append({"level": "warn", "title": "EDD codes missing in %s" % profile,
-                        "detail": "No state code for %s: EDDs carrying them are refused." % ", ".join(codes),
+                        "detail": "There's no state code for %s, so EDDs carrying them are refused." % ", ".join(codes),
                         "actions": [("EDD settings", "@@pfas-edd-config")],
                         "help": "edd-qualifiers"})
     n = facts.get("unverified") or 0
@@ -82,7 +82,7 @@ def items(facts):
         names = [label for label, _p in unset]
         out.append({"level": "bad",
                     "title": "%d judging setting%s not set" % (len(unset), "" if len(unset) == 1 else "s"),
-                    "detail": "A run they judge is refused until each has a value: %s." % _ids(names),
+                    "detail": "Each of these settings needs a value, or the runs they judge are refused: %s." % _ids(names),
                     "actions": [("Open editor", unset[0][1] or "@@pfas-lab-settings"),
                                 ("Settings reference", "@@pfas-lab-settings")],
                     "help": "rule-switches"})

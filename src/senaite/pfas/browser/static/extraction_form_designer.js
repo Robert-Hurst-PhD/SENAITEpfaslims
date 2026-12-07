@@ -39,8 +39,8 @@
   var MEMBER_LABELS = { water_added: "Water added", ph: "pH", chlorine: "Chlorine check", is_volume: "IS volume", reading: "Reading" };
 
   var WORDS = {
-    locked: "Needed for results: it cannot be removed.",
-    lockedMethod: "Required by the method: it cannot be removed.",
+    locked: "Needed for the results, so it can't be removed.",
+    lockedMethod: "Required by the method, so it can't be removed.",
     stageLocked: "Move its locked values to another stage first.",
     lastStage: "A form needs at least one stage.",
     moveCapture: "Moving the amount capture moves the processing stage, and homogenisation with it.",

@@ -91,7 +91,7 @@ def gate_reason(state):
             (u": %s" % state["note"]) if state.get("note") else u"")
     if st == MISSING:
         return "blocked", u"no calibration found for this run"
-    return "blocked", u"the run's calibration is not approved yet, Calibration tab"
+    return "blocked", u"the run's calibration isn't approved yet. Approve it on the Calibration tab"
 
 
 # ── the curve's own rule: calibrators dropped by hand ───────────────────────

@@ -131,18 +131,17 @@ def consistency(profiles, titles):
         for m in (prof or {}).get("supported_matrices") or []:
             uid = uids.get(m)
             if not uid:
-                out.append(u"%s: %s is not linked to a Sample Type" % (mid, m))
+                out.append(u"For %s, %s is not linked to a Sample Type" % (mid, m))
             elif uid not in titles:
                 out.append(u"%s: %s points at a Sample Type that no longer exists" % (mid, m))
             elif titles[uid] != m:
-                out.append(u"%s: %s is called %s in core now (renamed where no event "
-                           u"fired)" % (mid, m, titles[uid]))
+                out.append(u"For %s, %s is called %s in core now, because it was renamed without a rename event" % (mid, m, titles[uid]))
         # an old name kept as an alias, now the name of another matrix
         matrices = set((prof or {}).get("supported_matrices") or [])
         for canonical, names in sorted(((prof or {}).get("matrix_aliases") or {}).items()):
             for a in names or []:
                 if a in matrices and a != canonical:
-                    out.append(u"%s: %s is both a matrix and an earlier name of %s"
+                    out.append(u"For %s, %s is both a matrix and an earlier name of %s"
                                % (mid, a, canonical))
     return out
 
@@ -215,8 +214,7 @@ def rename_matrix(portal, uid, new):
 
 def undo_message(old, new, exc):
     """What the person is told when a rename is undone."""
-    return (u"%s was not renamed to %s: %s could not be renamed. Nothing was "
-            u"changed by the rename." % (old, new, exc))
+    return (u"%s was not renamed to %s, because %s could not be renamed. Nothing was changed by the rename." % (old, new, exc))
 
 
 def on_sampletype_modified(obj, event):

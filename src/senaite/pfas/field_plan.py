@@ -98,14 +98,14 @@ def _is_coord(value):
 def _ring_problem(ring):
     """Why one linear ring is refused, or u""."""
     if not isinstance(ring, list) or len(ring) < 4:
-        return u"a ring needs at least four positions"
+        return u"has a ring with fewer than four positions"
     for pos in ring:
         if not isinstance(pos, list) or len(pos) < 2 or not (_is_coord(pos[0]) and _is_coord(pos[1])):
-            return u"a position is not a pair of numbers"
+            return u"has a position that is not a pair of numbers"
         if not -180 <= pos[0] <= 180 or not -90 <= pos[1] <= 90:
-            return u"a position is outside the longitude and latitude range"
+            return u"has a position outside the longitude and latitude range"
     if ring[0][:2] != ring[-1][:2]:
-        return u"a ring is not closed"
+        return u"has a ring that is not closed"
     return u""
 
 
@@ -146,53 +146,53 @@ def area_problems(areas, choices=None, plan_points=None):
         return out
     if not isinstance(areas, dict) or areas.get("type") != "FeatureCollection" \
             or not isinstance(areas.get("features"), list):
-        return [u"Areas: the areas are not a collection of features"]
+        return [u"Under Areas, the areas are not a collection of features"]
     if len(areas["features"]) > fc.AREAS_MAX:
-        return [u"Areas: a plan holds at most {0} areas".format(fc.AREAS_MAX)]
+        return [u"Under Areas, a plan holds at most {0} areas".format(fc.AREAS_MAX)]
     ids, prefixes, total = set(), {}, 0
     for f in areas["features"]:
         props = (f or {}).get("properties") if isinstance(f, dict) else None
         if not isinstance(props, dict):
-            out.append(u"Areas: an area has no properties")
+            out.append(u"Under Areas, an area has no properties")
             continue
         raw_name = props.get("name")
         named = isinstance(raw_name, six.string_types) and raw_name.strip()
-        name = raw_name.strip() if named else u"An area"
+        name = raw_name.strip() if named else u"an area"
         if not named:
-            out.append(u"Areas: give every area a name")
+            out.append(u"Under Areas, give every area a name")
         else:
             why = fc.text_problem(raw_name, label=u"An area name")
             if why:
-                out.append(u"Areas: {0}".format(why))
+                out.append(u"Under Areas, {0}".format(why[:1].lower() + why[1:]))
         if choices is not None:
             types = [t.get("uid") for t in choices.get("sample_types") or []]
             if props.get("sample_type") and props["sample_type"] not in types:
-                out.append(u"Areas: {0} has a sample type this client's EDD cannot report".format(name))
+                out.append(u"Under Areas, {0} has a sample type this client's EDD cannot report".format(name))
             if props.get("collection_method") and props["collection_method"] not in _codes(choices, "collection_methods"):
-                out.append(u"Areas: {0} has a collection method that is not offered".format(name))
+                out.append(u"Under Areas, {0} has a collection method that is not offered".format(name))
         prefix = props.get("id_prefix") or u""
         if prefix:
             if not _AREA_PREFIX.match(prefix):
-                out.append(u"Areas: the ID prefix of {0} is letters and digits, at most {1}, and a dash".format(
+                out.append(u"Under Areas, the ID prefix of {0} must be letters and digits, at most {1}, and a dash".format(
                     name, AREA_PREFIX_MAX))
             elif props.get("active") is not False:
                 if prefix in prefixes:
-                    out.append(u"Areas: {0} and {1} both number from {2}".format(name, prefixes[prefix], prefix))
+                    out.append(u"Under Areas, {0} and {1} both number from {2}".format(name, prefixes[prefix], prefix))
                 else:
                     prefixes[prefix] = name
         if plan_points is not None and props.get("point") and props["point"] not in plan_points:
-            out.append(u"Areas: the sample point of {0} is not in this plan".format(name))
+            out.append(u"Under Areas, the sample point of {0} is not in this plan".format(name))
         aid = props.get("id")
         if not aid or aid in ids:
-            out.append(u"Areas: {0} has no id of its own".format(name))
+            out.append(u"Under Areas, {0} has no id of its own".format(name))
         ids.add(aid)
         why = geometry_problem(f.get("geometry"))
         if why:
-            out.append(u"Areas: {0} {1}".format(name, why))
+            out.append(u"Under Areas, {0} {1}".format(name, why))
         else:
             total += _vertices(f["geometry"])
     if total > fc.PLAN_VERTICES_MAX:
-        out.append(u"Areas: a plan holds at most {0} positions in all".format(fc.PLAN_VERTICES_MAX))
+        out.append(u"Under Areas, a plan holds at most {0} positions in all".format(fc.PLAN_VERTICES_MAX))
     return out
 
 
@@ -223,7 +223,7 @@ def plan_problems(plan, choices):
                                  ("filtered", "filtered", u"filtered")):
         codes = _codes(choices, list_key)
         if defaults.get(key) and codes and defaults[key] not in codes:
-            out.append(u"Defaults: {0} is not a {1}".format(defaults[key], words))
+            out.append(u"Under Defaults, {0} is not a {1}".format(defaults[key], words))
     types = dict((t.get("uid"), t.get("title")) for t in choices.get("sample_types") or [])
     methods = dict((m.get("id"), m) for m in choices.get("methods") or [])
     seen = set()
@@ -231,27 +231,27 @@ def plan_problems(plan, choices):
         st = a.get("sample_type")
         name = types.get(st) or st
         if st not in types:
-            out.append(u"Analyses: {0} is not a matrix this client's EDD can report".format(st))
+            out.append(u"Under Analyses, {0} is not a matrix this client's EDD can report".format(st))
             continue
         if st in seen:
-            out.append(u"Analyses: {0} is listed twice".format(name))
+            out.append(u"Under Analyses, {0} is listed twice".format(name))
         seen.add(st)
         method = methods.get(a.get("method"))
         if method is None or st not in (method.get("sample_types") or []):
-            out.append(u"Analyses: {0} does not analyse {1}".format(a.get("method"), name))
+            out.append(u"Under Analyses, {0} does not analyse {1}".format(a.get("method"), name))
     params = dict((p.get("id"), p) for p in choices.get("parameters") or [])
     seen = set()
     for m in plan.get("measurements") or []:
         pid = m.get("parameter")
         param = params.get(pid)
         if param is None:
-            out.append(u"Field measurements: {0} is not one of the lab's field parameters".format(pid))
+            out.append(u"Under Field measurements, {0} is not one of the lab's field parameters".format(pid))
             continue
         if pid in seen:
-            out.append(u"Field measurements: {0} is listed twice".format(param.get("name")))
+            out.append(u"Under Field measurements, {0} is listed twice".format(param.get("name")))
         seen.add(pid)
         if m.get("unit") not in (param.get("units") or []):
-            out.append(u"Field measurements: {0} is measured in {1}".format(
+            out.append(u"Under Field measurements, {0} is measured in {1}".format(
                 param.get("name"), u" or ".join(param.get("units") or [])))
         _text, problem = lower_range_text(m.get("lower_range"))
         if problem:
@@ -262,10 +262,10 @@ def plan_problems(plan, choices):
     for q in plan.get("field_qc") or []:
         kind = q.get("kind")
         if kind not in kinds:
-            out.append(u"Field QC: {0} is not offered".format(kind))
+            out.append(u"Under Field QC, {0} is not offered".format(kind))
             continue
         if kind in seen:
-            out.append(u"Field QC: {0} is listed twice".format(kinds[kind]))
+            out.append(u"Under Field QC, {0} is listed twice".format(kinds[kind]))
         seen.add(kind)
         if q.get("frequency") not in fc.FREQUENCIES:
             out.append(u"Field QC: choose how often {0} is taken".format(kinds[kind]))
@@ -300,7 +300,7 @@ def point_problems(point, choices):
                                  ("treatment", "treatments", u"treatment")):
         codes = _codes(choices, list_key)
         if point.get(key) and codes and point[key] not in codes:
-            out.append(u"{0}: {1} is not a {2}".format(title, point[key], words))
+            out.append(u"For {0}, {1} is not a {2}".format(title, point[key], words))
     loc_codes, treat_codes = _codes(choices, "locations"), _codes(choices, "treatments")
     for loc in point.get("locations") or []:
         raw_label = loc.get("label")
@@ -312,9 +312,9 @@ def point_problems(point, choices):
             if why:
                 out.append(why)
         if loc.get("code") and loc_codes and loc["code"] not in loc_codes:
-            out.append(u"{0}: {1} is not a sample location".format(title, loc["code"]))
+            out.append(u"For {0}, {1} is not a sample location".format(title, loc["code"]))
         if loc.get("treatment") and treat_codes and loc["treatment"] not in treat_codes:
-            out.append(u"{0}: {1} is not a treatment".format(title, loc["treatment"]))
+            out.append(u"For {0}, {1} is not a treatment".format(title, loc["treatment"]))
     why = fc.position_problem(point.get("lat"), point.get("lon"), u"{0}: the position".format(title))
     if why:
         out.append(why)

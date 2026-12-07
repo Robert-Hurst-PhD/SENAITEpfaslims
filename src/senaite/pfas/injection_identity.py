@@ -97,27 +97,27 @@ CORRECT, REVERT, CONFIRM = "correct", "revert", "confirm"
 NO_REASON = "A reason is required. Nothing was saved."
 NOT_ALLOWED = "Only an Analyst or a Lab Manager corrects an injection's identity."
 AUTOMATED = "An automated account does not correct or confirm an injection's identity."
-CLOSED = "The worksheet is {0}: an injection's identity is not corrected now."
+CLOSED = "The worksheet is {0}, so an injection's identity can't be corrected now."
 NOT_IN_RUN = "{0} is not an injection of this run."
-MEMBER = ("{0} is one of the extraction batch's members: its role is the extraction "
-          "record's. Correct it there.")
-DILUTION = "{0} is a dilution recorded on the extraction record: correct it there."
-NOT_CORRECTABLE = ("{0} is judged as {1}: its identity is not corrected here. A calibrator is "
-                   "reviewed on the Calibration tab; extraction QC on the extraction record.")
+MEMBER = ("{0} is one of the extraction batch's members, so its role comes from the extraction "
+          "record. Correct it there.")
+DILUTION = "{0} is a dilution recorded on the extraction record. Correct it there."
+NOT_CORRECTABLE = ("{0} is judged as {1}, so its identity isn't corrected here. A calibrator is "
+                   "reviewed on the Calibration tab, and extraction QC on the extraction record.")
 # what an undo window says of results a correction retracted
-UNDO_RETRACTED = ("Results the correction retracted stay retracted; the run judged again files "
+UNDO_RETRACTED = ("Results the correction retracted stay retracted. The run judged again files "
                   "new results on their retests.")
 NOT_OFFERED = "{0} is not a role this method runs."
 SAME = "{0} is already judged as {1}."
 NOT_CORRECTED = "{0} has no correction in force."
-NO_RUN = "This worksheet has no run file to judge again: upload the run first."
+NO_RUN = "This worksheet has no run file to judge again. Upload the run first."
 NOT_VERIFIER = "Only a Lab Manager confirms an identity correction."
 CONFIRM_STATE = "A correction is confirmed at verification, once the worksheet is submitted."
-OWN = "{0} was corrected by you: a different person confirms it."
-NO_SIGN_RIGHT = "{0} has no reviewer sign right in People & Roles, so does not confirm a correction."
+OWN = "You corrected {0}, so a different person must confirm it."
+NO_SIGN_RIGHT = "{0} has no reviewer sign right in People & Roles, so they can't confirm a correction."
 ALREADY = "The correction of {0} is already confirmed."
-UNCONFIRMED = ("Confirm each identity correction before verifying, or reject the run: "
-               "not confirmed: {0}.")
+UNCONFIRMED = ("Confirm each identity correction before verifying, or reject the run. "
+               "Not confirmed yet: {0}.")
 
 STATE_WORDS = {"to_be_verified": "submitted", "verified": "verified", "published": "published",
                "rejected": "rejected"}
@@ -278,7 +278,7 @@ def rejudged(current, target):
         out.append("The samples it bracketed are bracketed by the CCVs on either side, and their "
                    "internal standard responses are judged against the CCV before them.")
     elif current == ICV and target != ICV:
-        out.append("Its ICV check is withdrawn: the calibration is verified by any other ICV.")
+        out.append("Its ICV check is withdrawn, and the calibration is verified by any other ICV.")
     elif current == CCB and target != CCB:
         out.append("Its blank check is withdrawn.")
     elif current == SAMPLE:
@@ -297,13 +297,13 @@ def rejudged(current, target):
         out.append("Reported as a sample. With no sample of this worksheet under its name, "
                    "its results are not filed.")
     elif target == NOT_JUDGED:
-        out.append("No QC or result uses it: it stays in the record with its reason.")
+        out.append("No QC or result uses it, so it stays in the record with its reason.")
     if target in (CCV, CCV_LOW) and current not in (CCV, CCV_LOW):
         out.append("It brackets the samples around it.")
     if target in CHECK_STANDARDS:
         out.append("Where the export gives no expected concentration it cannot be judged, "
                    "and release waits.")
-    out.append("The whole run is judged again; release waits until it is.")
+    out.append("The whole run is judged again, and release waits until it's done.")
     out.append("The Final Data Summary and Instrument Report sign-offs are cleared, to be "
                "made again.")
     return out

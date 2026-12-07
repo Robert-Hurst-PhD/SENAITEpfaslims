@@ -100,25 +100,25 @@ def row_problems(rows, field_qc_types):
                           ("sampled", u"the collection date and time"),
                           ("method", u"the analysis")):
             if not r.get(key):
-                out.append(u"%s: give %s" % (who, what))
+                out.append(u"Give %s for %s." % (what, who))
         if r.get("client_sid") and ids.count(r["client_sid"]) > 1:
-            out.append(u"%s: the sample ID is used twice" % who)
+            out.append(u"The sample ID %s is used twice." % who)
         if r.get("composite"):
             try:
                 ok = int(r.get("units") or 0) >= 2
             except ValueError:
                 ok = False
             if not ok:
-                out.append(u"%s: a composite needs the number of units combined (2 or more)" % who)
+                out.append(u"%s is a composite, so give the number of units combined, 2 or more." % who)
             if not r.get("description"):
-                out.append(u"%s: a composite needs what was combined" % who)
+                out.append(u"%s is a composite, so say what was combined." % who)
         if r.get("field_qc"):
             if r["field_qc"] not in field_qc_types:
-                out.append(u"%s: unknown field QC type" % who)
+                out.append(u"%s has an unknown field QC type." % who)
             if not r.get("field_qc_of"):
-                out.append(u"%s: say which sample this %s goes with" % (who, r["field_qc"].lower()))
+                out.append(u"Say which sample the %s %s goes with." % (r["field_qc"].lower(), who))
             elif r["field_qc_of"] not in ids or r["field_qc_of"] == r.get("client_sid"):
-                out.append(u"%s: %s is not another sample on this CoC" % (who, r["field_qc_of"]))
+                out.append(u"%s goes with %s, but that isn't another sample on this CoC." % (who, r["field_qc_of"]))
     # keep the order, drop repeats (two rows can share a problem)
     seen, uniq = set(), []
     for p in out:
@@ -139,9 +139,9 @@ def subtype_problems(rows, subtypes_by_type):
         who = r.get("client_sid") or u"Row %d" % n
         sub = dict((x["id"], x) for x in subtypes_by_type.get(r.get("sampletype")) or []).get(sid)
         if sub is None:
-            out.append(u"%s: %s is not a sub-type of its matrix." % (who, sid))
+            out.append(u"For %s, %s isn't a sub-type of its matrix." % (who, sid))
         elif r.get("method") in (sub.get("off") or []):
-            out.append(u"%s: %s is not analysed by this method; choose another sub-type or none." % (who, sub["name"]))
+            out.append(u"For %s, %s isn't analysed by this method. Choose another sub-type or none." % (who, sub["name"]))
     return out
 
 

@@ -169,7 +169,7 @@ def stages_recorded(row):
     return u"%d of %d stages recorded" % (done, total)
 
 
-BUILD_REFUSED = u"Extraction not finalised: finalise it in the Extraction Guide, then build the run."
+BUILD_REFUSED = u"The extraction isn't finalised yet. Finalise it in the Extraction Guide, then build the run."
 
 
 def build_refusal(session):
@@ -290,6 +290,26 @@ def analysis_acid_basis(analysis, cache):
             logger.warning("acid basis of %s: %s", key, exc)
             cache[key] = []
     return cache[key]
+
+
+def upload_note(record, batch_name=None):
+    """What the upload message says of the run record: which worksheet and
+    batch it is for (or that it is for no single worksheet), how far the
+    extraction got, and when the reused curve's standards were not found."""
+    ws = record.get("batch_id")
+    if ws:
+        parts = [u"It's for worksheet {0}{1}.".format(
+            ws, u" and batch {0}".format(batch_name) if batch_name else u"")]
+    else:
+        parts = [u"It isn't for a single worksheet{0}.".format(
+            u", but it's for batch {0}".format(batch_name) if batch_name else u"")]
+    parts.append(u"The extraction is finalised." if record.get("completed")
+                 else u"The extraction is in progress." if record.get("started")
+                 else u"No extraction is recorded.")
+    if record.get("acid_basis_unknown"):
+        parts.append(u"The reused curve's standards weren't found, so the method's salt factors apply.")
+    return u" ".join(parts)
+
 
 class PFASRunBuilderView(ReaderMixin, ViewHelpers, BrowserView):
     template = ViewPageTemplateFile("templates/run_builder.pt")
@@ -1458,7 +1478,7 @@ class PFASRunBuilderView(ReaderMixin, ViewHelpers, BrowserView):
         method_id = self.batch_method(self._batch(batch_id))
         if not method_id:
             return self._redirect_err(
-                batch_id, "Worksheet has no method — fill its extraction log first")
+                batch_id, "The worksheet has no method. Fill in its extraction log first.")
         rows_in = self.sample_rows(batch_id)
         # manual additions (one per line) are appended, matrix left blank
         for s in _first(f.get("extra_samples")).splitlines():
@@ -1677,8 +1697,8 @@ class PFASRunBuilderView(ReaderMixin, ViewHelpers, BrowserView):
         self.request.form["batch_id"] = bid
         fname = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(filename or u"run.csv"))
         if os.path.splitext(fname)[1].lower() not in EXPORT_TYPES or fname.startswith("."):
-            return u"", (u"An instrument export is a .csv, .txt or .tsv file; "
-                         u"%s was not accepted" % fname)
+            return u"", (u"An instrument export must be a .csv, .txt or .tsv file, "
+                         u"so %s wasn't accepted" % fname)
         if not os.path.isdir(UPLOAD_DIR):
             try:
                 os.makedirs(UPLOAD_DIR)
@@ -1703,21 +1723,21 @@ class PFASRunBuilderView(ReaderMixin, ViewHelpers, BrowserView):
             extra["supplementary_of"] = joins
         if supplementary:
             if not joins:
-                return u"", (u"No earlier run of this worksheet is on record: "
-                             u"upload its run first, then this one")
+                return u"", (u"No earlier run of this worksheet is on record. "
+                             u"Upload that run first, then this one")
         # The run record goes in FIRST: the worker starts on the CSV the
         # moment it appears and reads the record beside it then.
         try:
             note = self._write_sidecar(bid, os.path.splitext(fname)[0], extra=extra)
         except Exception as exc:                            # noqa: BLE001
             logger.error("run_builder: extraction record not written: %s", exc)
-            note = u"no extraction record (see log)"
+            note = u"The extraction record wasn't written. The details are in the log."
         try:
             with open(os.path.join(UPLOAD_DIR, fname), "wb") as out:
                 out.write(data)
         except Exception as exc:
             logger.error("upload failed: %s", exc)
-            return u"", u"Upload failed — see log"
+            return u"", u"The upload failed. The details are in the log."
         logger.info("run_builder: uploaded %s to watch dir (%s)", fname, note)
         if b is not None:
             from senaite.pfas import extraction_batch
@@ -1738,7 +1758,7 @@ class PFASRunBuilderView(ReaderMixin, ViewHelpers, BrowserView):
                     if r.get("id") in (m.get("requests") or []) and r.get("status") == u"made":
                         r["status"] = u"run"
                 extraction_batch.save_requests(b, reqs)
-        return (u"Uploaded {0}, {1}. The pipeline worker will import it.".format(fname, note), u"")
+        return (u"Uploaded {0}. {1} The pipeline worker will import it.".format(fname, note), u"")
 
     def _batch_worksheet_id(self, batch):
         """The id of the one worksheet holding this batch's analyses, or ""
@@ -1871,7 +1891,7 @@ class PFASRunBuilderView(ReaderMixin, ViewHelpers, BrowserView):
         the run record holds, for the confirmation message."""
         record = self._sidecar_record(batch_id, extra)
         if record is None:
-            return u"no worksheet chosen, so no method, matrix or extraction record"
+            return u"No worksheet was chosen, so there's no method, matrix or extraction record."
         path = os.path.join(UPLOAD_DIR, "{0}_extraction.json".format(stem))
         tmp = path + ".part"
         data = json.dumps(record, indent=2, sort_keys=True)
@@ -1879,16 +1899,7 @@ class PFASRunBuilderView(ReaderMixin, ViewHelpers, BrowserView):
             out.write(data if isinstance(data, bytes) else data.encode("utf-8"))
         os.rename(tmp, path)
         cb = extraction_batch.linked_batch(self._batch(batch_id))
-        parts = [u"worksheet {0}".format(record["batch_id"]) if record.get("batch_id")
-                 else u"no single worksheet"]
-        if cb is not None:
-            parts.append(u"batch {0}".format(cb.getId()))
-        parts.append(u"extraction finalized" if record["completed"]
-                     else u"extraction in progress" if record["started"]
-                     else u"no extraction recorded")
-        if record.get("acid_basis_unknown"):
-            parts.append(u"the reused curve's standards were not found: the method's salt factors apply")
-        return u", ".join(parts)
+        return upload_note(record, cb.getId() if cb is not None else None)
 
     def _sidecar_record(self, batch_id, extra=None):
         """The run record (`{stem}_extraction.json`'s content) from the batch

@@ -109,7 +109,7 @@
           &bull; Correction factor:
           <strong tal:condition="cf/text"
                   tal:content="python:u'%s. The chart and the range check use the corrected value.' % cf['text']">+0.300 °C</strong>
-          <strong tal:condition="not:cf/text">none yet: no passed study, readings are judged uncorrected</strong>
+          <strong tal:condition="not:cf/text">none yet. Until a study passes, readings are judged uncorrected</strong>
         </tal:c>
       </div>
     </div>
@@ -118,7 +118,7 @@
     <!-- Temperature studies -->
     <div class="pfas-card">
       <h3>Quarterly Temperature Studies (NIST Check)</h3>
-      <p class="pfas-note-sm">Four paired readings over two days beside the NIST reference; the correction applies until the next study. <tal:h define="hid string:temperature-study"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
+      <p class="pfas-note-sm">Take four paired readings over two days next to the NIST reference thermometer. The correction is used until the next study. <tal:h define="hid string:temperature-study"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
 
       <!-- Studies: the date opens its readings -->
       <table class="pfas-table" data-col-resize="facility-temp-log-1" tal:condition="view/studies">

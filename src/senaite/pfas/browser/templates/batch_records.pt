@@ -318,14 +318,14 @@
         <div class="pfas-form-field is-full ea-send-what" hidden="hidden">
           <label>What happens</label>
           <ul class="pfas-bullets ea-send-lines">
-            <li data-to="members" hidden="hidden">The samples, QC and labels reopen; the stages are kept.</li>
-            <li data-to="stages" hidden="hidden">The guided extraction reopens from the stage chosen; earlier stages are kept.</li>
-            <li data-to="members stages" hidden="hidden">Finalise again: a new preparer signature replaces the old one, which is kept.</li>
-            <li data-to="run" hidden="hidden">The run is built again in the Run Builder; the extraction stays finalised.</li>
-            <li data-to="import" hidden="hidden">The data is imported again; the extraction and the run are kept.</li>
+            <li data-to="members" hidden="hidden">The samples, QC and labels reopen, and the stages are kept.</li>
+            <li data-to="stages" hidden="hidden">The guided extraction reopens from the stage you choose, and earlier stages are kept.</li>
+            <li data-to="members stages" hidden="hidden">Finalise again. A new preparer signature replaces the old one, which is kept.</li>
+            <li data-to="run" hidden="hidden">The run is built again in the Run Builder, and the extraction stays finalised.</li>
+            <li data-to="import" hidden="hidden">The data is imported again, and the extraction and the run are kept.</li>
             <li>Release waits until the run is built again.</li>
             <li>Every Data Review sign-off is cleared.</li>
-            <li tal:condition="co/submitted">The submitted results are retracted; their retests return the worksheet to open.</li>
+            <li tal:condition="co/submitted">The submitted results are retracted, and their retests return the worksheet to open.</li>
           </ul>
         </div>
       </div>

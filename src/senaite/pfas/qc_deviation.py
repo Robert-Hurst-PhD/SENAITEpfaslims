@@ -683,7 +683,7 @@ def dedupe(registry, method_of, by, at, today, marks=None):
 
     after = held(registry, live)
     if before - after:
-        raise ValueError(u"Refused: {0} would no longer be held.".format(_and(sorted(before - after))))
+        raise ValueError(u"The change is refused, because {0} would no longer be held.".format(_and(sorted(before - after))))
     report["held_before"] = sorted(before)
     report["held_after"] = sorted(after)
     return registry, report

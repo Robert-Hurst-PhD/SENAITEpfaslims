@@ -308,7 +308,7 @@ def insight_title(points, flags, noun=u"result", lim=None, chart=u"levey_jenning
         return u"No %ss recorded yet" % noun
     if chart == u"threshold":
         if threshold is None:
-            return u"%s shown; no threshold set" % _counted(n, noun)
+            return u"%s shown, with no threshold set" % _counted(n, noun)
         over = [i for i, p in enumerate(points) if p.get("value") is not None and p["value"] > threshold]
         if over:
             return u"%s above the threshold%s" % (_counted(len(over), noun), _when(points, over))
@@ -319,7 +319,7 @@ def insight_title(points, flags, noun=u"result", lim=None, chart=u"levey_jenning
         shown = u"%s shown" % _counted(n, noun)
         if recorded is not None and recorded > n:
             shown += u" of %d recorded" % recorded
-        return u"%s; control limits need %d in-control results" % (shown, BASELINE_N)
+        return u"%s. Control limits need %d in-control results" % (shown, BASELINE_N)
     flags = flags or []
     rejects = sorted(set(i for w in flags if w["severity"] == u"reject"
                          for i in w["indices"] if 0 <= i < n))
@@ -334,7 +334,7 @@ def insight_title(points, flags, noun=u"result", lim=None, chart=u"levey_jenning
     if warned:
         return u"%s in the warning band%s" % (_counted(len(warned), noun), _when(points, warned))
     if dismissed:
-        return u"No open warnings on %d %ss; %s dismissed" % (n, noun, count_words(dismissed, capital=False))
+        return u"No open warnings on %d %ss, and %s dismissed" % (n, noun, count_words(dismissed, capital=False))
     return u"All %s within limits" % _counted(n, noun, capital=False)
 
 

@@ -235,7 +235,7 @@
         m.bm.options.map(function (o) {
           return '<option value="' + esc(o.id) + '"' + (o.id === m.bm.pick ? ' selected="selected"' : "") + ">" + esc(o.name) + "</option>";
         }).join("") + "</select>" +
-        (m.bm.online ? "" : '<span class="smp-mut">Offline: the plain background stays until the phone has signal.</span>');
+        (m.bm.online ? "" : '<span class="smp-mut">You\'re offline, so the plain background stays until the phone has signal.</span>');
     }
     b += '<div class="smp-card"><span class="smp-lbl">Where the sample is taken</span>';
     if (!p.position) {

@@ -67,11 +67,11 @@ IS_ROLES = ("is", "internal standard")
 # the stored measures the preview of a manual peak reads, by engine
 PREVIEW_FIELDS = {"classic": ("smooth_points", "edge_points"), "adaptive": ("smoothing",)}
 
-STORED_BEFORE = "This trace was stored before it could be edited: process the run again."
+STORED_BEFORE = "This trace was stored before it could be edited. Process the run again."
 # an Adaptive trace whose smoothing was never set keeps none to preview with
 NO_SMOOTHING = "Set the compound's smoothing on the Integration tab, then process the run again."
 # a qualifier is read only beside a quantifier peak: its edit would change nothing
-NO_QUANT_TEXT = "The quantifier has no peak in %s: a qualifier edit would have no effect."
+NO_QUANT_TEXT = "The quantifier has no peak in %s, so a qualifier edit would have no effect."
 WAITING_TEXT = "Edits are waiting for the run to be processed again. Submit once it has."
 BASELINE_TEXT = "The baseline is Valley, Drop, Flat or Skim."
 NO_BASELINE_TEXT = "The method's Integration names no baseline."
@@ -144,9 +144,9 @@ def _number(form, name, what):
     try:
         value = float(given)
     except ValueError:
-        raise ValueError("The %s is a number." % what)
+        raise ValueError("The %s must be a number." % what)
     if value != value or value in (float("inf"), float("-inf")):
-        raise ValueError("The %s is a number." % what)
+        raise ValueError("The %s must be a number." % what)
     return value
 
 
@@ -726,7 +726,7 @@ def _plan(form, traces, rows, overrides, integration, labelled, open_changes=(),
             raise ValueError("Another apex is chosen only on a single peak.")
         chosen = raw_review.match_candidate(peak, edit["apex"], trace["t"])
         if chosen is None:
-            raise ValueError("No peak of %s / %s has its apex at %.3f min: choose one of its candidates."
+            raise ValueError("No peak of %s / %s has its apex at %.3f min. Choose one of its candidates."
                              % (injection, label, edit["apex"]))
         manual = _measured(peak, trace, chosen["start"], chosen["end"], base, label, None, rules["search_amp_sn"])
         if edit.get("baseline"):
@@ -763,7 +763,7 @@ def _plan(form, traces, rows, overrides, integration, labelled, open_changes=(),
 # the kinds a change applied to every injection may be: a fit is the one
 # major processing change (countersigned at release)
 ALL_KINDS = ("integrate", "fit")
-SINGLE_TEXT = "Apply to all is for a single peak: %s is %s."
+SINGLE_TEXT = "Apply to all is for a single peak, but %s is %s."
 LEVELS_ALL_TEXT = "Levels set by hand apply to this injection only."
 ONE_INJECTION_TEXT = "Choosing an apex or deleting applies to this injection only."
 KIND_ALL_TEXT = "Choose re-integrate or fit to apply to all."
@@ -1338,7 +1338,7 @@ class RawNotJudged(ValueError):
     message is the whole sentence the person reads."""
 
 
-PROCESSING_TEXT = "The run is still being processed; submit it when processing has finished."
+PROCESSING_TEXT = "The run is still being processed. Submit it when processing has finished."
 AWAITING_TEXT = "The run's instrument data have not arrived yet"
 
 

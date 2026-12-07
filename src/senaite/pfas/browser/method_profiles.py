@@ -616,16 +616,16 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
         for _qc, sid in profile_grids.TIER_SECTIONS:
             if (form.get("section_stamp__" + sid) or "").strip() != config_forms.stamp(SECTIONS[sid], stored, env):
                 return self._redirect_error(mid, (
-                    u"Not copied: {0} changed after you opened it. Reload to see the "
+                    u"The method wasn't copied. {0} changed after you opened it. Reload to see the "
                     u"change, then try again.").format(SECTIONS[sid].title), pane)
         other = (form.get("source") or "").strip()
         found = self._tier_plan(portal, other)
         if found is None:
-            return self._redirect_error(mid, u"Not copied: choose another method.", pane)
+            return self._redirect_error(mid, u"The method wasn't copied. Choose another method.", pane)
         if found["errors"]:
-            return self._redirect_error(mid, u"Not copied: " + u" ".join(found["errors"]), pane)
+            return self._redirect_error(mid, u"The method wasn't copied. " + u" ".join(found["errors"]), pane)
         if not found["types"]:
-            return self._redirect_error(mid, u"Not copied: the two methods run no QC type in common.", pane)
+            return self._redirect_error(mid, u"The method wasn't copied, because the two methods run no QC type in common.", pane)
         profile = get_profile(portal, mid)
         for t in found["types"]:
             profile.setdefault("qc_acceptance", {})[t["qc"]] = found["profile"]["qc_acceptance"][t["qc"]]
@@ -634,7 +634,7 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
             if set(watched) & set(sid for _qc, sid in profile_grids.TIER_SECTIONS):
                 problems = run_check(check, portal, mid, profile)
                 if problems:
-                    return self._redirect_error(mid, u"Not copied: " + u" ".join(problems), pane)
+                    return self._redirect_error(mid, u"The method wasn't copied. " + u" ".join(problems), pane)
         profile.pop("_seeded", None)
         name = (raw_profile(portal, other) or {}).get("display_name") or other
         done = u"Recovery tiers copied from {0}".format(name)
@@ -1236,8 +1236,8 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
             if sent != config_forms.stamp(section, stored, env):
                 last = config_history.last_change(portal, "method_profile", mid) or {}
                 return self._redirect_error(mid, (
-                    u"Not saved: {0} was changed by {1} at {2} after you opened "
-                    u"it. Reload to see their change, then re-apply yours.").format(
+                    u"Nothing was saved. {1} changed {0} at {2}, after you opened "
+                    u"it. Reload to see their change, then apply yours again.").format(
                         section.title, last.get("who", "someone"),
                         config_history.shown_at(last.get("at", "?"))), pane)
         # parsed with the panel as posted: an RL typed for a cell reported in
@@ -1250,7 +1250,7 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
             parsed.append((section, updates))
             errors.extend(errs)
         if errors:
-            return self._redirect_error(mid, u"Not saved: " + u" ".join(errors), pane)
+            return self._redirect_error(mid, u"Nothing was saved. " + u" ".join(errors), pane)
         profile = get_profile(portal, mid)
         # a tier renamed in this save carries what is posted under its stored name
         from senaite.pfas.profile_form import carry_renamed_tiers
@@ -1269,7 +1269,7 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
                 profile["extraction_stages"] = _stages_from_form(stages, **stage_args(portal, mid, profile, stored))
             except ValueError as exc:
                 from senaite.pfas.doc_fields import utext
-                return self._redirect_error(mid, u"Not saved: %s" % utext(exc.args[0] if exc.args else u""), pane)
+                return self._redirect_error(mid, u"Nothing was saved. %s" % utext(exc.args[0] if exc.args else u""), pane)
         from senaite.pfas.method_profile_sections import LINK_CHECKS, LINKED_RATIO, PROFILE_CHECKS, migrate_linked_ratio
         if LINKED_RATIO.id in ids:
             migrate_linked_ratio(profile)
@@ -1279,7 +1279,7 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
             if set(watched) & set(ids):
                 problems = run_check(check, portal, mid, profile)
                 if problems:
-                    return self._redirect_error(mid, u"Not saved: " + u" ".join(problems), pane)
+                    return self._redirect_error(mid, u"Nothing was saved. " + u" ".join(problems), pane)
         # A user-saved profile is no longer factory-default (the installer
         # re-runs on every start and treats _seeded profiles as its own).
         profile.pop("_seeded", None)
@@ -1316,31 +1316,31 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
         section = SECTIONS["ls"]
         if (form.get("section_stamp__ls") or "").strip() != config_forms.stamp(section, stored, env):
             return self._redirect_error(mid, (
-                u"Not saved: {0} changed after you opened it. Reload to see the "
+                u"Nothing was saved. {0} changed after you opened it. Reload to see the "
                 u"change, then try again.").format(section.title), pane)
         profile = get_profile(portal, mid)
         grid = dict(labelled_standards.grid(profile))
         if action == "add_standard":
             if kw not in [k for k, _l in profile_grids.standards_to_add(stored, env)]:
                 return self._redirect_error(
-                    mid, u"Not added: choose an isotope standard this method does not use yet.", pane)
+                    mid, u"The standard wasn't added. Choose an isotope standard this method doesn't use yet.", pane)
             grid[kw] = {"role": u"surrogate", "reference": u""}
             done = u"Added {0}".format(kw)
         else:
             if not kws:
-                return self._redirect_error(mid, u"Not removed: tick the standards to remove.", pane)
+                return self._redirect_error(mid, u"Nothing was removed. Tick the standards to remove.", pane)
             unknown = [k for k in kws if k not in grid]
             if unknown:
-                return self._redirect_error(mid, u"Not removed: {0} {1} not one of this method's standards.".format(
+                return self._redirect_error(mid, u"Nothing was removed. {0} {1} not one of this method's standards.".format(
                     u", ".join(unknown), u"is" if len(unknown) == 1 else u"are"), pane)
             blocked = [(k, labelled_standards.removal_blocked_by(profile, k)) for k in kws]
-            blocked = [u"{0}: it quantifies {1}".format(k, u", ".join(n)) for k, n in blocked if n]
+            blocked = [u"{0} quantifies {1}".format(k, u", ".join(n)) for k, n in blocked if n]
             # a member of a composite stays while the composite averages it
-            blocked += [u"{0}: it is a member of {1}".format(k, u", ".join(held)) for k, held in
+            blocked += [u"{0} is a member of {1}".format(k, u", ".join(held)) for k, held in
                         [(k, labelled_standards.composites_holding(profile, k)) for k in kws]
                         if held and not labelled_standards.removal_blocked_by(profile, k)]
             if blocked:
-                return self._redirect_error(mid, u"Cannot remove " + u"; ".join(blocked), pane)
+                return self._redirect_error(mid, u"Nothing was removed. " + u" ".join(u"%s." % b for b in blocked), pane)
             held = []
             for k in kws:
                 grid.pop(k)
@@ -1357,7 +1357,7 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
             if "ls" in watched:
                 problems = run_check(check, portal, mid, profile)
                 if problems:
-                    return self._redirect_error(mid, u"Not saved: " + u" ".join(problems), pane)
+                    return self._redirect_error(mid, u"Nothing was saved. " + u" ".join(problems), pane)
         profile.pop("_seeded", None)
         save_profile(portal, mid, profile, label=done)
         return self._redirect_saved(mid, pane, note=done)
@@ -1388,29 +1388,29 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
         section = SECTIONS["mtx"]
         if (form.get("section_stamp__mtx") or "").strip() != config_forms.stamp(section, stored, env):
             return self._redirect_error(mid, (
-                u"Not saved: {0} changed after you opened it. Reload to see the "
+                u"Nothing was saved. {0} changed after you opened it. Reload to see the "
                 u"change, then try again.").format(section.title), pane)
         profile = get_profile(portal, mid)
         matrices = list(profile.get("supported_matrices") or [])
         if not gone:
-            return self._redirect_error(mid, u"Not removed: tick the matrices to remove.", pane)
+            return self._redirect_error(mid, u"Nothing was removed. Tick the matrices to remove.", pane)
         unknown = [m for m in gone if m not in matrices]
         if unknown:
-            return self._redirect_error(mid, u"Not removed: {0} {1} not one of this method's matrices.".format(
+            return self._redirect_error(mid, u"Nothing was removed. {0} {1} not one of this method's matrices.".format(
                 u", ".join(unknown), u"is" if len(unknown) == 1 else u"are"), pane)
         if len(gone) >= len(matrices):
-            return self._redirect_error(mid, u"Not removed: a method needs at least one matrix.", pane)
+            return self._redirect_error(mid, u"The matrix wasn't removed, because a method needs at least one matrix.", pane)
         blocked = [(m, matrix_references(profile, [m])) for m in gone]
-        blocked = [u"{0}: it still has {1}".format(m, u"; ".join(found)) for m, found in blocked if found]
+        blocked = [u"{0} still has {1}".format(m, u", ".join(found)) for m, found in blocked if found]
         if blocked:
-            return self._redirect_error(mid, u"Cannot remove " + u". ".join(blocked), pane)
+            return self._redirect_error(mid, u"Nothing was removed. " + u" ".join(u"%s." % b for b in blocked), pane)
         write_matrices(profile, [r for r in read_matrices(profile) if r["name"] not in gone])
         from senaite.pfas.method_profile_sections import run_check
         for watched, check in PROFILE_CHECKS:
             if "mtx" in watched:
                 problems = run_check(check, portal, mid, profile)
                 if problems:
-                    return self._redirect_error(mid, u"Not saved: " + u" ".join(problems), pane)
+                    return self._redirect_error(mid, u"Nothing was saved. " + u" ".join(problems), pane)
         profile.pop("_seeded", None)
         done = u"Removed {0}".format(u", ".join(gone))
         save_profile(portal, mid, profile, label=done)
@@ -1447,9 +1447,9 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
                 candidates = [e for e in (config_history.last_change(portal, "method_profile", mid),) if e]
                 last = max(candidates, key=lambda e: e.get("at", "")) if candidates else {}
                 return self._redirect_error(mid, (
-                    "Not saved: this profile was changed by {0} at {1} after "
-                    "you opened it. Reload to see their change, then re-apply "
-                    "yours.").format(last.get("who", "someone"),
+                    "Your changes weren't saved. {0} changed this profile at {1}, after "
+                    "you opened it. Reload to see their change, then apply "
+                    "yours again.").format(last.get("who", "someone"),
                                      config_history.shown_at(last.get("at", "?"))))
         profile = get_profile(portal, mid)   # start from existing to preserve unknown keys
 

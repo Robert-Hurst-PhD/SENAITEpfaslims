@@ -223,7 +223,7 @@ def as_saved(profile, projects_migrated=False):
     return profile
 
 
-NOT_A_STATE = (u"Not reverted: this change to the rule switches cannot be put "
+NOT_A_STATE = (u"The change wasn't reverted, because this change to the rule switches can't be put "
                u"back as a rule state. Set the rule's state in the method "
                u"profile instead.")
 
@@ -273,7 +273,7 @@ def toggle_changes_as_states(current, changes):
     return out, u""
 
 
-NOT_A_TIER_LIST = (u"Not reverted: this change is to the one Tier 1 matrix list, which "
+NOT_A_TIER_LIST = (u"The change wasn't reverted, because it's a change to the one Tier 1 matrix list, which "
                    u"each tier now holds as its own. Set the matrices a tier lists on QC "
                    u"criteria, under Who each tier applies to.")
 

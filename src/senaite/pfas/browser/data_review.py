@@ -165,7 +165,7 @@ def _blank_lot_notes(session):
     for key in sorted(stages, key=order):
         for r in (stages[key] or {}).get("reagents") or []:
             if isinstance(r, dict) and not utext(r.get("lot")).strip():
-                out.append(u"Stage %s: no lot recorded for %s." % (
+                out.append(u"At stage %s, no lot is recorded for %s." % (
                     utext(key), utext(r.get("name") or r.get("role")).strip() or u"a reagent"))
     return out
 
@@ -181,7 +181,7 @@ _RESULT_SIGNOFFS = [
 ]
 # said on a result sign-off whose rows could not be read: it is asked, held
 # and cannot be signed until they can (a failed read never opens release)
-RESULT_ROWS_UNREAD = u"The {0} could not be read ({1}): release waits until they can."
+RESULT_ROWS_UNREAD = u"The {0} couldn't be read, because {1}. Release waits until they can be read."
 
 
 # A non-human actor attests differently from a person, and the difference has to
@@ -210,7 +210,7 @@ AUTOMATION_GROUP = "PFASAutomation"
 INTERIM_SIGN_FIRST = u"Sign the interim certificate to submit."
 # before verification a final signed on the card would replace the interim
 # certificate that waits to be issued
-INTERIM_WAITS = u"An interim certificate waits to be issued: issue it before signing the final."
+INTERIM_WAITS = u"An interim certificate is waiting to be issued. Issue it before you sign the final certificate."
 
 
 def changed_after(change_at, written_at):
@@ -317,7 +317,7 @@ def _run_order(rows):
 
 # Spike QC, when the worker's spiked amounts cannot be read
 SPIKED_UNREAD = (u"The spiked amounts recorded with this run could not be read, so the Spiked column is empty. "
-                 u"Reprocess the run; if it stays empty, report it.")
+                 u"Reprocess the run. If it stays empty, report it.")
 
 class PFASDataReviewInjectionsMacrosView(BrowserView):
     """The Injections card, shared by the Instrument Report tab and the
@@ -651,30 +651,30 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         "no_worksheet":            u"No worksheet found.",
         "invalid_item":            u"Invalid checklist item.",
         "result_rows_unread":      u"These results could not be read, so they cannot be signed off yet.",
-        "mi_not_ready":            u"Cannot mark the instrument report reviewed: the manual integrations are not complete.",
-        "coc_not_received":        u"Cannot mark CoC as reviewed: not every sample's chain of custody has "
-                                   u"been received by the laboratory (Chain of Custody, Receive).",
-        "coc_holding_time_fail":   u"Cannot mark CoC as reviewed: Holding Times OK is not checked. "
-                                    u"Samples received past holding time must be documented before releasing.",
+        "mi_not_ready":            u"You can't mark the instrument report reviewed yet, because the manual integrations aren't complete.",
+        "coc_not_received":        u"You can't mark the CoC reviewed yet. Not every sample's chain of custody has "
+                                   u"been received by the laboratory. Receive them on the Chain of Custody page.",
+        "coc_holding_time_fail":   u"You can't mark the CoC reviewed, because Holding Times OK isn't ticked. "
+                                    u"Samples received past their holding time must be documented before release.",
         "coc_holding_time_computed_fail":
-                                   u"Cannot mark CoC as reviewed — the recorded dates say "
-                                   u"otherwise, regardless of the checkbox.",
-        "coc_study_computed":      u"A study run has no chain of custody: this item is computed from the "
-                                   u"study's source (reagent water or the reference sample's receipt and CoA).",
+                                   u"You can't mark the CoC reviewed, because the recorded dates don't pass the "
+                                   u"holding-time check, whatever the checkbox says.",
+        "coc_study_computed":      u"A study run has no chain of custody. This item is worked out from the study's "
+                                   u"source, which is the reagent water or the reference sample's receipt and CoA.",
         "checklist_incomplete":    u"All checklist items must pass before submitting.",
-        "checklist_changed":       u"Not approved: the checklist no longer passes (the QC record changed after submission). Send it back.",
+        "checklist_changed":       u"The worksheet isn't approved. Its checklist no longer passes, because the QC record changed after submission. Send it back.",
         "automated_proposal_recorded": (
             u"Recorded as an AUTOMATED proposal, not a sign-off. This account is "
             u"a declared service account, so what it found is evidence for the "
-            u"reviewer; a person must still authorise the item."),
+            u"reviewer. A person must still authorise the item."),
         "checklist_machine_attested": (
             u"One or more items carry an automated attestation. ISO 17025 "
             u"requires a person to authorise results, so a human must sign "
             u"those items off before submission."),
         "submitted_for_review":    u"Submitted for verification.",
-        "workflow_error":          u"Workflow transition failed — check worksheet state.",
-        "wrong_state":             u"Worksheet is not in the expected state.",
-        "record_closed":           (u"The review record is closed: this worksheet was "
+        "workflow_error":          u"The workflow step failed. Check the worksheet's state.",
+        "wrong_state":             u"The worksheet isn't in the expected state.",
+        "record_closed":           (u"The review record is closed, because this worksheet was "
                                     u"submitted or released. A manager's rejection reopens it."),
         "batch_approved":          u"Worksheet verified.",
         "batch_rejected":          u"Worksheet sent back for re-analysis.",
@@ -684,53 +684,53 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         "spike_saved":             u"Spike level recorded on the extraction log.",
         "request_sent":            u"Request sent to the bench.",
         "request_refused":         u"Request not sent.",
-        "above_range_reported":    u"Reason recorded: the result is reported above the calibration range with E.",
+        "above_range_reported":    u"Reason recorded. The result is reported above the calibration range with E.",
         "above_range_refused":     u"Reason not recorded.",
-        "no_number_resolved":      u"Reason recorded: the result is reported without the instrument's number.",
+        "no_number_resolved":      u"Reason recorded. The result is reported without the instrument's number.",
         "no_number_refused":       u"Reason not recorded.",
         "lot_reviewed":           u"Lot reviewed.",
         "lot_refused":             u"Lot not reviewed.",
         "run_sent_back":           u"Lot rejected and quarantined. The run is sent back to be rebuilt.",
         "lot_not_found":           u"The lot is not in the inventory.",
         "spike_saved_not_method":  (u"Spike level recorded on this worksheet. The "
-                                    u"method's nominal level was not changed "
-                                    u"\u2014 that needs a manager."),
+                                    u"method's nominal level wasn't changed, "
+                                    u"because that needs a manager."),
         "spike_missing":           u"Enter a spike level.",
         "spike_invalid":           u"Spike level must be a positive number.",
         "no_batch":                u"No worksheet found.",
         "upload_error":            u"File upload failed.",
-        "path_error":              u"Download failed — file not found.",
-        "initials_required":       u"Your initials are required to sign off / correct — nothing was saved.",
+        "path_error":              u"The download failed, because the file wasn't found.",
+        "initials_required":       u"Your initials are needed to sign off or correct. Nothing was saved.",
         "run_plan_cleared":        u"Run plan item cleared with your note.",
-        "identity_corrected":      u"Identity corrected. The run is being judged again; release waits until it is.",
-        "identity_reverted":       u"Correction undone. The run is being judged again; release waits until it is.",
+        "identity_corrected":      u"Identity corrected. The run is being judged again, and release waits until it's done.",
+        "identity_reverted":       u"Correction undone. The run is being judged again, and release waits until it's done.",
         "identity_refused":        u"Not done:",
         "identity_confirmed":      u"Correction confirmed.",
-        "identity_pending_signoff": u"Not signed: the run is not yet judged again.",
-        "review_sent_back":        u"Sent back to the analyst. Any run on file is filed again; the cleared sign-offs are made again before it is submitted.",
+        "identity_pending_signoff": u"The sign-off wasn't saved, because the run hasn't been judged again yet.",
+        "review_sent_back":        u"Sent back to the analyst. Any run on file is filed again, and the cleared sign-offs are made again before it's submitted.",
         "send_back_refused":       u"Not sent back:",
         "extraction_corrected":    u"Extraction record:",
         "extraction_refused":      u"Not done:",
-        "extraction_pending_signoff": u"Not signed: an extraction amendment is not yet judged again.",
+        "extraction_pending_signoff": u"The sign-off wasn't saved, because an extraction amendment hasn't been judged again yet.",
         "subtraction_blank_changed": u"Subtraction blank changed. Reprocess the run so the results follow it.",
         "subtraction_blank_reason": u"Changing the subtraction blank needs a reason. Nothing was saved.",
         "subtraction_blank_invalid": u"Choose one of the run's method blanks.",
         "calibration_approved":    u"The run's calibration is approved.",
-        "calibration_rejected":    u"The run's calibration is rejected: release is held.",
-        "calibration_note_required": u"Rejecting the calibration needs a note saying why — nothing was saved.",
-        "calibration_not_own":     u"This run has no calibration of its own to approve — nothing was saved.",
-        "calibration_held":        u"The calibration is not approved, nothing was saved.",
-        "run_plan_note_required":  u"Clearing a run plan item needs a note saying why — nothing was saved.",
-        "run_plan_not_cleared":    u"That run plan item was not open — nothing was saved.",
-        "reintegrated":            u"Re-integrated and listed under Manual changes; the run is being processed again.",
-        "apex_chosen":             u"Apex chosen and listed under Manual changes; the run is being processed again.",
-        "peak_deleted":            u"Peak deleted and listed under Manual changes; the run is being processed again.",
-        "peaks_fitted":            u"Peaks fitted and listed under Manual changes; the run is being processed again.",
-        "edit_reverted":           u"Edit undone; the run is being processed again with the automatic peak.",
-        "processing_applied":      u"Applied to all injections and listed under Processing changes; "
-                                   u"the run is being processed again.",
-        "processing_undone":       u"Processing change undone; the run is being processed again.",
-        "processing_proposed":     u"Proposed for the method: it waits on the method's page for a countersign.",
+        "calibration_rejected":    u"The run's calibration is rejected, so release is held.",
+        "calibration_note_required": u"Rejecting the calibration needs a note that says why. Nothing was saved.",
+        "calibration_not_own":     u"This run has no calibration of its own to approve. Nothing was saved.",
+        "calibration_held":        u"The calibration isn't approved. Nothing was saved.",
+        "run_plan_note_required":  u"Clearing a run plan item needs a note that says why. Nothing was saved.",
+        "run_plan_not_cleared":    u"That run plan item wasn't open. Nothing was saved.",
+        "reintegrated":            u"Re-integrated and listed under Manual changes. The run is being processed again.",
+        "apex_chosen":             u"Apex chosen and listed under Manual changes. The run is being processed again.",
+        "peak_deleted":            u"Peak deleted and listed under Manual changes. The run is being processed again.",
+        "peaks_fitted":            u"Peaks fitted and listed under Manual changes. The run is being processed again.",
+        "edit_reverted":           u"Edit undone. The run is being processed again with the automatic peak.",
+        "processing_applied":      u"Applied to all injections and listed under Processing changes. "
+                                   u"The run is being processed again.",
+        "processing_undone":       u"Processing change undone. The run is being processed again.",
+        "processing_proposed":     u"Proposed for the method. It waits on the method's page for a countersign.",
         "proposal_refused":        u"Not proposed:",
         "manual_changes_saved":    u"Manual changes saved.",
         "manual_changes_refused":  u"Manual changes:",
@@ -741,11 +741,11 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         "submit_sign_refused":     u"Not submitted:",
         "issue_email_refused":     u"Not issued:",
         "issue_email":             u"Issue and e-mail:",
-        "raw_pull_asked":          u"The raw data is asked for again; the run waits until its folders are settled.",
+        "raw_pull_asked":          u"The raw data is asked for again. The run waits until its folders are settled.",
         "raw_pull_nothing":        u"No failed pull to ask for again.",
-        "raw_pull_closed":         u"This worksheet is closed: its run is not imported again. Import it on a new worksheet.",
+        "raw_pull_closed":         u"This worksheet is closed, so its run isn't imported again. Import it on a new worksheet.",
         "raw_edit_refused":        u"Not changed:",
-        "expected_rt_set":         u"Expected retention time set on the method; it applies from the next run.",
+        "expected_rt_set":         u"Expected retention time set on the method. It applies from the next run.",
         "expected_rt_refused":     u"Expected retention time not set:",
         "raw_edits_waiting":       RAW_WAITING_TEXT,
         "raw_run_failed":          RAW_FAILED_TEXT,
@@ -1807,10 +1807,10 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         return self._raw_reply(True, kind=self.RAW_EDIT_DONE[plan["kind"]], notes=notes, back=back)
 
     # a change in the run's processing file that no record in force shows
-    UNRECORDED_TEXT = (u"The run's processing file holds a change for %s with no record: undo it under "
+    UNRECORDED_TEXT = (u"The run's processing file holds a change for %s that has no record. Undo it under "
                        u"Processing changes on the Overview tab.")
     # the file holds another change than the record: it is not undone by its record
-    NOT_IN_FILE_TEXT = (u"The run's processing file holds another change for this trace: undo that one "
+    NOT_IN_FILE_TEXT = (u"The run's processing file holds a different change for this trace. Undo that one "
                         u"under Processing changes on the Overview tab.")
 
     def _handle_raw_apply_all(self):
@@ -3308,7 +3308,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                             "value": None, "expected_value": None,
                             "flag": r.get("flag") or u"", "passed": 0,
                             "advisory": 1 if r.get("advisory") else 0,
-                            "limit_basis": u"Judged per injection: see the Samples tab",
+                            "limit_basis": u"Judged per injection. See the Samples tab",
                             "result_status": "active"})
         return out
 
@@ -3490,7 +3490,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                     err = u"%s" % exc
                 if err:
                     logger.warning("result sign-off %s: %s", key, err)
-                    out[key] = RESULT_ROWS_UNREAD.format(label.lower(), err)
+                    out[key] = RESULT_ROWS_UNREAD.format(label.lower(), self.qc_error_text(err))
             self._signoffs_unread = out
         return self._signoffs_unread
 
@@ -3563,15 +3563,15 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                     u"loaded in the Run Builder and fill in the extraction record.")
             if not self._extraction_finalized():
                 return "blocked", (
-                    u"The guided extraction is not finished: the extraction record "
+                    u"The guided extraction isn't finished. The extraction record "
                     u"must name the lots the samples were extracted with.")
             return "fail", u""
         if key == "qc_summary":
             summary = self._get_qc_summary(ws)
             if summary.get("error"):
                 return "blocked", (
-                    u"QC results are not available: {0}".format(
-                        self._QC_ERRORS.get(summary["error"], summary["error"])))
+                    u"QC results are not available, because {0}".format(
+                        self.qc_error_text(summary["error"])))
             if self.import_problems():
                 return "blocked", u"A delivered run was not imported (see the top of the page)."
             if self.subtraction_change_pending():
@@ -3862,11 +3862,11 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         if not (self.can_act() and self.ws_state() == u"open") or self.all_items_pass():
             return None
         pending = [i.get("label") for i in self.checklist_status() if not i.get("checked")]
-        text = u"Submit for verification is held until every checklist item passes"
-        text += (u": %s not yet." % u", ".join(pending)) if pending else u"."
+        text = u"You can't submit for verification yet."
+        text += (u" These items haven't passed: %s." % u", ".join(pending)) if pending else u""
         blocks = [w for w in self.warnings() or [] if w.get("severity") == self.BLOCKS]
         if blocks:
-            return {"text": text, "next": u"First: %s" % blocks[0]["text"],
+            return {"text": text, "next": u"Start with this one. %s" % blocks[0]["text"],
                     "fix_label": blocks[0]["fix_label"], "fix_url": blocks[0]["fix_url"]}
         return {"text": text, "next": u"", "fix_label": u"Checklist",
                 "fix_url": u"%s#dr-submit" % self.review_url(u"overview")}
@@ -4256,7 +4256,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
             elif rid in active:
                 reason = active[rid]["text"]
             elif rid:
-                error = u"%s: choose a reason from the list." % mi.raw_label(rec)
+                error = u"Choose a reason from the list for %s." % mi.raw_label(rec)
                 continue
             else:
                 reason = u""
@@ -4725,8 +4725,8 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                     {"name": sol["name"], "lot": sol["lot"], "conc": u"", "volume": u""}])
             else:
                 tree["direct_standards"].append({"name": sol["name"], "lot": sol["lot"], "resolved": None})
-                tree["warnings"].append(u"%s, lot %s, stage %s, is not in the inventory: its parents "
-                                        u"are not traced" % (sol["name"], sol["lot"], sol["stage"]))
+                tree["warnings"].append(u"%s, lot %s, at stage %s, isn't in the inventory, so its parents "
+                                        u"aren't traced" % (sol["name"], sol["lot"], sol["stage"]))
 
         # Each logbook's own date, because its rows were used on ITS date.
         use_252 = self._use_date(lb252, "extraction_date")
@@ -4738,7 +4738,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                                      (self._SOURCE_LABELS["253"], use_253, lb253)):
             if not lb_date and self._names_lots(lb):
                 tree["warnings"].append(
-                    u"%s: no date, so the lots it names cannot be checked "
+                    u"%s has no date, so the lots it names can't be checked "
                     u"for expiry at the time of use" % lb_name)
 
         # --- extraction record: reagents[] table ---
@@ -4896,7 +4896,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                 # enforced — see lot_or_none.
                 tree["warnings"].append(
                     u"The processing stage records %s with lot \u201c%s\u201d, so it is "
-                    u"traced to nothing; strike the row instead if it is genuinely "
+                    u"traced to nothing. Strike the row instead if it's genuinely "
                     u"not applicable" % (name or u"a processing material",
                                          sentinel))
             elif lot and lot in reagent_by_lot:
@@ -5334,7 +5334,8 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         if not out.get("result_count"):
             # a run on record with no QC row at all is a lost write, never a
             # pass (an empty matrix read overall_pass=True)
-            return {"error": u"no QC results are stored for this run; reprocess it",
+            logger.warning("get_qc_summary: no QC rows stored for %s, a lost write", batch_key)
+            return {"error": u"no_qc_rows",
                     "rows": [], "qc_types": [], "overall_pass": False,
                     "batch_id": batch_key}
         # each failing rule whose flag carries a code: that code at its
@@ -6708,9 +6709,9 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         out = []
         rv = rec["review"]
         if not rec["finalized"]:
-            out.append(u"The extraction is not finalized.")
+            out.append(u"The extraction isn't finalised yet.")
         if rv["missing"]:
-            out.append(u"Stage(s) not recorded: %s." % u", ".join(u"%s" % o for o in rv["missing"]))
+            out.append(u"Stages not recorded yet: %s." % u", ".join(u"%s" % o for o in rv["missing"]))
         if rv["unnoted"]:
             out.append(u"Stage(s) with warnings but no deviation note: %s."
                        % u", ".join(u"%s" % o for o in rv["unnoted"]))
@@ -7057,9 +7058,16 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
     _GATING = (u"fail", u"unevaluated")
     # the words for a QC Summary that could not be read
     _QC_ERRORS = {u"db_unavailable": u"the QC database is not available",
+                  u"no_qc_rows": u"no QC results are stored for this run. Reprocess the run to store them again",
                   u"db_error": u"the QC database could not be read",
                   u"no_batch_record": u"no run is on record",
                   u"no_worksheet": u"no worksheet is open"}
+
+    def qc_error_text(self, err):
+        """The words for a QC read error: a known code's words, else words
+        pointing at the server log. A raw code or message is never shown."""
+        table = getattr(self, "_QC_ERRORS", None) or {}
+        return table.get(u"%s" % (err or u"")) or u"of an error the server log names"
 
     def method_label(self):
         """The batch's method as the lab names it (its profile's display
@@ -7165,7 +7173,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
             err = summary["error"]
             if err != u"db_unavailable" and not self.has_run():
                 return [(u"No run imported yet.", u"", u"")]
-            return [(u"QC results are not available: %s." % self._QC_ERRORS.get(err, err), u"", u"")]
+            return [(u"QC results are not available, because %s." % self.qc_error_text(err), u"", u"")]
         out = []
         if self.subtraction_change_pending():
             out.append((u"The subtraction blank was changed: reprocess the run so its results "
@@ -7207,13 +7215,13 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                     names.get(qt, qt), self._analytes(len(analytes)), self._no_factor_text(mf)),
                     u"Matrices", mf["url"]))
                 continue
-            out.append((u"%s not judged for %s: its criterion is not set." % (
+            out.append((u"%s isn't judged for %s, because its criterion isn't set." % (
                 names.get(qt, qt), self._analytes(len(analytes))),
                 u"QC criteria" if criteria else u"", criteria))
         # the whole-run flags: a blank whose own limit is not set is said
         # from its state, never from the worker's prose
         for qt in gate["unset"]:
-            out.append((u"%s limit not set for %s: the blank is not judged for this run." % (
+            out.append((u"The %s limit isn't set for %s, so the blank isn't judged for this run." % (
                 qt, self.method_label()), u"QC criteria" if criteria else u"", criteria))
         for f in self.run_level_flags(gate["run"]):
             if f["status"] == u"fail":
@@ -7238,7 +7246,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         for text in gate.get("qualifier_holds") or []:
             out.append((text + u".", u"QC Qualifiers", qualifiers))
         for qt in gate["missing"]:
-            out.append((u"%s not run: the method requires it every run." % names.get(qt, qt),
+            out.append((u"%s wasn't run, but the method requires it in every run." % names.get(qt, qt),
                         u"Worksheet QC", self.extraction_guide_url()))
         from senaite.pfas import run_calibration as rc
         cal = self.calibration_review() or {}
@@ -7320,11 +7328,11 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
             if mode == u"recorded" and accred.get("frozen_at"):
                 when += u" on %s" % self.lab_at(accred["frozen_at"], accred["frozen_at"])
             add(self.NOTE, u"Outside accreditation scope%s. This sample departs from a published "
-                u"method requirement and is not covered by the laboratory's accreditation; the "
+                u"method requirement and isn't covered by the laboratory's accreditation. The "
                 u"certificate must state each departure." % when,
                 lines=self.disclosure_lines())
         if accred and mode == u"not_recorded":
-            add(self.NOTE, u"Governing criteria not recorded: this worksheet was verified before "
+            add(self.NOTE, u"The governing criteria weren't recorded. This worksheet was verified before "
                 u"the criteria were frozen at review, so what it was judged against cannot be "
                 u"stated. No accreditation claim is made either way.")
         elif accred and not accred.get("out_of_scope") and accred.get("uncompared") and self.has_run():
@@ -7343,8 +7351,8 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
             add(self.NOTE, u"Samples of more than one project: judged by",
                 code, u"%s/@@pfas-project-specs?uid=%s" % (portal, spread[0][0]))
         for source, method in self.batch_method_conflicts() or []:
-            add(self.NOTE, u"Method disagrees: %s says %s; this batch is %s." % (
-                source, method, self.batch_method()))
+            add(self.NOTE, u"The methods don't match. %s says %s, but this batch is %s." % (
+                source[:1].upper() + source[1:], method, self.batch_method()))
         try:
             summary = self.get_qc_summary(shared=True) or {}
         except Exception:                                   # noqa: BLE001
@@ -7434,7 +7442,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         no_factor = [qt for qt in unjudged if mf and qt in self._SAMPLE_BASIS_SPIKES]
         other = [qt for qt in unjudged if qt not in no_factor]
         if no_factor:
-            parts.append(u"%s not judged: no matrix factor for %s" % (u", ".join(no_factor), mf["matrix"]))
+            parts.append(u"%s not judged, because there's no matrix factor for %s" % (u", ".join(no_factor), mf["matrix"]))
         if other:
             parts.append(u"%s not judged" % u", ".join(other))
         if unmapped:
@@ -7996,7 +8004,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
     # confirm at Verify, whether the run is judged with them, which rows
     # are withheld, and the way to each window.
 
-    EXTRACTION_PENDING = (u"An extraction correction is recorded: waiting for the run to be "
+    EXTRACTION_PENDING = (u"An extraction correction is recorded. It's waiting for the run to be "
                           u"judged or filed again.")
 
     def _extraction_state(self):
@@ -8216,7 +8224,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
 
     # the warning an injection acquired out of sequence order carries on its row
     OUT_OF_ORDER = RAW_OUT_OF_ORDER
-    IDENTITY_PENDING = (u"An injection's identity was corrected: waiting for the run to be "
+    IDENTITY_PENDING = (u"An injection's identity was corrected. It's waiting for the run to be "
                         u"judged again.")
 
     def _identity_state(self):
@@ -8548,7 +8556,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
 
     # ── Verify sends a submitted worksheet back to the analyst ─────────
 
-    SEND_BACK_PENDING = u"Sent back: waiting for the run to be filed again."
+    SEND_BACK_PENDING = u"The worksheet was sent back. It's waiting for the run to be filed again."
 
     def _review_send_back_state(self):
         from senaite.pfas import review_send_back as sb

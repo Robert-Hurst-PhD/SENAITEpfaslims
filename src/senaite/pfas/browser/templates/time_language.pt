@@ -14,7 +14,7 @@
   <div metal:fill-slot="content">
   <div class="page-body-narrow">
     <div class="alert alert-success" tal:condition="view/saved">Saved.</div>
-    <div class="alert alert-error" tal:condition="view/failed">Not saved: choose one of the languages offered, and a listed time zone.</div>
+    <div class="alert alert-error" tal:condition="view/failed">Your settings weren't saved. Choose one of the languages offered, and a listed time zone.</div>
 
     <form method="post" id="time-language-form" tal:attributes="action string:${view/portal_url}/@@pfas-time-language">
       <input type="hidden" name="action" value="save" tal:condition="view/can_configure" />
@@ -50,7 +50,7 @@
         <div class="pfas-form-field"><span>Now in lab time</span> <strong tal:content="view/lab_now">2026-11-03 09:00</strong></div>
         <div class="pfas-form-field"><span>UTC</span> <strong tal:content="view/utc_now">2026-11-03 14:00</strong></div>
       </div>
-      <p class="form-note">Every time is shown in this zone; records stay stored in UTC.</p>
+      <p class="form-note">Every time is shown in this zone, and records stay stored in UTC.</p>
       </div>
       </div>
     </form>

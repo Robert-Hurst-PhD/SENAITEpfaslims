@@ -39,13 +39,13 @@ RANK = {"ok": 0, "warn": 1, "qualified": 2, "unevaluated": 3, "fail": 4}
 VERDICT = {"ok": (u"Pass", u"qv-plain"), "warn": (u"Review", u"qv-review"),
            "qualified": (u"Review", u"qv-review"), "unevaluated": (u"Review", u"qv-review"),
            "fail": (u"Fail", u"qv-fail")}
-NONE_IN_RUN = u"LFSMD: none in this run"
+NONE_IN_RUN = u"No LFSMD in this run"
 REPLICATES_NOTE = u"%d replicates sharing the same parent · RSD criteria now evaluated"
 LEVEL_NOTE = u"%d spikes at level %s · RSD criteria now evaluated"
 NO_LEVEL = u"Level not recorded"
 NOT_RECORDED = u"Not recorded"
-RECORDED_SPIKE = (u"Spike recorded on the extraction batch: the extraction log does not hold every "
-                  u"term to work it out")
+RECORDED_SPIKE = (u"Spike recorded on the extraction batch. The extraction log doesn't hold every "
+                  u"term needed to work it out")
 
 
 class Refs(object):

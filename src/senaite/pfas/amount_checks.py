@@ -203,7 +203,7 @@ def mass_portion(text):
 
 def _slip(sample_id, text, v, nom_amount, unit, what):
     if v >= SLIP * nom_amount or v <= nom_amount / SLIP:
-        return u"%s: %s %s is %s %% of the %s %s %s: correct it." % (
+        return u"The amount for %s, %s %s, is %s %% of the %s %s %s. Correct it." % (
             sample_id, text, unit, _num(round(v / nom_amount * 100, 1)), _num(nom_amount), unit, what)
     return u""
 
@@ -215,9 +215,9 @@ def _refuse_value(sample_id, value, what):
         return None
     d = _decimal(value)
     if d is None:
-        return u"%s: %s" % (sample_id, NOT_A_NUMBER)
+        return u"Enter a number for %s." % sample_id
     if d <= 0:
-        return u"%s: the %s must be more than 0." % (sample_id, what)
+        return u"The %s for %s must be more than 0." % (what, sample_id)
     return None
 
 
@@ -237,18 +237,18 @@ def _judge(sample_id, value, unit, nom):
         return u"", u"", False
     text = _text(value)
     if not _text(unit):
-        return u"note", u"%s: no unit recorded; the method's unit is %s." % (sample_id, nom["unit"]), False
+        return u"note", u"No unit is recorded for %s. The method's unit is %s." % (sample_id, nom["unit"]), False
     if not _same_unit(unit, nom["unit"]):
-        return u"note", u"%s: recorded in %s; the method's unit is %s." % (sample_id, unit, nom["unit"]), False
+        return u"note", u"%s is recorded in %s, but the method's unit is %s." % (sample_id, unit, nom["unit"]), False
     words = _slip(sample_id, text, v, nom["amount"], nom["unit"], u"nominal")
     if words:
         return u"refuse", words, True
     low, high = nom.get("low"), nom.get("high")
     if low is not None and high is not None:
         if v < low:
-            return u"note", u"%s: %s %s is under the accepted %s %s." % (sample_id, text, unit, _num(low), unit), False
+            return u"note", u"For %s, %s %s is under the accepted %s %s." % (sample_id, text, unit, _num(low), unit), False
         if v > high:
-            return u"note", u"%s: %s %s is over the accepted %s %s." % (sample_id, text, unit, _num(high), unit), False
+            return u"note", u"For %s, %s %s is over the accepted %s %s." % (sample_id, text, unit, _num(high), unit), False
     return u"", u"", False
 
 

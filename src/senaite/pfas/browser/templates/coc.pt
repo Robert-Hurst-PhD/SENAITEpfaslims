@@ -38,7 +38,7 @@
     <!-- ── the list ── -->
     <tal:list condition="not:rec">
       <div class="pfas-between">
-        <p class="pfas-lead">One CoC per shipment; its samples are entered here. <tal:h define="hid string:coc"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
+        <p class="pfas-lead">Each shipment gets one CoC, and you enter its samples here. <tal:h define="hid string:coc"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
       </div>
       <div class="pfas-modal" id="coc-modal" tal:condition="python:view.is_staff() and view.may_create()">
         <div class="pfas-modal-box is-narrow" role="dialog" aria-modal="true" aria-labelledby="coc-modal-title">
@@ -113,12 +113,12 @@
       <!-- the state's next step and its button -->
       <div class="pfas-banner" id="coc-next" tal:condition="python:rec['status'] in ('submitted', 'received')">
         <tal:s condition="python:rec['status'] == 'submitted'">
-          <span>Submitted. Next: the laboratory receives the shipment.</span>
+          <span>Submitted. Next, the laboratory receives the shipment.</span>
           <span class="pfas-banner-end" tal:condition="view/may_receive">
             <a class="btn-sm btn-primary" tal:attributes="href string:${purl}/@@pfas-coc-receive?coc=${rec/number}">Receive</a></span>
         </tal:s>
         <tal:r condition="python:rec['status'] == 'received'">
-          <span>Received. Next: the receipt for the client.</span>
+          <span>Received. Next, print the receipt for the client.</span>
           <span class="pfas-banner-end">
             <a class="btn-sm btn-secondary" tal:condition="python:view.read_only() and view.is_staff()"
                tal:attributes="href string:${purl}/@@pfas-coc-receive?coc=${rec/number}">Receipt details</a>

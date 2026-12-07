@@ -210,7 +210,7 @@
     });
     showEveryPage();
     if (!font && (cfg.fonts || []).length) {
-      showProblems((cfg.problems || []).concat(['The lab fonts did not load: the preview wraps text in another font.']));
+      showProblems((cfg.problems || []).concat(['The lab fonts didn\'t load, so the preview wraps text in another font.']));
     }
   }
 
@@ -463,7 +463,7 @@
         document.getElementById('dt-saved').textContent = 'Draft saved ' + res.body.saved_at.replace('T', ' ');
       }, function () {
         saveBtn.disabled = false;
-        showProblems(['Not saved: the server did not answer.']);
+        showProblems(['Your changes weren\'t saved, because the server didn\'t answer.']);
       });
     });
   }

@@ -60,12 +60,12 @@
   var STAGE_FIELDS = [
     ['order', 'Order', 'number', 'A number typed here moves the stage to that place.'],
     ['name', 'Name', 'text', ''],
-    ['id', 'ID', 'text', 'Lower case, no spaces; an extraction keeps its records by it.'],
+    ['id', 'ID', 'text', 'Lower case, with no spaces. An extraction keeps its records by it.'],
     ['description', 'Description', 'text', ''],
     ['reagent_roles', 'Reagent roles', 'csv', 'Separate with commas.'],
     ['equipment', 'Equipment with a serial number', 'csv', 'Separate with commas.'],
     ['consumables', 'Consumables recorded by lot', 'csv', 'Separate with commas.'],
-    ['quantities', 'Quantities', 'quantities', 'One amount per matrix. An empty box presets nothing; Not used says the role is left out for that matrix.'],
+    ['quantities', 'Quantities', 'quantities', 'One amount per matrix. An empty box presets nothing, and Not used says the role is left out for that matrix.'],
     ['captures_samples', 'Records per sample', 'choice', ''],
     ['member_columns', 'Per-member columns', 'columns', 'Recorded for every member beside the capture.'],
     ['final_volume_ml', 'Final volume target', 'decimal', 'In mL. Each final extract volume is judged against it.'],
@@ -420,7 +420,7 @@
         }
         done();
       };
-      xhr.onerror = function() { window.alert('Upload failed: the network did not answer.'); done(); };
+      xhr.onerror = function() { window.alert('Upload failed, because the network didn\'t answer.'); done(); };
       ctl.dispatchEvent(new Event('mp-stage-upload', { bubbles: true }));
       xhr.send(fd);
     });
@@ -845,7 +845,7 @@
     var form = stageEl('div', 'cf-settings mp-stage-form'), inputs = {};
     form.setAttribute('data-stage', k.id);
     form._draftOnly = draftOnly;
-    form.appendChild(stageEl('p', 'hint', 'This stage belongs to the issued form. Its roles, equipment and questions change in Extraction Forms; set the method’s facts here.'));
+    form.appendChild(stageEl('p', 'hint', 'This stage belongs to the issued form. Its roles, equipment and questions change in Extraction Forms. Set the method’s facts here.'));
     ['reagent_roles', 'equipment', 'consumables', 'captures_samples', 'quantities', 'final_volume_ml', 'equipment_matrices'].forEach(function(key) {
       var f = STAGE_FIELDS.filter(function(x) { return x[0] === key; })[0];
       inputs[key] = stageField(form, f, shown);
@@ -1395,7 +1395,7 @@
       });
     }
     if (group) {
-      box.appendChild(field("Applies to", group, core ? "The core tier: every analyte no other tier takes falls back to it." : ""));
+      box.appendChild(field("Applies to", group, core ? "This is the core tier. Every analyte no other tier takes falls back to it." : ""));
     }
     if (scope) {
       var f = field("Matrices", scope), list = real("matrices");
@@ -2459,7 +2459,7 @@
       seg.setAttribute("data-quiet", "");
       box.appendChild(field("QC type", seg));
       box.appendChild(lines);
-      box.appendChild(el("div", "pfas-sheet-help", "Nothing regulatory is filled in for you: Save waits until the limit is typed."));
+      box.appendChild(el("div", "pfas-sheet-help", "Nothing regulatory is filled in for you, so Save waits until the limit is typed."));
       draw();
     }
     var foot = el("div", "pfas-drawer-actions");
@@ -2562,7 +2562,7 @@
     var resettable = !!name && !method && !own, toDefault = resettable && get("fallback-is-default") === "1";
     var help = el("div", "pfas-sheet-help");
     if (own) {
-      help.textContent = get("own") === "off" ? "Not judged here: set on this cell for this analyte."
+      help.textContent = get("own") === "off" ? "Not judged here, as set on this cell for this analyte."
                                               : "Set on this cell for this analyte.";
     } else if (cell && get("hi") === "") {
       help.appendChild(el("span", "", "Tier " + get("tier") + " lists this matrix but sets no window. "));
@@ -2992,7 +2992,7 @@
     if (forms.length === 1) {
       var f1 = a / pos(forms[0].mass);
       steps.push({ label: "Factor", expression: "f = MWacid ÷ MWsalt = " + a + " ÷ " + pos(forms[0].mass), value: f1 });
-      return f1 > 1 ? { factor: null, steps: steps, error: "A salt is heavier than its acid: check the molecular weights." }
+      return f1 > 1 ? { factor: null, steps: steps, error: "A salt is heavier than its acid. Check the molecular weights." }
                     : { factor: f1, steps: steps, error: "" };
     }
     var total = 0, sum = 0;
@@ -3006,7 +3006,7 @@
     if (Math.abs(total - 1) > 1e-6) {
       return { factor: null, steps: steps, error: "The shares add up to " + Math.round(total * 1000) / 10 + " %, not 100 %." };
     }
-    return sum > 1 ? { factor: null, steps: steps, error: "A salt is heavier than its acid: check the molecular weights." }
+    return sum > 1 ? { factor: null, steps: steps, error: "A salt is heavier than its acid. Check the molecular weights." }
                    : { factor: sum, steps: steps, error: "" };
   }
 
@@ -4329,7 +4329,7 @@
     offer(btn).forEach(function (o) { link[o[0]] = o[1] || ""; });
     var refs = members.map(function (m) { return link[m] || ""; });
     if (refs.some(function (r) { return r !== refs[0]; })) {
-      return "These surrogates are linked to different standards: a composite's members share one link.";
+      return "These surrogates are linked to different standards, but a composite's members share one link.";
     }
     var key = members.slice().sort().join("\n");
     if (combined(btn, skip).some(function (m) { return m.slice().sort().join("\n") === key; })) {
@@ -5476,7 +5476,7 @@
     var title = tile.getAttribute("data-flag-title") || "Flag";
     if (!r.code || !r.attach || !r.note) {
       /* a tier added on this page has no flag row until the tab is saved */
-      c.drawer.open(title, el("p", "pfas-hier-note", w.unsaved || "Save the tab first: this flag can be set once it is saved."),
+      c.drawer.open(title, el("p", "pfas-hier-note", w.unsaved || "Save the tab first. This flag can be set once it's saved."),
                     { cls: "is-dialog", opener: opener });
       return;
     }
@@ -5507,7 +5507,7 @@
     var wbox = el("div", "pfas-flag-wbox");
     wbox.appendChild(wording);
     wbox.appendChild(lib);
-    body.appendChild(field("Wording", wbox, el("p", "pfas-hier-note", "Read only: the QAO edits wording in QC Qualifiers.")));
+    body.appendChild(field("Wording", wbox, el("p", "pfas-hier-note", "This is read only. The QAO edits the wording in QC Qualifiers.")));
     /* Attaches to: a segment, greyed while there is no code */
     var seg = el("div", "pfas-seg pfas-seg-sm is-fit");
     seg.setAttribute("role", "group");

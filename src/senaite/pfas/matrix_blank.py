@@ -51,7 +51,7 @@ def parse_levels(pairs):
         if not analyte or v is None:
             continue
         if v is False or v < 0:
-            problems.append(u"%s: %s is not a level." % (analyte, text))
+            problems.append(u"For %s, %s is not a level." % (analyte, text))
             continue
         out[analyte] = v
     return out, problems

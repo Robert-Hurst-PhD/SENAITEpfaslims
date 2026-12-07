@@ -1614,7 +1614,7 @@ class PFASPrepStandardsView(ReaderMixin, ViewHelpers, PrepTypesMixin, BrowserVie
         folder = _get_folder(portal)
         if [u for u in uids if u in folder]:
             # the form was saved already (posted again from the browser)
-            return refused(u"This form was saved already: reload the page.")
+            return refused(u"This form was saved already. Reload the page.")
 
         def sign(record_id, record_hash):
             # signed before any lot, the record or a usage row is saved

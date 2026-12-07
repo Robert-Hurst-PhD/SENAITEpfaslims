@@ -51,7 +51,7 @@ SWITCH_CHOICES = {"f__Dup__duplicate_all_samples": ("yes", "", "Yes", "No")}
 SHORT_HELP = {
     "f__sample_correction": "MS software: results arrive per sample, no factor applied. "
                             "LIMS: final volume / sample amount, back-calculated per sample.",
-    "f__blank_role_name": "First run: the first of MB and LRB this method runs.",
+    "f__blank_role_name": "First run means whichever of MB or LRB this method runs first.",
 }
 
 
@@ -349,7 +349,7 @@ TPL_KEY, QCC_KEY, STAGES_KEY, DIL_KEY = "run-template", "run-qc-comp", "run-stag
 COLL_KEYS = {"lbl": "run-labels", "solv": "run-lc", "solv_spe": "run-spe"}
 COLL_TITLES = {"lbl": "Extraction labels", "solv": "LC channels", "solv_spe": "SPE channels"}
 TPL_TITLE = "Run template"
-TPL_CAP = "One run sequence; the Run Builder builds every run of this method from it"
+TPL_CAP = "One run sequence. The Run Builder builds every run of this method from it"
 SEQ_HEAD = "Sequence"
 SEQ_NOTE = "Drag to reorder"
 SAMPLES_TITLE = "Samples"
@@ -365,7 +365,7 @@ ADD_STAGE_WORDS = "+ Add stage"
 STAGE_CAPTURE_WORDS = {"amount": "Sample amount", "final_volume": "Final extract volume", "spe_port": "SPE port"}
 STAGE_NOTHING = "Nothing"
 DIL_TITLE = "Dilutions"
-DIL_CAP = "How an over-range sample may be diluted; a project can override these"
+DIL_CAP = "How an over-range sample may be diluted. A project can override these"
 REPORTING = (("intg", "Integration"), ("rf", "Certificate format"), ("al", "Action levels & MCLs"))
 AS_BUILT = "As built"
 QCC_CODES = {"f__LFSM__frequency": "LFSM", "f__Dup__duplicate_all_samples": "Dup"}

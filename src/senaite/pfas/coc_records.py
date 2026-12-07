@@ -171,7 +171,7 @@ def may_edit(record, staff, own_client):
     if not own_client:
         return False, u"This CoC belongs to another client."
     if status == RECEIVED:
-        return False, u"The laboratory has received this CoC; ask the laboratory to correct it."
+        return False, u"The laboratory has received this CoC. Ask the laboratory to correct it."
     return True, u""
 
 

@@ -151,9 +151,9 @@
 
   <!-- Instructions -->
   <div class="instructions" tal:condition="view/tracking_number">
-    <strong>How to track your sample:</strong>
-    Scan the QR code above or visit the URL on any device — no account
-    required.  You will see live progress through five stages:
+    <strong>How to track your sample</strong>
+    Scan the QR code above or visit the URL on any device. You don't need an
+    account. You'll see its progress live through five stages:
     Received &rarr; Extraction &rarr; On Instrument &rarr; QC Review &rarr;
     Report Published.
   </div>

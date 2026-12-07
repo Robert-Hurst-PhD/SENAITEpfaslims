@@ -362,7 +362,7 @@
         </ol>
       </nav>
       <div class="pfas-subbar-actions"><span class="pfas-readonly-mark" tal:condition="pfas_ro"
-          tal:content="structure python:context.restrictedTraverse('@@pfas-icons').tip('lock', u'Read only: this account changes nothing')">lock</span><tal:r metal:define-slot="header-right" /></div>
+          tal:content="structure python:context.restrictedTraverse('@@pfas-icons').tip('lock', u'Read only. This account can\'t change anything.')">lock</span><tal:r metal:define-slot="header-right" /></div>
     </div>
 
     <!-- Top tabs: the page's own tabs slot. -->

@@ -34,11 +34,11 @@ import re
 
 from senaite.pfas import result_inputs as RI
 
-NOT_HELD = u"No extraction form issued for this method: not held"
+NOT_HELD = u"No extraction form is issued for this method, so nothing is held"
 NO_RECORD = u"No extraction record on this worksheet."
 NOT_FINAL = u"Judged once the extraction record is finalised."
-UNREADABLE = u"Not evaluated: the extraction record could not be read."
-BEFORE_FIRST = u"Started before an extraction form was issued: missing values are listed, not held."
+UNREADABLE = u"This isn't evaluated, because the extraction record can't be read."
+BEFORE_FIRST = u"This extraction started before an extraction form was issued, so missing values are listed but not held."
 ALL_PRESENT = u"Every value the results need is recorded."
 
 # the values the worker reads from the live profile, whatever the pin says

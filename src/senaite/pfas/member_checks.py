@@ -60,7 +60,7 @@ def ph_verdict(sample_id, value, rng):
         return u"", u""
     low, high = float(rng[0]), float(rng[1])
     if v < low or v > high:
-        return u"note", u"%s: pH %s is outside %s to %s." % (sample_id, _text(value), _num(low), _num(high))
+        return u"note", u"For %s, pH %s is outside %s to %s." % (sample_id, _text(value), _num(low), _num(high))
     return u"", u""
 
 
@@ -97,7 +97,7 @@ def reading_verdict(sample_id, value, reading):
             span = u"%s to %s" % (_num(low), _num(high))
         else:
             span = (u"%s or more" % _num(low)) if low is not None else (u"%s or less" % _num(high))
-        return u"note", u"%s: %s %s is outside %s." % (sample_id, label, text, span)
+        return u"note", u"For %s, %s %s is outside %s." % (sample_id, label, text, span)
     return u"", u""
 
 

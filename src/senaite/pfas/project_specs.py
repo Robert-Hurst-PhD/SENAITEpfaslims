@@ -154,7 +154,7 @@ def apply_patch(section, base, patch, env=None):
             out.append(r)
         for name in sorted(changed):
             if name not in names:
-                stale.append(u"%s: %s is no longer in the method; its change is not applied."
+                stale.append(u"For %s, %s is no longer in the method, so its change isn't applied."
                              % (section.title, name))
         for row in patch.get("added") or []:
             if row.get(key) in names:
@@ -168,7 +168,7 @@ def apply_patch(section, base, patch, env=None):
         updates = {}
         for tok, vals in sorted(patch.items()):
             if tok not in current:
-                stale.append(u"%s: %s is no longer listed; its change is not applied."
+                stale.append(u"For %s, %s is no longer listed, so its change isn't applied."
                              % (section.title, u" / ".join(_untok(tok))))
                 continue
             row = dict(current[tok])

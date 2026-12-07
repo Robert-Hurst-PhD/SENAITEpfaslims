@@ -486,8 +486,7 @@ def signature_refusal(ar, userid, stored=True):
 # an issue refused while the QC Summary gate holds release, with its reason
 QC_HELD = u"The QC Summary of worksheet %s does not pass: %s. Open Data Review, QC Summary."
 # a question that could not be answered: the error is logged, never shown
-QC_UNREAD = (u"The QC Summary could not be read; the error is in the log. "
-             u"Open Data Review, QC Summary.")
+QC_UNREAD = (u"The QC Summary couldn't be read, and the error is in the log. Open Data Review, QC Summary.")
 # each worksheet's QC holds, read once a request: one Issue asks each sample
 # several times (the card, Send, the interim grant, the publish guard)
 QC_MEMO_KEY = "senaite.pfas.controlled_pub.qc_holds"
@@ -551,8 +550,8 @@ def qc_hold_refusal(ar):
 
 
 # an issue refused while an extraction record lacks a value the results need
-EXTRACTION_UNREAD = (u"The extraction record could not be read; the error is in the log. "
-                     u"Open Data Review, Extraction.")
+EXTRACTION_UNREAD = ((u"The extraction record couldn't be read, and the error is in the log. Open Data Review, "
+                      u"Extraction."))
 EXTRACTION_UNJUDGED = u"The extraction record of worksheet %s could not be judged: %s Open Data Review, Extraction."
 EXTRACTION_MEMO_KEY = "senaite.pfas.controlled_pub.extraction_holds"
 

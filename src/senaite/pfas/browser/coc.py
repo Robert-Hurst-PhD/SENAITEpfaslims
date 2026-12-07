@@ -370,8 +370,8 @@ class PFASCoCView(ViewHelpers, BrowserView):
             if uid and uid in old_rows:
                 changes = ce.changed_fields(old_rows[uid], row)
                 if "method" in changes:
-                    self.errors.append(u"%s: the analysis cannot be changed after submission; "
-                                       u"ask the laboratory." % row["client_sid"])
+                    self.errors.append(u"The analysis for %s can't be changed after submission. "
+                                       u"Ask the laboratory." % row["client_sid"])
                     row["method"] = old_rows[uid].get("method")
                     changes.pop("method")
                 if changes:

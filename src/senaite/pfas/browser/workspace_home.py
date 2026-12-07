@@ -79,6 +79,14 @@ def front_page_for(roles, staff_roles, field_flags=None):
     return "/" + landing_for(roles)["view"]
 
 
+def guest_landing(roles, guest):
+    """Where a shared guest account starts: the system tour, when its roles
+    may see the tour (a guest client may not, and keeps the tracker). None
+    for every other account, which keeps its role's landing."""
+    from senaite.pfas import tour
+    return u"@@pfas-tour" if guest and tour.visible_to(roles) else None
+
+
 def client_landing(roles, field_flags):
     """The landing view of a user with no lab role: a field staff contact's
     phone page, else the role's landing."""
@@ -134,6 +142,8 @@ class PFASWorkspaceHomeView(BrowserView):
         view = landing_for(roles)['view']
         if not set(roles).intersection(STAFF_ROLES):
             view = client_landing(roles, _field_flags())
+        from senaite.pfas.browser.perms import is_guest_account
+        view = guest_landing(roles, is_guest_account()) or view
         target = '{0}/{1}'.format(base, view)
 
         return self.request.response.redirect(target)
@@ -259,7 +269,7 @@ class PFASQCManagementView(ViewHelpers, BrowserView):
                 "url":   u"{0}/@@pfas-calibrations".format(base),
                 "icon":  u"ico-calibrations",
                 "title": u"Calibration Archive",
-                "desc":  u"Every run's curves; a run's curve is approved in Data Review",
+                "desc":  u"Every run's curves, each approved in Data Review",
             },
             {
                 "url":   u"{0}/@@pfas-data-review".format(base),
@@ -277,13 +287,13 @@ class PFASQCManagementView(ViewHelpers, BrowserView):
                 "url":   u"{0}/@@pfas-facility-qc".format(base),
                 "icon":  u"ico-daily-checklist",
                 "title": u"Equipment & daily checks",
-                "desc":  u"Temperatures, balances, pipettes, water, eye wash; what is due",
+                "desc":  u"Temperatures, balances, pipettes, water and eye wash, and what is due",
             },
             {
                 "url":   u"{0}/@@pfas-sop".format(base),
                 "icon":  u"ico-regulatory",
                 "title": u"Controlled Documents",
-                "desc":  u"QAM, SOPs, job aids and supplemental — revisions and sign-off",
+                "desc":  u"QAM, SOPs, job aids and supplemental documents, with their revisions and sign-off",
             },
         ] + [tour_tile(base)]
 
@@ -419,7 +429,7 @@ class PFASBenchHomeView(QueueList, ViewHelpers, BrowserView):
                 "url":   u"{0}/@@pfas-sop".format(base),
                 "icon":  u"ico-regulatory",
                 "title": u"Controlled Documents",
-                "desc":  u"QAM, SOPs, job aids and supplemental — revisions and sign-off",
+                "desc":  u"QAM, SOPs, job aids and supplemental documents, with their revisions and sign-off",
             },
             {
                 "url":   u"{0}/@@pfas-deviations".format(base),
@@ -502,6 +512,6 @@ class PFASDataReviewHomeView(ViewHelpers, BrowserView):
                 "url":   u"{0}/@@pfas-calibrations".format(base),
                 "icon":  u"ico-calibrations",
                 "title": u"Calibration Archive",
-                "desc":  u"Every run's curves; a run's curve is approved in Data Review",
+                "desc":  u"Every run's curves, each approved in Data Review",
             },
         ] + [tour_tile(base)]

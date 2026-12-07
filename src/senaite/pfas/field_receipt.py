@@ -109,9 +109,9 @@ def panel(record, samples, points, missing=lambda sample: [], plan_revision=None
             to_mark[s.get("point")] = title(s.get("point"))
         gap = rec.get("fix_distance_m")
         if fc.is_finite(gap) and gap > reach:
-            far.append(u"%s: the fix is %s from %s" % (s.get("lab_id"), distance_words(gap), title(s.get("point"))))
+            far.append(u"The fix for %s is %s from %s." % (s.get("lab_id"), distance_words(gap), title(s.get("point"))))
         if rec.get("fix_outside_area"):
-            far.append(u"%s: the fix is outside %s, the area it was taken for" % (s.get("lab_id"), rec["fix_outside_area"]))
+            far.append(u"The fix for %s is outside %s, the area it was taken for." % (s.get("lab_id"), rec["fix_outside_area"]))
         off = field_sync.clock_off(rec.get("saved_at"), rec.get("received_at"), tolerance)
         if off:
             clock.append(u"%s: %s" % (s.get("lab_id"), _clock_words(off)))

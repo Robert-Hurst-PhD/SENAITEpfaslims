@@ -473,12 +473,12 @@
     fetch(SELF_URL, {method: 'POST', body: body, credentials: 'same-origin'})
       .then(function(resp) { return resp.json(); })
       .then(function(res) {
-        if (!res.ok) { rc.error = res.error || 'Not received.'; renderReagents(); return; }
+        if (!res.ok) { rc.error = res.error || 'The lot wasn\'t received.'; renderReagents(); return; }
         LOTS.push(res.lot); LOT_BY_KEY[res.lot.key] = res.lot;
         reagentData[i].receiving = null;
         pickLot(i, res.lot.key);
       })
-      .catch(function() { rc.error = 'Not received: the server did not answer.'; renderReagents(); });
+      .catch(function() { rc.error = 'The lot wasn\'t received, because the server didn\'t answer.'; renderReagents(); });
   }
 
   function syncReagents() {

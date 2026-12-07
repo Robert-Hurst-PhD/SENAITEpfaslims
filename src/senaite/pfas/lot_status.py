@@ -55,7 +55,7 @@ def status_change_problem(current, new, is_manager):
     if new == PENDING and current != PENDING:
         return u"A lot is pending acceptance only when it is made."
     if current == PENDING and new == ACTIVE:
-        return u"Accept the lot to make it active: it is pending acceptance."
+        return u"Accept the lot to make it active. It's Pending acceptance."
     if current == QUARANTINE and new != QUARANTINE and not is_manager:
         return u"Only a manager can release a quarantined lot."
     return u""

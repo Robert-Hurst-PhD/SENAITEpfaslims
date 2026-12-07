@@ -432,7 +432,7 @@ class PFASEDDConfigView(ViewHelpers, BrowserView):
             if not files:
                 return self._back("files", error=u"Add a file first.")
             if i is None:
-                return self._back("files", error=u"There is no such file; nothing saved.")
+                return self._back("files", error=u"There's no such file, so nothing was saved.")
             cols = edd_forms.read_columns(form, prof, i)
             if act == "add_columns":
                 cols = edd_forms.add_columns(cols, form.get("n_columns") or 1)
@@ -590,7 +590,7 @@ class PFASEDDConfigView(ViewHelpers, BrowserView):
                 ours = "our_qualifier" if key == "qualifier_map" else "our_qc_type"
                 rows = [r for r in json.loads(form.get("rows_json") or "[]") if (r.get(ours) or u"").strip()]
             except ValueError:
-                return self._back(section, error=u"The rows could not be read; nothing saved.")
+                return self._back(section, error=u"The rows couldn't be read, so nothing was saved.")
             store.save_profile_section(portal, pid, key, rows)
         elif section == "value_lists":
             uploaded = self.request.get("upload")

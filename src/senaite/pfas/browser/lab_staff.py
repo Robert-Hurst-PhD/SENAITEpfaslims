@@ -296,12 +296,12 @@ def signing_summary(info):
     person's default."""
     word = u"PIN" if info.get("method") == "pin" else u"password"
     if info.get("badge") and not info.get("has_pin"):
-        return u"You signed in with your badge: set a PIN to sign."
+        return u"You signed in with your badge, so set a PIN before you sign."
     if info.get("expired"):
-        return (u"Your PIN has expired: set a new one to sign." if word == u"PIN"
-                else u"Your password has expired: change it to sign.")
+        return (u"Your PIN has expired. Set a new one before you sign." if word == u"PIN"
+                else u"Your password has expired. Change it before you sign.")
     if info.get("badge"):
-        return u"You signed in with your badge: every signature asks for your PIN."
+        return u"You signed in with your badge, so every signature asks for your PIN."
     return u"Every signature asks for your %s." % word
 
 
@@ -350,7 +350,7 @@ class PFASMyProfileView(ViewHelpers, BrowserView):
                 except ValueError as exc:
                     msg = u"error:%s" % exc
             elif contact is None:
-                msg = u"error:Your account is not linked to a Lab Contact yet: ask a manager on People & Roles."
+                msg = u"error:Your account isn't linked to a lab contact yet. Ask a manager to link it on the People & Roles page."
             elif action == "upload_my_signature":
                 raw, why = staff.check_signature(_upload(req.form, "signature"))
                 if why:

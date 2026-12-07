@@ -178,7 +178,7 @@ def form_drift(session, revision_in_force):
     if rev is None or rev == form.get("rev") or not isinstance(rev, int) or not isinstance(form.get("rev"), int) or rev < form["rev"]:
         return u""
     from senaite.pfas import form_definition
-    return u"%s was issued since this extraction started: it keeps rev %s." % (
+    return u"%s was issued after this extraction started. The extraction keeps rev %s." % (
         form_definition.revision_words(form.get("id"), rev), form.get("rev"))
 
 

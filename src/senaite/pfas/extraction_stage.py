@@ -64,7 +64,7 @@ def _block_classes(layout):
         TEXT_CLASS.get(layout.get("text"), u""))
 
 
-BOTTLE_NEEDS_BALANCE = u"Bottle masses need a balance: add the balance to this stage in the method profile."
+BOTTLE_NEEDS_BALANCE = u"Bottle masses need a balance. Add the balance to this stage in the method profile."
 PORTION_NEEDED = u"Say when the portion was taken."
 # the amount columns the form posts beside `amount`, kept with the capture
 ENTRY_POSTED = (u"bottle_full_g", u"bottle_empty_g")
@@ -696,7 +696,7 @@ def chlorine_icons():
     """{state: the Result cell's icon}: the diamond when both checks are Positive."""
     from senaite.pfas import icons
     return {u"present": icons.tip(u"fail", u"Chlorine present"), u"clear": icons.tip(u"pass", u"No chlorine"),
-            u"positive": icons.tip(u"warn", u"Positive: the secondary check decides")}
+            u"positive": icons.tip(u"warn", u"Positive. The secondary check decides.")}
 
 
 def is_prefills(stage, rows):

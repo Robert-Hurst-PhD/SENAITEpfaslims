@@ -34,7 +34,7 @@ BACKFILL_KEY = "senaite.pfas.extraction_forms.backfill_runs"
 HISTORY_STORE = "extraction_form"
 
 DEFAULT_TITLE = u"Extraction form"
-DRIFT_WORDS = u"The method's stages have changed since this draft was made: review them against the draft."
+DRIFT_WORDS = u"The method's stages have changed since this draft was made. Check them against the draft."
 
 
 class FormUnreadable(Exception):
@@ -218,7 +218,7 @@ def save_draft(portal, method_id, definition, stamp, who, when, profile=None):
     from senaite.pfas import lab_time
     entry = _need(portal, method_id)
     if stamp != entry.get("draft_fingerprint"):
-        raise StaleDraft(u"Saved by %s at %s since you opened it: reload to see their changes." % (
+        raise StaleDraft(u"%s saved this at %s, after you opened it. Reload the page to see their changes." % (
             _t(entry.get("draft_by")), lab_time.show(entry.get("draft_at"))))
     _draft_into(entry, definition, who, when)
     _write_entry(portal, entry)
@@ -349,9 +349,9 @@ def issue_refusal(entry, revision_in_force, note, stamp, problems, lock_problems
         return u"Say what this revision changes."
     if revision_in_force is not None and \
             fd.fingerprint(entry.get("draft") or {}) == revision_in_force.get("fingerprint"):
-        return u"Nothing to issue: the draft is %s." % fd.revision_words(entry["id"], revision_in_force["rev"])
+        return u"There's nothing to issue, because the draft is the same as %s." % fd.revision_words(entry["id"], revision_in_force["rev"])
     if stamp != entry.get("draft_fingerprint"):
-        return u"Saved by %s at %s since you opened it: reload to see their changes." % (
+        return u"%s saved this at %s, after you opened it. Reload the page to see their changes." % (
             _t(entry.get("draft_by")), lab_time.show(entry.get("draft_at")))
     for lines in (problems, lock_problems, cross_refusals):
         if lines:
@@ -417,7 +417,7 @@ def _claim_token(form_id, rev, fingerprint, who, note, method_id):
 
 
 def _in_progress(form_id, rev):
-    return IssueInProgress(u"%s is being issued: try again in a few minutes." % fd.revision_words(form_id, rev))
+    return IssueInProgress(u"%s is being issued. Try again in a few minutes." % fd.revision_words(form_id, rev))
 
 
 def claim(form_id, rev, fingerprint, who, note, method_id, now):
@@ -571,9 +571,9 @@ def widened_refusal(portal, method_id, profile, words=u"start"):
     what = u", ".join(gaps)
     form = fd.revision_words(revision["form"], revision["rev"])
     if words == u"method":
-        return (u"Not issued: the results would need %s, which %s does not record. "
+        return (u"The form wasn't issued. The results would need %s, which %s doesn't record. "
                 u"Add it to the form's draft and issue the form first." % (what, form))
-    return (u"This extraction cannot start: the method now needs %s, which %s does not record. "
+    return (u"This extraction can't start, because the method now needs %s, which %s doesn't record. "
             u"Issue a form revision that records it." % (what, form))
 
 
@@ -628,10 +628,10 @@ def issue_warnings(portal, method_id, draft, profile):
         for need in result_inputs.prerequisites(profile, matrix):
             m = _PREREQUISITE.match(need)
             if m:
-                out.append(u"Once issued, %s extractions cannot start until the method sets %s %s for it."
+                out.append(u"Once this is issued, %s extractions can't start until the method sets %s %s for it."
                            % (_t(matrix), _article(m.group(1)), m.group(1)))
             else:
-                out.append(u"Once issued, %s extractions cannot start: %s." % (_t(matrix), need))
+                out.append(u"Once this is issued, %s extractions can't start, because %s." % (_t(matrix), need))
     rename_lines, orphan_lines = [], []
     for st in sorted(profile_stages, key=lambda s: s["order"] if isinstance(s.get("order"), int) else 0):
         sid = _t(st.get("id"))
@@ -645,20 +645,20 @@ def issue_warnings(portal, method_id, draft, profile):
                 label = _t(label)
                 if label in moved and moved[label] in held and moved[label] not in facts:
                     rename_lines.append(
-                        u"The method profile keeps %s for '%s' at stage %s, which this revision calls '%s': "
-                        u"they follow the rename. Use Follow a rename in the method profile to store them "
+                        u"The method profile keeps %s for '%s' at stage %s, which this revision calls '%s'. "
+                        u"They follow the rename. Use Follow a rename in the method profile to store them "
                         u"under the new name." % (noun, label, number, moved[label]))
                 elif label not in held and moved.get(label) not in held and (
                         label in (before.get(sid) or set()) or
                         (composed.get(sid) or {}).get(label) in (before.get(sid) or set())):
                     orphan_lines.append(
-                        u"The method profile keeps %s for '%s' at stage %s, which this revision removes: "
-                        u"they stay in the profile as an orphan." % (noun, label, number))
+                        u"The method profile keeps %s for '%s' at stage %s, which this revision removes. "
+                        u"They stay in the profile as an orphan." % (noun, label, number))
     out += rename_lines + orphan_lines
     known = set(_t(s.get("id")) for s in (previous or {}).get("stages") or [] if isinstance(s, dict))
     for st in (draft or {}).get("stages") or []:
         if isinstance(st, dict) and _t(st.get("id")) not in known:
             name = _t(st.get("name"))
             head = u"Stage %s, %s" % (st.get("order"), name) if name else u"Stage %s" % st.get("order")
-            out.append(u"%s: set its method facts once the form revision that adds it is issued." % head)
+            out.append(u"Once the form revision that adds %s is issued, set its method facts." % head)
     return out

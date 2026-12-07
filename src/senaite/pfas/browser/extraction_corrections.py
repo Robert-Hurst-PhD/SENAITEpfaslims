@@ -59,9 +59,9 @@ AWAITING = "to_be_verified"
 NOT_SUBMITTED = ("unassigned", "assigned")
 
 DONE = {
-    ea.AMEND: "Amended. The run is being judged again; release waits until it is.",
+    ea.AMEND: "Amended. The run is being judged again, and release waits until it's done.",
     "amend_released": "Amended and signed as the record's next revision.",
-    ea.REVERT: "Amendment undone. The run is being judged again; release waits until it is.",
+    ea.REVERT: "Amendment undone. The run is being judged again, and release waits until it's done.",
     ea.CONFIRM: "Correction confirmed.",
     ea.SEND_BACK: "Sent back. Every Data Review sign-off is cleared.",
     ea.REEXTRACT: ("Withheld for re-extraction. Its analyses left this worksheet for the next "

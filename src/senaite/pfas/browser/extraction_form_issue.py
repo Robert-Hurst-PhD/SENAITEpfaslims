@@ -33,7 +33,7 @@ NOT_ALLOWED = u"Forbidden"
 NO_FORM = u"No extraction form for this method."
 ISSUED = (u"%s issued: new extractions follow it from now on. "
           u"Extractions already started keep the revision they started with.")
-NO_PDF = u"Not issued: the PDF could not be made: %s."
+NO_PDF = u"The form wasn't issued, because its PDF couldn't be made. %s."
 
 
 def _gate(view):
@@ -148,7 +148,7 @@ def handle_issue(view, method_id):
     try:
         claim = ef.claim(form_id, rev, prepared["fingerprint"], who, note, method_id, _now())
     except ef.IssueInProgress as exc:
-        return False, utext(exc.args[0]) if exc.args else u"Being issued: try again in a few minutes."
+        return False, utext(exc.args[0]) if exc.args else u"This is being issued. Try again in a few minutes."
     prepared["issued_at"] = claim["when"]
     try:
         pdf = efp.render_pdf(portal, request, method_id, when=claim["when"], revision=prepared)

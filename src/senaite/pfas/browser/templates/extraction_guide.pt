@@ -186,8 +186,8 @@
         <!-- sources that name another method than the batch's (batch_method.py) -->
         <ul class="bench-alerts" tal:define="mc view/method_conflicts" tal:condition="mc">
           <li class="bench-warn" tal:repeat="c mc">
-            <strong>Method disagrees:</strong>
-            <span tal:content="python:u'%s says %s; this batch is %s.' % (c[0], view.method_name(c[1]), view.method_name(view._method_id()))">x</span></li>
+            <strong>The methods don't match.</strong>
+            <span tal:content="python:u'%s says %s, but this batch is %s.' % (c[0][:1].upper() + c[0][1:], view.method_name(c[1]), view.method_name(view._method_id()))">x</span></li>
         </ul>
 
         <!-- ── A completed stage read-only (?stage=N), or the Review &amp; finalize
@@ -199,14 +199,13 @@
         <div class="eg-stage-header" tal:condition="rv">
           <div class="stage-badge">All stages recorded</div>
           <div class="stage-title">Review &amp; finalise</div>
-          <div class="stage-desc">Check everything recorded below, then finalise. A stage can
-            still be corrected (open it from the list); after finalising, a correction is a
-            deviation.</div>
+          <div class="stage-desc">Check everything recorded below, then finalise. Until you
+            finalise, you can still correct a stage by opening it from the list. After that, a
+            correction is a deviation.</div>
         </div>
         <div class="needs-note" tal:condition="python: rv and rv['unnoted']">
-          <strong>Needs a note</strong> &#8212; stage(s)
-          <span tal:replace="python: ', '.join('%s' % o for o in rv['unnoted'])">2</span>
-          have warnings without a deviation note.</div>
+          <strong>Needs a note.</strong> These stages have warnings but no deviation note:
+          <span tal:replace="python: ', '.join('%s' % o for o in rv['unnoted'])">2</span>.</div>
         <!-- what was measured, and the accepted range each matrix was judged by -->
         <div class="eg-card" id="review-measured" tal:condition="python: rv and rv['measured']">
           <h3>Extracted</h3>
@@ -385,7 +384,7 @@
             <div class="alert alert-danger" id="cannot-complete"
                  tal:define="blocks python:view.stage_draft().get('blocks') or []"
                  tal:attributes="hidden python:not blocks or None">
-              <strong>Cannot complete</strong> &#8212; a note does not change this:
+              <strong>You can't complete this stage yet.</strong> A deviation note won't fix these:
               <ul id="cannot-complete-list">
                 <li tal:repeat="w blocks" tal:content="w">Analytical Balance: no balance chosen</li>
               </ul>
@@ -393,7 +392,7 @@
             <div class="needs-note" id="needs-note"
                  tal:define="warns python:view.stage_draft().get('warnings') or []"
                  tal:attributes="hidden python:not warns or None">
-              <strong>Needs a note</strong> &#8212; say what happened and what you did about it:
+              <strong>Needs a note.</strong> Say what happened and what you did about it:
               <ul id="needs-note-list">
                 <li tal:repeat="w warns" tal:content="w">Methanol: no lot recorded</li>
               </ul>
@@ -401,7 +400,7 @@
             <div class="needs-note" id="slips-to-confirm"
                  tal:define="slips python:view.stage_draft().get('slips') or []"
                  tal:condition="slips">
-              <strong>Amount to confirm</strong> &#8212; correct the amount, or say why it is right:
+              <strong>Amount to confirm.</strong> Correct the amount, or say why it's right:
               <div class="eq-field" tal:repeat="sl slips">
                 <label tal:attributes="for string:slip-note-${repeat/sl/index}" tal:content="sl/words">DEMO-1: the amount looks like a slip</label>
                 <input type="text" class="pfas-input" autocomplete="off"
@@ -467,7 +466,7 @@
              tal:condition="python: view.session() and (view.mode() in ('review', 'done') or asked)">
     <div class="eg-card dilution-card" id="dilution-card">
       <h3>Dilutions</h3>
-      <p class="reagent-hint">Re-injected diluted after reading above the calibration range; the diluted result is added with its own analysis time. <tal:h define="hid string:dilution"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
+      <p class="reagent-hint">A sample that read above the calibration range is re-injected diluted. The diluted result is added with its own analysis time. <tal:h define="hid string:dilution"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
       <tal:asked tal:condition="asked">
       <table class="pfas-table" data-col-resize="extraction-guide-5">
         <thead><tr><th>Injection</th><th>Asked for</th><th>Why</th><th>Status</th><th>Made as</th></tr></thead>

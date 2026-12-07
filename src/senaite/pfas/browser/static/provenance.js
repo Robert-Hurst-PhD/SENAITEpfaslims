@@ -143,7 +143,7 @@
     var shown = {};
     (b.files || []).forEach(function (f) {
       if (f.missing) {
-        h += '<h3 class="pv-h">' + esc(f.file) + '</h3><p class="pv-rule">The file is no longer in the import folder; lines ' +
+        h += '<h3 class="pv-h">' + esc(f.file) + '</h3><p class="pv-rule">The file is no longer in the import folder. Lines ' +
           esc(f.lines.join(", ")) + " were read.</p>";
         return;
       }

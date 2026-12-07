@@ -218,7 +218,7 @@ def _route_problem(fold, route, aliquot, approval, settings):
         if least not in (None, u"") and amount < float(least):
             return u"The smallest aliquot for a re-prep is %s." % _fmt(least)
         if settings.get("client_approval") and not (approval or u"").strip():
-            return u"A smaller aliquot needs the client's approval: say who approved it and when."
+            return u"A smaller aliquot needs the client's approval. Say who approved it and when."
     return u""
 
 
@@ -241,7 +241,7 @@ def append_dilution(rows, parent, injection, factor, by, at, route=u"", aliquot=
     if not injection:
         return rows, u"Give the dilution's injection name, as it appears in the run."
     if not _factor_ok(factor):
-        return rows, u"Give the dilution as its total fold, a number above 1 (e.g. 2 or 10); ratios are not accepted."
+        return rows, u"Give the dilution as its total fold, a number above 1 such as 2 or 10. Ratios aren't accepted."
     if any((r.get("sample_id") or u"").strip() == injection for r in rows):
         return rows, u"{0} is already in the record.".format(injection)
     key = route_key(route)

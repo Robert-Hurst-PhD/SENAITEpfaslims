@@ -22,12 +22,12 @@
                                             ro python:None if view.can_configure() else 'disabled'">
 
     <div class="alert alert-success" tal:condition="view/saved">Saved.</div>
-    <div class="alert alert-error" tal:condition="view/folder_refused">Not saved: use an absolute path.</div>
+    <div class="alert alert-error" tal:condition="view/folder_refused">The folder wasn't saved. Use an absolute path.</div>
     <p class="form-note">
       <strong tal:content="u/name">Balance 1</strong>
       &middot; type <span tal:replace="u/type_title">Balance</span>
       <tal:s condition="u/serial_number">&middot; SN <span tal:replace="u/serial_number">123</span></tal:s>.
-      Identity and certificates live in SENAITE; the PFAS check settings live here. <tal:h define="hid string:equipment-types"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h>
+      Identity and certificates live in SENAITE, and the PFAS check settings live here. <tal:h define="hid string:equipment-types"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h>
     </p>
 
     <form method="post" id="equipment-settings-form" tal:attributes="action string:${view/portal_url}/@@pfas-equipment-settings?uid=${u/id}">
@@ -47,7 +47,7 @@
 
       <tal:study condition="python:kind in ('thermometer', 'ir_gun', 'nitrogen_evaporator')">
         <div class="section-group-hdr">Temperature study</div>
-        <p class="form-note">Corrected to the NIST reference by its quarterly study; the factor in force applies wherever its readings are used. <tal:h define="hid string:temperature-study"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
+        <p class="form-note">Corrected to the NIST reference by its quarterly study. The factor in force applies wherever its readings are used. <tal:h define="hid string:temperature-study"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
         <fieldset class="pfas-ro" tal:attributes="disabled ro">
         <div class="pfas-form-row">
           <div class="pfas-form-field"><label>Study tolerance per reading pair (&deg;C)</label>
@@ -59,7 +59,7 @@
         </fieldset>
       </tal:study>
       <p class="form-note" tal:condition="python:kind == 'reference_thermometer'">
-        Checked externally: record its certificate in SENAITE; the certificate&rsquo;s valid-to date is its due date. <tal:h define="hid string:temperature-study"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
+        This thermometer is checked externally. Record its certificate in SENAITE. The certificate&rsquo;s valid-to date is its due date. <tal:h define="hid string:temperature-study"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
 
       <tal:temp condition="python:kind in ('refrigerator', 'freezer', 'water_bath', 'room_sensor')">
         <div class="section-group-hdr">Temperature monitoring</div>
@@ -187,7 +187,7 @@
       </tal:raw>
 
       <p class="form-note" tal:condition="python:kind in ('eyewash', 'other')">
-        Nothing to set here for this kind; its type and certificates are in SENAITE.
+        There's nothing to set here for this kind. Its type and certificates are in SENAITE.
       </p>
 
     </form>

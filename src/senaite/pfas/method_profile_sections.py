@@ -40,7 +40,7 @@ CALIBRATION_CCV = cf.Section(
         (u"Calibration", [
             cf.Field("calibration.r2_min", u"R² Minimum", blank=u"none",
                      minimum=0.9, maximum=1.0, step=u"0.01",
-                     help=u"Blank: the method sets no r² criterion."),
+                     help=u"When it's blank, the method sets no r² criterion."),
             cf.Field("calibration.point_pct_dev_max", u"Largest calibration point deviation",
                      unit=PCT, minimum=0,
                      help=u"Each calibration point within ±N % of the curve. Blank: no limit."),
@@ -50,12 +50,12 @@ CALIBRATION_CCV = cf.Section(
             # a raw run: past it the analyte's curve check fails; the
             # deletions themselves stand
             cf.Field("calibration.max_cal_dropped", u"Most calibrators dropped", kind=cf.INT, minimum=0,
-                     help=u"Calibrators one analyte's curve may lose to deleted peaks, its own or its "
-                          u"isotope standard's; more fails its calibration check. Blank: no limit."),
+                     help=((u"Calibrators one analyte's curve may lose to deleted peaks, its own or its isotope "
+                            u"standard's. More fails its calibration check. Blank means no limit."))),
             cf.Field("calibration.origin", u"Origin", kind=cf.CHOICE, widget=u"seg",
                      choices=lambda profile, env=None: list(_cfit.ORIGINS),
-                     help=u"Include weights the origin as the lowest calibrator; an average RF is "
-                          u"always forced through it."),
+                     help=(u"Include weights the origin as the lowest calibrator. An average RF is always "
+                           u"forced through it.")),
             cf.Field("calibration.weighting", u"Weighting", kind=cf.CHOICE, widget=u"seg",
                      choices=lambda profile, env=None: list(_cfit.WEIGHTINGS)),
             # where every new curve starts: the worker fits a raw run with it,
@@ -69,8 +69,8 @@ CALIBRATION_CCV = cf.Section(
                      choices=lambda profile, env=None: [
                          (u"ppt", u"Yes: ppt in the sample (ng/L, ng/kg)"),
                          (u"ng/mL", u"No: ng/mL in the extract")],
-                     help=u"No: the derived RL is the lowest level \u00d7 the matrix factor "
-                          u"on Sample Corrections; without a factor there is none."),
+                     help=(u"With No, the derived RL is the lowest level × the matrix factor on Sample "
+                           u"Corrections. Without a factor, there's none.")),
             # in the ladder's unit; a lot's stated value wins
             cf.Field("calibration.labelled_conc", u"Isotope standards in every calibrator and CCV",
                      greater_than=0,
@@ -79,7 +79,7 @@ CALIBRATION_CCV = cf.Section(
         (u"Chromatographic Confirmation & Signal Quality", [
             cf.Field("confirmation.ion_ratio_tol_pct", u"Ion Ratio Tolerance ±",
                      unit=PCT, minimum=0,
-                     help=u"Blank: no ion ratio criterion."),
+                     help=u"When it's blank, there's no ion ratio criterion."),
             cf.Field("confirmation.rrt_tol_pct", u"Relative RT Tolerance",
                      unit=PCT, minimum=0,
                      help=u"Against the standard's relative retention time."),
@@ -92,7 +92,7 @@ CALIBRATION_CCV = cf.Section(
                      range_hi="recovery_max", scale=PCT_SCALE, empty=u"",
                      kept_if_absent=True),
             cf.Field("surrogate_window.recovery_max", u"Surrogate recovery max", unit=PCT, minimum=0,
-                     help=u"Blank: the method text's window.", kept_if_absent=True),
+                     help=u"When it's blank, the method text's window is used.", kept_if_absent=True),
         ]),
         # the qualifier ion check's limits (single_transition_confirm): greyed
         # while it is Off, still editable, values kept
@@ -120,15 +120,15 @@ CALIBRATION_CCV = cf.Section(
             cf.Field("ccv.low_level_max", u"Low-Level Max", unit=PCT, minimum=0),
             cf.Field("ccv.opens_run", u"A CCV opens the run", kind=cf.CHOICE,
                      blank=u"remove", choices=[(u"", u"No"), (u"yes", u"Yes")],
-                     help=u"Yes: samples before the first CCV are not bracketed."),
+                     help=u"With Yes, samples before the first CCV aren't bracketed."),
             cf.Field("ccv.counts_extracted_qc", u"Extracted QC counts towards the CCV interval",
                      kind=cf.CHOICE, blank=u"remove",
                      choices=[(u"", u"Yes: field samples and extracted QC"),
                               (u"no", u"No: field samples only")],
-                     help=u"No: only field samples count; the extracted QC does not."),
+                     help=u"With No, only field samples count, and the extracted QC doesn't."),
             cf.Field("ccv.surrogate_recovery", u"Surrogate recovery judged in CCVs", kind=cf.CHOICE,
                      blank=u"remove", choices=[(u"", u"No"), (u"yes", u"Yes")],
-                     help=u"Yes: the CCV carries the surrogates."),
+                     help=u"With Yes, the CCV carries the surrogates."),
             # a window of their own for the labelled standards in a CCV; blank
             # = the sample window (a method may set a narrower window in its
             # continuing calibration check than in samples)
@@ -139,8 +139,8 @@ CALIBRATION_CCV = cf.Section(
             cf.Field("icv.criteria", u"ICV limits", kind=cf.CHOICE, blank=u"remove",
                      widget=u"seg",
                      choices=[(u"ccv", u"Same as CCV"), (u"", u"Own limit")],
-                     help=u"Same as CCV: the ICV must recover within the CCV recovery window above. "
-                          u"Own limit: within its largest deviation below."),
+                     help=(u"With Same as CCV, the ICV must recover within the CCV recovery window above. With Own limit, it "
+                           u"must stay within its largest deviation below.")),
             cf.Field("icv.pct_dev_max", u"Largest ICV deviation", unit=PCT, minimum=0,
                      show_if=("icv.criteria", u""),
                      help=u"Initial calibration verification, judged on the Calibrations page."),
@@ -269,7 +269,7 @@ def _mdl_not_above_rl(row, values):
     if rl is None:
         rl = row.get("derived_rl")                 # the lowest calibrator
     if rl is not None and mdl is not None and mdl > rl:
-        return u"%s in %s: the MDL (%s) is above the RL (%s)." % (
+        return u"%s in %s has an MDL of %s, which is above the RL of %s." % (
             row["sublabel"], row["group"], mdl, rl)
     return None
 
@@ -370,7 +370,7 @@ def write_cal_levels(profile, rows):
 
 
 def check_cal_levels(profile, rows):
-    errors = [u"%s: enter its concentration." % r["name"] for r in rows if r.get("conc") is None]
+    errors = [u"Enter the concentration of %s." % r["name"] for r in rows if r.get("conc") is None]
     vals = [r["conc"] for r in rows if r.get("conc") is not None]
     if len(vals) != len(set(vals)):
         errors.append(u"Two calibration levels have the same concentration.")
@@ -431,16 +431,16 @@ QC_COMPOSITION = cf.Section(
     id=u"qc_comp", title=u"QC composition", base=("qc_acceptance",),
     groups=[(u"QC composition", [
         cf.Field("LFSM.frequency", u"LFSM every N field samples", kind=cf.INT, minimum=1,
-                 help=u"The Run Builder adds one LFSM after every Nth field sample; "
-                      u"blank = only what the run template holds."),
+                 help=(u"The Run Builder adds one LFSM after every Nth field sample. When it's blank, only what "
+                       u"the run template holds is added.")),
         cf.Field("Dup.duplicate_all_samples", u"Duplicate every field sample",
                  kind=cf.CHOICE, blank=u"remove",
                  choices=[(u"", u"No (not required)"), (u"yes", u"Yes")],
                  help=u"The Run Builder injects a duplicate straight after each field sample."),
     ]), (PER_BATCH, [_per_batch_field(qc) for qc in EXTRACTION_QC_TYPES])],
     # the rule every empty per-batch box follows: one line above the boxes
-    group_help={PER_BATCH: u"Blank: one for a QC type the method switches on, else none; "
-                                         u"none for the sample duplicate, which stands in for the LFSMD."})
+    group_help={PER_BATCH: (u"When it's blank, there's one for a QC type the method switches on, and none "
+                            u"otherwise. The sample duplicate gets none, because it stands in for the LFSMD.")})
 # the rule an empty per-batch box follows, as the group's help line says it
 PER_BATCH_HELP = QC_COMPOSITION.group_help[PER_BATCH]
 
@@ -454,15 +454,15 @@ EXTRACTION_BATCH = cf.Section(
         cf.Field("max_size", u"Most per worksheet", kind=cf.INT, minimum=1,
                  help=u"Blank: no limit."),
         cf.Field("count_qc", u"QC samples count towards the worksheet size", kind=cf.BOOL,
-                 help=u"On: the QC samples count towards the most per worksheet."),
+                 help=u"When it's on, the QC samples count towards the most per worksheet."),
         cf.Field("rotate_blank_port", u"Rotate the blank's port", kind=cf.BOOL,
-                 help=u"On: the blank moves one port along on each worksheet on the same manifold."),
+                 help=u"When it's on, the blank moves one port along on each worksheet on the same manifold."),
     ]), (u"Spikes", [
         # spike_presets: on, a spiked QC sample is given one of the method's
         # spike levels; off, the amount spiked is entered as a whole number
         cf.Field("preset_spikes", u"Spikes are chosen from the spike levels", kind=cf.BOOL,
-                 help=u"On: an LFB, LCS, LFSM or LFSMD is given one of the Spike levels. "
-                      u"Off: the amount spiked is entered as a whole number."),
+                 help=((u"When it's on, each LFB, LCS, LFSM or LFSMD gets one of the Spike levels. Otherwise "
+                        u"you type the amount spiked as a whole number."))),
     ])])
 
 
@@ -527,7 +527,7 @@ def _solvents_check(profile, rows):
     for r in rows:
         ch, place = (u"%s" % (r.get("channel") or u"")).strip(), r.get("used_on") or u"lc"
         if place == u"spe" and r.get("stage") in (None, u""):
-            errors.append(u"SPE channel %s: enter the extraction stage it is used at." % ch)
+            errors.append(u"Enter the extraction stage that SPE channel %s is used at." % ch)
         if (place, ch) in seen:
             errors.append(u"Channel %s is listed twice for the %s." % (ch, dict(SOLVENT_PLACES)[place]))
         seen.add((place, ch))
@@ -1120,10 +1120,10 @@ def _check_nominal(row, values):
     low, high = values.get(u"f__low"), values.get(u"f__high")
     stored = row.get("stored") or {}
     if amount is None and not stored and (_num(low) or _num(high) or values.get(u"f__measured_by")):
-        return u"%s: enter the nominal amount first." % label
+        return u"Enter the nominal amount for %s first." % label
     if amount is None and stored and (_num(low) or _num(high)) and \
             (low, high) != (stored.get(u"low"), stored.get(u"high")):
-        return u"%s: the nominal amount is blank: clear the accepted range too, or enter the amount." % label
+        return u"The nominal amount for %s is blank. Clear the accepted range too, or enter the amount." % label
     if amount is not None:
         if _num(low) or _num(high):
             old = values.get(u"f__range_unit")
@@ -1132,14 +1132,15 @@ def _check_nominal(row, values):
             if old and old != unit and left_in:
                 return RANGE_UNIT_WORDS.format(matrix=label, old=old, new=unit)
             if not (_num(low) and _num(high) and low < amount < high):
-                return u"%s: the accepted range must hold the nominal: low below %s below high." % (label, amount)
+                return (u"For %s, the accepted range must hold the nominal of %s, with low below it and high "
+                        u"above it.") % (label, amount)
         if values.get(u"f__measured_by") and unit != u"mL":
             return u"%s: Volume measured by applies to a nominal in mL." % label
     ph_low, ph_high = values.get(u"f__ph_low"), values.get(u"f__ph_high")
     if _num(ph_low) != _num(ph_high):
-        return u"%s: enter both ends of the pH range, or neither." % label
+        return u"For %s, enter both ends of the pH range, or neither." % label
     if _num(ph_low) and not ph_low < ph_high:
-        return u"%s: the pH range must run from a lower to a higher value." % label
+        return u"For %s, the pH range must run from a lower to a higher value." % label
     return None
 
 
@@ -1264,21 +1265,21 @@ SAMPLE_CORRECTION = cf.Section(
                  placeholder=u"Nominal matrix factor per sample type (below)",
                  choices=[(u"instrument", u"In the MS software: results arrive per sample, no factor applied"),
                           (u"lims", u"Back-calculated in the LIMS: final volume / sample amount, per sample")],
-                 help=u"Uses each sample's logged amount and extract volume; without both, "
-                      u"the nominal factor applies and the sample is flagged."),
+                 help=(u"Uses each sample's logged amount and extract volume. Without both, the nominal factor "
+                       u"applies and the sample is flagged.")),
         #: either; matters only when the LIMS corrects per sample
         cf.Field("spike_basis", u"Spike levels are entered", kind=cf.CHOICE, blank=u"remove",
                  placeholder=u"After the adjustment: used as entered",
                  choices=[(u"before", u"Before the adjustment: scaled by nominal / actual amount")],
-                 help=u"Before: each spiked portion's expected level is scaled by the "
-                      u"matrix's nominal amount (below) over the portion's actual amount."),
+                 help=(u"With Before, each spiked portion's expected level is scaled by the matrix's nominal "
+                       u"amount, below, over the portion's actual amount.")),
     ]), (u"Method blank", [
         # a per-method switch, off by default (EPA 537.1 does
         # not subtract); off, a result at or below the blank reads "< LOD"
         cf.Field("blank_subtraction", u"Subtract the worksheet's method blank from each result",
                  kind=cf.BOOL,
-                 help=u"Off: a result at or below the blank reads < LOD. On: subtracted, "
-                      u"stated on the certificate."),
+                 help=((u"Off means a result at or below the blank reads < LOD. On means the blank is "
+                        u"subtracted, and the certificate says so."))),
     ])])
 
 
@@ -1427,7 +1428,7 @@ def _hold_row(row, values):
     """Only the sample's clock can be none: the processed sample and the
     extract are judged by days or not at all."""
     if tuple(row["key"]) != (u"sample",) and any(_none_set(v) for v in values.values()):
-        return u"%s: only the Sample holding can be none." % row.get("label")
+        return u"For %s, only the Sample holding can be none." % row.get("label")
     return None
 
 
@@ -1555,8 +1556,8 @@ ENGINE = cf.Section(
             cf.Field("eis_recovery_limits",
                      u"Extracted standards judged per analyte and matrix class",
                      kind=cf.BOOL,
-                     help=u"Isotope dilution: shows each SUR's limits per matrix class on "
-                          u"Isotope standards; the matrix class is set per matrix on Matrices & Units."),
+                     help=(u"For isotope dilution, this shows each SUR's limits per matrix class on Isotope standards. "
+                           u"The matrix class is set per matrix on Matrices & Units.")),
             cf.Field("eis_default_window", u"An extracted standard's window starts from",
                      kind=cf.CHOICE, blank=u"remove",
                      choices=[(u"", u"Not chosen"),
@@ -1583,7 +1584,9 @@ ENGINE = cf.Section(
         (u"Recoveries", [
             cf.Field("recovery_decimals", u"Decimal places for recoveries", kind=cf.INT,
                      minimum=0, maximum=_engine_module().RECOVERY_DECIMALS_MAX, blank=u"remove",
-                     resolved=0, kept_if_absent=True, help=u"Blank: whole percent. Checks judge recoveries at these places; reprocess runs after a change."),
+                     resolved=0, kept_if_absent=True, help=(u"When it's blank, recoveries use whole percents. "
+                                                            u"Checks judge recoveries at these places, so "
+                                                            u"reprocess runs after a change.")),
         ]),
     ])
 
@@ -1637,7 +1640,7 @@ def _check_fallback(row, values):
     if (lo is None) != (hi is None):
         return u"Set both ends of the method text's surrogate window, or neither."
     if lo is not None and lo > hi:
-        return u"The method text's surrogate window: min is above max."
+        return u"In the method text's surrogate window, min is above max."
     return None
 
 
@@ -1715,7 +1718,7 @@ def _check_engine_text(row, values):
     if tuple(row["key"]) == (u"qc_type_aliases",):
         bad = [p for p in _engine_module()._names(text) if u"=" not in p]
         if bad:
-            return u"QC types judged as another: write each as FROM=TO (%s)." % u", ".join(bad)
+            return u"For QC types judged as another, write each as FROM=TO (%s)." % u", ".join(bad)
     return None
 
 
@@ -1991,7 +1994,7 @@ def _eis_grid_check(profile, rows):
                 continue                        # not assessed: no window to order
             lo, hi = r.get(key + "_min"), r.get(key + "_max")
             if lo is not None and hi is not None and lo > hi:
-                out.append(u"%s %s: recovery min (%s) is above max (%s)." % (
+                out.append(u"For %s %s, the recovery min (%s) is above the max (%s)." % (
                     r["analyte"], label, lo, hi))
     return out
 
@@ -2232,8 +2235,9 @@ LEGACY_AMOUNT_KEY = "surrogate_amount"
 # the help line under the choice, for the state it is in: Off in the board's
 # words, On in the equation window's own words for On
 LINKED_RATIO_HELP = {
-    u"off": u"Off: the surrogate as spiked. Open the box for both calculations.",
-    u"on": u"On: the surrogate first measured against the internal standard. Open the box for both calculations.",
+    u"off": u"When it's off, the surrogate is used as spiked. Open the box for both calculations.",
+    u"on": (u"When it's on, the surrogate is first measured against the internal standard. Open the box for "
+            u"both calculations."),
 }
 
 LINKED_RATIO = cf.Section(
@@ -2337,9 +2341,9 @@ def unquantified_analytes(profile):
             if kw not in quantified and any((inclusion.get(kw) or {}).get(m, True) for m in matrices)]
 
 
-SURROGATE_LINK_REFUSED = u"%s: set its Linked to internal standard before Save."
-SURROGATE_LINK_MISDIRECTED = u"%s: link it to an internal standard, not a %s."
-ANALYTE_LINK_REFUSED = u"%s: set its Quantified by surrogate or internal standard before Save."
+SURROGATE_LINK_REFUSED = u"Link %s to an internal standard before you save."
+SURROGATE_LINK_MISDIRECTED = u"Link %s to an internal standard, not a %s."
+ANALYTE_LINK_REFUSED = u"Set Quantified by for %s to a surrogate or an internal standard before you save."
 
 
 def check_surrogate_links(profile):
@@ -2599,13 +2603,13 @@ def _tier_checker(qc, window):
             if window:
                 lo, hi = r.get("recovery_min"), r.get("recovery_max")
                 if (lo is None) != (hi is None):
-                    errors.append(u"%s: set both ends of the recovery window, or neither." % r["name"])
+                    errors.append(u"For %s, set both ends of the recovery window, or neither." % r["name"])
                 elif lo is not None and lo > hi:
-                    errors.append(u"%s: min (%s) is above max (%s)." % (r["name"], lo, hi))
+                    errors.append(u"For %s, the min (%s) is above the max (%s)." % (r["name"], lo, hi))
                 if r.get(LOW_LEVEL_KEY) is not None and lo is None:
-                    errors.append(u"%s: a low-level tier needs its recovery window." % r["name"])
+                    errors.append(u"For %s, a low-level tier needs its recovery window." % r["name"])
             elif r.get(LOW_LEVEL_KEY) is not None and r.get("rpd_max") is None:
-                errors.append(u"%s: a low-level tier needs its RPD limit." % r["name"])
+                errors.append(u"For %s, a low-level tier needs its RPD limit." % r["name"])
         # the stored core tier stays: matched by the name it was stored under
         # (a renamed row keeps it), still for all or linked analytes
         held = _tiers(profile, qc)
@@ -2616,31 +2620,30 @@ def _tier_checker(qc, window):
             kept = [r for r in rows if (r.get(cf.STORED_KEY) or r.get("name")) == name
                     and r.get(LOW_LEVEL_KEY) is None]
             if not kept:
-                errors.append(u"%s: tier %s is the core tier, the one every analyte no other tier takes "
-                              u"falls back to; it cannot be removed. Edit it instead." % (qc, name))
+                errors.append((u"For %s, tier %s is the core tier, which every analyte no other tier takes "
+                               u"falls back to. It can't be removed, so edit it instead.") % (qc, name))
             elif core_tier([r for r in rows if r.get(LOW_LEVEL_KEY) is None]) is None:
                 # a regrouping may move the core to another tier; one must remain
-                errors.append(u"%s: keep one tier for all or other analytes: every analyte no other tier "
-                              u"takes falls back to it." % qc)
+                errors.append((u"For %s, keep one tier for all or other analytes, because every analyte no "
+                               u"other tier takes falls back to it.") % qc)
         # a QC type this save adds to the method (no entry stored): nothing
         # regulatory is filled in for the lab, so each tier's limit is typed
         # before the type is stored
         if rows and not isinstance(((profile or {}).get("qc_acceptance") or {}).get(qc), dict):
             for r in rows:
                 if window and r.get("recovery_min") is None and r.get("recovery_max") is None:
-                    errors.append(u"%s is new to this method: type tier %s's recovery window before Save."
+                    errors.append(u"%s is new to this method. Type tier %s's recovery window before you Save."
                                   % (qc, r["name"]))
                 elif not window and r.get("rpd_max") is None:
-                    errors.append(u"%s is new to this method: type tier %s's RPD limit before Save."
+                    errors.append(u"%s is new to this method. Type tier %s's RPD limit before you Save."
                                   % (qc, r["name"]))
         ordinary = [r for r in rows if r.get(LOW_LEVEL_KEY) is None]
         if not grouped_tiers(profile, {qc: rows}) and len(ordinary) > 1:
-            errors.append(u"This method's QC engine applies its FIRST ordinary tier to every "
-                          u"analyte and matrix; a second would never be used. Keep one, plus "
-                          u"any low-level tiers (Low level \u2264 \u00d7 RL).")
+            errors.append((u"This method's QC engine applies its FIRST ordinary tier to every analyte and "
+                           u"matrix, so a second would never be used. Keep one, plus any low-level tiers (Low "
+                           u"level ≤ × RL)."))
         if not ordinary and rows:
-            errors.append(u"Keep one ordinary tier (Low level blank): it applies above the "
-                          u"low level.")
+            errors.append(u"Keep one ordinary tier with Low level blank. It applies above the low level.")
         return errors
     return check
 
@@ -2778,8 +2781,8 @@ GROUPS = cf.Section(
     groups=[(GROUPS_TITLE, [
         cf.Field("key_analytes", u"Regulated analytes", kind=cf.MULTI, choices=_panel_choices,
                  widget=u"picker", noun=u"analytes",
-                 help=u"Analytes a \u201cRegulated analytes\u201d tier applies to; other analytes "
-                      u"with an isotope standard are \u201cOther analytes\u201d."),
+                 help=(u"The analytes a “Regulated analytes” tier applies to. Other analytes with an isotope "
+                       u"standard are “Other analytes”.")),
     ])])
 
 
@@ -3116,26 +3119,26 @@ def check_cells(profile, rows):
         q, kw, m = r.get("qc_type"), r.get("analyte"), r.get("matrix")
         name = cell_label(q, kw, m)
         if q not in offered or kw not in panel or m not in matrices:
-            errors.append(u"%s: choose a QC type, an analyte and a matrix of this method." % name)
+            errors.append(u"For %s, choose a QC type, an analyte and a matrix of this method." % name)
             continue
         if not (inclusion.get(kw) or {}).get(m, True):
-            errors.append(u"%s: %s is not reported in %s." % (name, kw, m))
+            errors.append(u"For %s, %s is not reported in %s." % (name, kw, m))
         if (q, kw, m) in seen:
             errors.append(u"%s is set twice." % name)
         seen.add((q, kw, m))
         if r.get("off"):
             continue
         if q in CELL_BLANK_TYPES:
-            errors.append(u"%s: a blank's cell is only switched off." % name)
+            errors.append(u"For %s, a blank's cell can only be switched off." % name)
         elif q in RPD_QC_TYPES:
             if r.get("rpd_max") is None:
-                errors.append(u"%s: set its RPD limit, or switch it off." % name)
+                errors.append(u"For %s, set its RPD limit, or switch it off." % name)
         else:
             lo, hi = r.get("recovery_min"), r.get("recovery_max")
             if lo is None or hi is None:
-                errors.append(u"%s: set both ends of its window, or switch it off." % name)
+                errors.append(u"For %s, set both ends of its window, or switch it off." % name)
             elif lo > hi:
-                errors.append(u"%s: min (%s) is above max (%s)." % (name, lo, hi))
+                errors.append(u"For %s, the min (%s) is above the max (%s)." % (name, lo, hi))
     return errors
 
 
@@ -3380,11 +3383,11 @@ REVIEW_FIELDS = [
      u"Each automatic baseline end is the mean of this many raw points just outside the peak, so it "
      u"changes the automatic peaks."),
     ("min_peak_points", u"Fewest points in a peak", True, u"points", 3,
-     u"A manual peak with fewer samples between its edges is refused; the trapezoid needs four or "
-     u"five points above the baseline."),
+     (u"A manual peak with fewer samples between its edges is refused. The trapezoid needs four or five points "
+      u"above the baseline.")),
     ("edge_sigma", u"Edges past the tail", False, u"sigma", None,
-     u"How far from the apex, in standard deviations, the automatic edges reach at least; a "
-     u"broadened peak takes more on the tailing side."),
+     (u"How far from the apex, in standard deviations, the automatic edges reach at least. A broadened peak "
+      u"takes more on the tailing side.")),
     ("drop_valley_max_pct", u"Valley limit for a perpendicular drop", False, u"%", None,
      u"A perpendicular drop between two peaks is flagged when the valley is higher than this share "
      u"of the smaller peak."),
@@ -3407,9 +3410,9 @@ REVIEW_FIELDS = [
      u"A candidate narrower than this share of the automatic peak's half-width is not offered. " +
      APEX_CHOICE_FLOOR),
     ("peak_min_fwhm_pct", u"Smallest peak width", False, u"%", None,
-     u"A peak found in a sample narrower at half height than this share of the compound's median "
-     u"half-width in the run's calibrators is no peak of the compound: the result is N.D., marked as a "
-     u"refused peak. A peak taller than the tallest calibrator's is not judged by width.")]
+     (u"A peak in a sample that's narrower at half height than this share of the compound's median half-width "
+      u"in the run's calibrators isn't counted as a peak of the compound. Its result is N.D., marked as a refused peak. A peak "
+      u"taller than the tallest calibrator's isn't judged by width."))]
 # the edge points set Classic's automatic peaks: a field of the method's
 # defaults beside the smoothing, not of the review's group
 ENGINE_REVIEW_FIELDS = ("edge_points",)
@@ -3445,8 +3448,8 @@ def _review_field(field, show_if=None):
 
 RT_TOL_LABEL = u"Retention time tolerance"
 RT_UNIT_LABEL = u"Retention time tolerance in"
-RT_TOL_HELP = (u"Every compound's window is its retention time plus or minus this; blank: "
-               u"each transition's own window")
+RT_TOL_HELP = ((u"Every compound's window is its retention time plus or minus this. When it's blank, each "
+                u"transition uses its own window"))
 RT_UNIT_HELP = {_rtw.PCT: u"the window is the retention time times this value, each side",
                 _rtw.MIN: u"the window is the retention time plus or minus the value"}
 
@@ -3463,8 +3466,8 @@ INTEGRATION = cf.Section(
                      choice_help={u"classic": u"a fixed smoothing finds each peak in its window",
                                   u"adaptive": u"the slope of the signal finds each peak and its shoulders"}),
             cf.Field("smooth_points", u"Smoothing", kind=cf.INT, unit=u"points", words=[AUTO],
-                     help=u"Savitzky-Golay width, an odd number of points, 0 or 1 for none, or auto under "
-                          u"Adaptive; finds the peak, never measures it"),
+                     help=(u"Savitzky-Golay width, an odd number of points, 0 or 1 for none, or auto under "
+                           u"Adaptive. It finds the peak, but never measures it")),
         ] + [_review_field(f, show_if=CLASSIC) for f in REVIEW_FIELDS if f[0] in ENGINE_REVIEW_FIELDS] + [
             cf.Field("baseline", u"Baseline", kind=cf.CHOICE, show_if=CLASSIC,
                      choices=[(u"valley", u"Valley to valley"), (u"drop", u"Flat at the lower edge")]),
@@ -3481,7 +3484,8 @@ INTEGRATION = cf.Section(
             cf.Field("sensitivity", u"Sensitivity", greater_than=0, show_if=ADAPTIVE,
                      help=u"The slope that starts a peak, as a multiple of the noise"),
             cf.Field("shoulder_pct", u"Shoulder split", unit=u"%", greater_than=0, show_if=ADAPTIVE,
-                     help=u"A flat stretch above this share of the peak height splits a shoulder; below 100"),
+                     help=(u"A flat stretch above this share of the peak height splits a shoulder. It must be "
+                           u"below 100")),
             cf.Field("qual_apex_tol", u"Qualifier apex tolerance", unit=u"min", greater_than=0,
                      show_if=ADAPTIVE, help=u"The qualifier peak's apex lies this close to the quantifier's"),
             cf.Field("fit_max_dev_pct", u"Largest fit deviation", unit=u"%", greater_than=0,
@@ -3496,44 +3500,45 @@ INTEGRATION = cf.Section(
             # a qualifier, is refused under either limit; a deletion never is
             cf.Field("min_manual_change_pct", u"Smallest manual change", unit=u"%", greater_than=0,
                      resolved=_default_manual_change,
-                     help=u"A re-integration or another apex that moves the area less than this "
-                          u"from the automatic area is refused; a deleted peak is not"),
+                     help=(u"A re-integration or another apex that moves the area less than this from the "
+                           u"automatic area is refused. A deleted peak is never refused")),
             cf.Field("min_manual_sn", u"Smallest S/N for a manual peak", greater_than=0,
-                     help=u"A re-integrated or chosen peak under it is refused; blank: not judged"),
+                     help=(u"A re-integrated or chosen peak under it is refused. When it's blank, it isn't "
+                           u"judged")),
             # the lab's own limit on a fit of overlapping peaks, the RMS of
             # what it leaves over the trace's baseline noise: no default, and
             # no fit is made until it is set
             cf.Field("fit_noise_multiple", u"Largest fit residual, times the baseline noise", greater_than=0,
-                     help=u"A fit of overlapping peaks leaving more than this many times the baseline noise is "
-                          u"refused; blank: no fit is allowed"),
+                     help=(u"A fit of overlapping peaks leaving more than this many times the baseline noise is "
+                           u"refused. When it's blank, no fit is allowed")),
             # a fit scoring this or more is accepted; it colours the score
             # badge and gates nothing
             cf.Field("fit_accept_score", u"Score to accept a fit", kind=cf.INT, minimum=1, maximum=100,
                      resolved=_lab_fit_accept_score,
-                     help=u"A fit scoring this or more is accepted; blank uses the lab's default"),
+                     help=u"A fit scoring this or more is accepted. When it's blank, the lab's default is used"),
             # the fit score's edges check: an edge is back to the baseline
             # within the larger of 3 x the noise and this share of the height
             cf.Field("edge_height_pct", u"Edge allowance, share of the peak height", unit=u"%", greater_than=0,
                      resolved=lambda profile, env=None: _peak_limits.EDGE_HEIGHT_PCT,
-                     help=u"A fit's edge counts as back to the baseline within the larger of 3 times the noise "
-                          u"and this share of the peak's height; blank: %g %%" % _peak_limits.EDGE_HEIGHT_PCT),
+                     help=(u"A fit's edge counts as back to the baseline within the larger of 3 times the noise "
+                           u"and this share of the peak's height. Blank means %g %%") % _peak_limits.EDGE_HEIGHT_PCT),
             # a curve fit passes within the fit limit or this share of the
             # fitted peak's height, whichever is larger
             cf.Field("fit_height_pct", u"Fit allowance, share of the peak height", unit=u"%", greater_than=0,
                      resolved=lambda profile, env=None: _peak_limits.FIT_HEIGHT_PCT,
-                     help=u"A curve fit passes when its residual is within the larger of the fit limit and this "
-                          u"share of the fitted peak's height; blank: %g %%" % _peak_limits.FIT_HEIGHT_PCT),
+                     help=(u"A curve fit passes when its residual is within the larger of the fit limit and "
+                           u"this share of the fitted peak's height. Blank means %g %%") % _peak_limits.FIT_HEIGHT_PCT),
             # a flat, clipped top marks a peak saturated
             cf.Field("saturation_min_s", u"Saturated top, shortest flat run", unit=u"s", greater_than=0,
                      resolved=lambda profile, env=None: _peak_limits.SATURATION_MIN_S,
-                     help=u"A peak whose raw signal holds its highest value, within one count, over consecutive "
-                          u"points spanning this long is saturated: kept, flagged, never refused for its width; "
-                          u"blank: %g s" % _peak_limits.SATURATION_MIN_S),
+                     help=(u"A peak whose raw signal holds its highest value, within one count, over "
+                           u"consecutive points spanning this long is saturated. It's kept and flagged, and "
+                           u"never refused for its width. Blank means %g s") % _peak_limits.SATURATION_MIN_S),
             # and only a flat top that is genuinely high
             cf.Field("saturation_min_sn", u"Saturated top, lowest height", unit=u"x noise", greater_than=0,
                      resolved=lambda profile, env=None: _peak_limits.SATURATION_MIN_SN,
-                     help=u"A flat top counts as saturated only when it stands at least this many times the "
-                          u"baseline noise above the baseline; a flat top at blank level is not; blank: %g" %
+                     help=(u"A flat top only counts as saturated when it's at least this many times the "
+                           u"baseline noise above the baseline. A flat top at blank level isn't saturated. Blank means %g") %
                           _peak_limits.SATURATION_MIN_SN)]),
         # the rules the review applies when a baseline is dropped or a
         # candidate is offered: a blank is the default drawn muted in the box
@@ -3664,21 +3669,21 @@ def _integration_row(row, values):
             transition(values.get(u"f__quant"))
         transitions(values.get(u"f__quals"))
     except ValueError:
-        return u"%s: a transition is Q1 > Q3, e.g. 413.0 > 369.0; qualifiers are separated by ;" % kw
+        return u"For %s, a transition is Q1 > Q3, for example 413.0 > 369.0, and qualifiers are separated by ;" % kw
     # an isomer peak's partner and a branched peak's mode are the Isomers tab's
     derived = row.get("defaults") or {}
     for name, what in ((u"partner", u"partner"), (u"mode", u"peak")):
         typed = values.get(u"f__" + name)
         if derived.get(name) and typed not in (None, u"") and typed != derived[name]:
-            return u"%s: its %s is %s, set by the Isomers tab." % (kw, what, dict(
+            return u"For %s, its %s is %s, set by the Isomers tab." % (kw, what, dict(
                 INTEGRATION_PEAK_MODES).get(derived[name], derived[name]))
     if values.get(u"f__mode") == u"pair" and not (values.get(u"f__partner") or derived.get(u"partner")):
-        return u"%s: name its partner, the peak it is fitted with." % kw
+        return u"For %s, name its partner, the peak it's fitted with." % kw
     # what no engine takes; each engine's own rule is check_integration's,
     # which sees the engine saved with it
     n = values.get(u"f__smooth_points")
     if n not in (None, AUTO) and int(n) not in NO_SMOOTHING and (int(n) % 2 == 0 or int(n) < 3):
-        return u"%s: smoothing is auto, none (0 or 1 point) or an odd number of points, 3 or more." % kw
+        return u"For %s, smoothing is auto, none (0 or 1 point) or an odd number of points, 3 or more." % kw
     return None
 
 
@@ -3715,8 +3720,8 @@ INTEGRATION_ANALYTES = cf.Table(
              cf.Field("min_sn", u"Smallest S/N", greater_than=0, resolved=_method_default(u"min_sn")),
              cf.Field("sensitivity", u"Sensitivity", greater_than=0, resolved=_method_default(u"sensitivity")),
              cf.Field("min_qual_sn", u"Qualifier detection S/N", greater_than=0, resolved=_confirmation_sn,
-                      help=u"Below it a qualifier counts as not found; the method's confirmation S/N "
-                           u"decides whether the identity is confirmed"),
+                      help=(u"Below it, a qualifier counts as not found. The method's confirmation S/N decides "
+                            u"whether the identity is confirmed")),
              cf.Field("rt_anchor", u"Expected time", kind=cf.CHOICE, choices=RT_ANCHORS,
                       resolved=_method_default(u"rt_anchor")),
              cf.Field("min_manual_change_pct", u"Smallest manual change", unit=u"%", greater_than=0,
@@ -3794,12 +3799,12 @@ def check_integration(profile):
             errors.append(u"Integration: %s: %s." % (kw, why))
     shoulder = intg.get(u"shoulder_pct")
     if shoulder not in (None, u"") and not float(shoulder) < 100:
-        errors.append(u"Integration: the shoulder split is below 100 %.")
+        errors.append(u"On the Integration tab, the shoulder split must be below 100 %.")
     try:
         tol = _rtw.tolerance(intg)
     except (TypeError, ValueError):
         tol = None
-        errors.append(u"Integration: the Retention time tolerance is a number above 0, in % or min.")
+        errors.append(u"On the Integration tab, the Retention time tolerance must be a number above 0, in % or min.")
     # the compound rows are shown, and can be put right, only where the LIMS
     # integrates: under Instrument software they are kept as stored
     if intg.get(u"mode") not in (u"validation", u"lims"):
@@ -3819,15 +3824,15 @@ def check_integration(profile):
         except (KeyError, TypeError, ValueError):
             continue
         if lo < hi:
-            errors.append(u"Integration: the windows of %s and %s overlap from %.3g to %.3g min: "
-                          u"narrow one so each peak has one window." % (a, b, lo, hi))
+            errors.append((u"On the Integration tab, the windows of %s and %s overlap from %.3g to %.3g min. Narrow one so "
+                           u"each peak has one window.") % (a, b, lo, hi))
     unused = []
     for kw in (profile or {}).get(u"master_analyte_set") or []:
         peaks = _iso.peaks_of(profile, kw)
         if peaks and kw in rows:
             unused.append(kw)
-            errors.append(u"Integration: %s is integrated as %s: clear its own row, which is not "
-                          u"used, and enter theirs." % (kw, u" and ".join(peaks)))
+            errors.append((u"On the Integration tab, %s is integrated as %s. Clear its own row, which isn't used, and "
+                           u"enter theirs.") % (kw, u" and ".join(peaks)))
     # Adaptive fits no pair: such a row would be integrated as the nearest
     # single peak; a branched peak is summed whatever its row says
     if engine == u"adaptive":
@@ -3835,8 +3840,8 @@ def check_integration(profile):
         for kw in sorted(rows):
             if ((rows.get(kw) or {}).get(u"mode") == u"pair" and kw not in branched
                     and kw not in unused):
-                errors.append(u"Integration: %s is a co-eluting pair, which the Adaptive engine does "
-                              u"not fit: make it a single peak, or choose Classic." % kw)
+                errors.append((u"On the Integration tab, %s is a co-eluting pair, which the Adaptive engine doesn't fit. "
+                               u"Make it a single peak, or choose Classic.") % kw)
     return errors
 
 
@@ -4182,7 +4187,7 @@ DILUTION = cf.Section(
         cf.Field("max_fold", u"Largest dilution", unit=u"fold", greater_than=1,
                  help=u"Blank: no cap."),
         cf.Field("eis_floor_pct", u"Lowest EIS recovery in a diluted extract", unit=u"%", minimum=0,
-                 maximum=100, help=u"Blank: the method's EIS window."),
+                 maximum=100, help=u"When it's blank, the method's EIS window is used."),
         cf.Field("min_aliquot", u"Smallest aliquot for a re-prep", unit=u"mL or g", greater_than=0,
                  help=u"Blank: no minimum."),
         cf.Field("client_approval", u"A smaller aliquot needs the client's approval", kind=cf.BOOL),
@@ -4299,7 +4304,7 @@ def _projqc_write(profile, updates, env=None):
 
 def _projqc_check(row, values):
     if values.get(u"f__state") in (u"on", u"off") and not (values.get(u"f__reason") or u"").strip():
-        return u"%s: a project switch needs its reason, such as the QAPP clause." % row.get("label")
+        return u"For %s, a project switch needs its reason, such as the QAPP clause." % row.get("label")
     return None
 
 

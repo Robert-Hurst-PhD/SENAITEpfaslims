@@ -468,7 +468,7 @@ def edd_state(stored, enabled):
                           else u"Made at publication")
     if not enabled:
         return EDD_OFF, u"Off for this client. Turn it on in Client reporting."
-    return EDD_NONE, u"Not made yet: made when a sample of the batch is published."
+    return EDD_NONE, u"Not made yet. It's made when a sample of the batch is published."
 
 
 def edd_filter(rows, show=u"", q=u""):

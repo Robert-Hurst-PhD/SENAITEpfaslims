@@ -412,7 +412,7 @@ NOT_JUDGED, NOT_RUN = u"not judged", u"not run"
 # a cell with nothing judged is a muted dash carrying a notation mark: its
 # footnote, once under the table, says why, never the words in every cell
 NOT_JUDGED_NOTE = u"%s not judged for this run"
-NOT_RUN_NOTE = u"%s not run: the method requires it every run"
+NOT_RUN_NOTE = u"%s wasn't run, but the method requires it in every run"
 
 
 def with_required(groups, required, filed, analytes, why=None):

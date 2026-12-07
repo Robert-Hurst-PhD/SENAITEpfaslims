@@ -400,7 +400,7 @@
                     tal:content="python:u'Waiting for a signature' if not item['auto'] else u'Waiting'">Waiting</span></span><span
                     class="cl-qualified" tal:condition="python:v == 'qualified'">qualified</span>
               <div class="cl-card-reason" tal:condition="item/reason|nothing"
-                   tal:content="item/reason">why</div>
+                   tal:content="python:item['reason'][:1].upper() + item['reason'][1:]">why</div>
             </div>
             <tal:meta tal:condition="item/checked_by">
               <div class="cl-card-sub">
@@ -492,7 +492,7 @@
           </p>
           <tal:go tal:condition="python:trev and not view.certificate_layout_problem() and view.can_act()">
           <p class="dr-line">Sign the certificate, then SENAITE&#8217;s publisher opens with this worksheet&#8217;s
-            samples. Only you can issue it; your signature binds to the PDF issued.</p>
+            samples. Only you can issue it. Your signature binds to the issued PDF.</p>
 
           <!-- the signature waiting on the samples: the publish guard asks for it -->
           <tal:pend tal:define="pend view/pending_certificate" tal:condition="pend">
@@ -545,7 +545,7 @@
                  up front so the controlled register records why. -->
             <tal:reissue tal:condition="view/is_reissue">
               <div class="dr-reissue">
-                <div class="dr-reissue-title">Amended reissue: this sample was already published</div>
+                <div class="dr-reissue-title">Amended reissue of a published sample</div>
                 <p class="dr-reissue-text">
                   State the reason for reissuing. It is recorded against the new
                   revision in the Certificates register. The original
@@ -636,9 +636,9 @@
         <h2 class="bench-h">Manual changes</h2>
         <ul class="bench-alerts">
           <li tal:condition="not:mc/ready" tal:attributes="class python:'bench-ok' if mc['ok'] else 'bench-bad'">
-            <strong tal:content="python:('%d initialled' % mc['initialled']) if mc['ok'] else 'Not ready to submit'">Not ready</strong>
+            <strong tal:content="python:('%d initialled.' % mc['initialled']) if mc['ok'] else 'Not ready to submit'">Not ready</strong>
             <span tal:condition="not:mc/ok" tal:content="python:'; '.join(mc['missing'])">missing</span>
-            <span tal:condition="python:mc['ok'] and not mc['verify_ok']">: Verify countersigns them; the verifier is a different person.</span>
+            <span tal:condition="python:mc['ok'] and not mc['verify_ok']">Verify countersigns them, and the verifier must be a different person.</span>
           </li>
           <!-- submitted: the line judges the release -->
           <li tal:condition="mc/ready" tal:attributes="class python:'bench-ok' if mc['ready']['ok'] else 'bench-bad'">
@@ -705,7 +705,7 @@
             <strong tal:content="python:pc['ready']['text']">Ready</strong>
           </li>
           <li tal:condition="not:pc/ready" tal:attributes="class python:'bench-ok' if pc['ok'] else 'bench-bad'">
-            <strong tal:content="python:'Listed' if pc['ok'] else 'Not ready to submit'">Listed</strong><span tal:condition="python:pc['ok'] and not pc['verify_ok']">: Verify countersigns the major changes; the verifier is not the person who made them.</span>
+            <strong tal:content="python:'Listed.' if pc['ok'] else 'Not ready to submit'">Listed</strong> <span tal:condition="python:pc['ok'] and not pc['verify_ok']">Verify countersigns the major changes, and the verifier can't be the person who made them.</span>
             <span tal:condition="not:pc/ok" tal:content="python:'; '.join(pc['missing'])">missing</span>
           </li>
         </ul>
@@ -827,7 +827,7 @@
             <input type="hidden" name="action" value="approve_release"/>
             <button class="btn btn-success btn-approve" type="button" data-modal-open="esig-approve_release"
                     tal:attributes="disabled python:None if view.all_items_pass() else 'disabled'">Verify</button>
-            <span class="text-danger" tal:condition="not:view/all_items_pass">The checklist no longer passes: send it back.</span>
+            <span class="text-danger" tal:condition="not:view/all_items_pass">The checklist no longer passes. Send it back.</span>
             <span class="text-danger" tal:define="evr view/extraction_verify_refusal" tal:condition="evr"
                   tal:content="evr">Confirm each extraction correction first.</span>
           </form>
@@ -1089,9 +1089,9 @@
         <div class="dr-line">
           <span tal:condition="not:rt">Receipt thermometer not recorded on this CoC.</span>
           <span tal:condition="python:rt and rt.get('status') == 'corrected'" class="coc-bool-ok"
-                tal:content="python:u'%s (%s): correction %+.3f \u00b0C from the study of %s, applied' % (rt.get('name'), rt.get('serial') or '?', rt.get('correction'), rt.get('study_date'))">IR gun</span>
+                tal:content="python:u'%s (%s): a correction of %+.3f \u00b0C from the study of %s is applied' % (rt.get('name'), rt.get('serial') or '?', rt.get('correction'), rt.get('study_date'))">IR gun</span>
           <span tal:condition="python:rt and rt.get('status') == 'uncorrected'" class="coc-bool-fail"
-                tal:content="python:u'%s (%s): no passed temperature study on %s; temperatures UNCORRECTED' % (rt.get('name'), rt.get('serial') or '?', rt.get('as_of'))">uncorrected</span>
+                tal:content="python:u'%s (%s) has no passed temperature study on %s, so its temperatures are UNCORRECTED' % (rt.get('name'), rt.get('serial') or '?', rt.get('as_of'))">uncorrected</span>
           <span tal:condition="python:rt and rt.get('status') == 'not_required'"
                 tal:content="python:u'%s (%s): no correction required' % (rt.get('name'), rt.get('serial') or '?')">reference</span>
         </div>
@@ -1137,7 +1137,7 @@
         </tal:corr>
 
         <p class="form-note">A received CoC is corrected on its own record, with a reason that is
-          logged: open it from the Chain of custody card.</p>
+          logged. Open it from the Chain of custody card.</p>
       </section>
 
     </div><!-- /coc -->
@@ -1375,7 +1375,7 @@
           <td tal:content="d/dilution_of">S-1</td><td tal:content="d/sample_id">S-1 x10</td>
           <td><span tal:replace="d/dilution_factor">10</span>
               <span class="cl-badge cl-fail" tal:condition="not:d/fold_ok"
-                    title="Dilutions are logged as a total fold (e.g. 10); a ratio is not applied">not a fold</span></td>
+                    title="Dilutions are logged as a total fold, such as 10. A ratio isn't applied.">not a fold</span></td>
           <td tal:content="python: '%s %s' % (view.lab_at(d.get('logged_at'), (d.get('logged_at') or '')[:16].replace('T', ' ')), d.get('logged_by') or '')">x</td>
         </tr></tbody>
       </table>
@@ -1394,10 +1394,10 @@
 
         <tal:qc_err tal:condition="qc/error|nothing">
           <p style="color:var(--s-secondary);font-size:var(--fs-base);">
-            QC data unavailable:
-            <tal:t tal:replace="qc/error">error</tal:t>.
+            The QC data can't be shown, because
+            <tal:t tal:replace="python:view.qc_error_text(qc['error'])">error</tal:t>.
             <tal:no_db tal:condition="python:qc.get('error')=='db_unavailable'">
-              The QC database has not been initialised yet — run the pipeline
+              The QC database hasn't been set up yet. Run the pipeline
               to import instrument data.
             </tal:no_db>
           </p>
@@ -1480,7 +1480,7 @@
           <section class="pfas-card dr-card dr-blank-kind" tal:repeat="bt bts">
             <h3 class="dr-card-title"><tal:i tal:condition="bt/code"
                 tal:replace="structure python:ti.svg(bt['code'], hidden=True)">icon</tal:i><tal:t tal:replace="bt/title">Method blanks · 7</tal:t></h3>
-            <div class="pfas-muted" tal:condition="bt/several">Scrolls sideways; the analyte column stays in place.</div>
+            <div class="pfas-muted" tal:condition="bt/several">This table scrolls sideways, and the analyte column stays in place.</div>
             <div class="table-wrap">
             <table class="pfas-table qv-table dr-blanks" data-col-resize="data-review-dr-blanks"
                    tal:attributes="class python:'pfas-table qv-table dr-blanks qv-sticky' if bt['several'] else 'pfas-table qv-table dr-blanks'">
@@ -1527,7 +1527,7 @@
                tal:condition="python:len(mbs) > 1">
         <h3 class="bench-h">Subtraction blank</h3>
         <ul class="bench-alerts" tal:condition="view/subtraction_change_pending">
-          <li class="bench-bad"><strong>Reprocess the run:</strong> it still uses the previous blank.</li>
+          <li class="bench-bad"><strong>Reprocess the run.</strong> It still uses the previous blank.</li>
         </ul>
         <form method="post" tal:condition="view/can_act"
               tal:attributes="action string:${view/ws_url}/@@pfas-data-review">
@@ -1586,17 +1586,17 @@
          tal:attributes="class python:'dr-tab-pane active' if view.active_tab() == 'spike_qc' else 'dr-tab-pane'"
          tal:condition="python: view.active_tab() == 'spike_qc'">
       <tal:sq tal:define="page view/spike_qc_page">
-        <p class="pfas-muted">Spike recoveries and RPDs; windows cited below. <tal:h define="hid string:judged-value"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
+        <p class="pfas-muted">Spike recoveries and RPDs, with their windows cited below. <tal:h define="hid string:judged-value"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
         <!-- A spike that was run but has no recorded level cannot be
              evaluated. Ask for the value rather than skipping it. -->
         <div class="tree-warn-box is-pending" tal:condition="page/pending_spikes">
           <strong>Spike level needed before these can be evaluated.</strong>
-          <p style="font-size:var(--fs-sm);margin:6px 0 12px;">Enter the amount added; it is saved on the worksheet&#8217;s extraction record.</p>
+          <p style="font-size:var(--fs-sm);margin:6px 0 12px;">Enter the amount added. It's saved on the worksheet&#8217;s extraction record.</p>
           <tal:rec tal:repeat="p page/pending_spikes">
           <!-- not in the extraction's spike record: the record is the only
                source of a spike's sample and level, so it is recorded there -->
           <p class="tree-warn-line" tal:condition="p/unrecorded">
-            <strong tal:content="p/injection">injection</strong>: not in the worksheet&#8217;s QC.
+            <strong tal:content="p/injection">injection</strong> isn't in the worksheet&#8217;s QC.
             <a class="btn-sm" tal:attributes="href view/extraction_guide_url">Worksheet QC</a>
           </p>
           <form method="post" tal:condition="not:p/unrecorded"
@@ -1693,7 +1693,7 @@
                 tal:condition="not:m/first"> &#183; </tal:s><span class="pfas-type-cell"><tal:i
                 tal:replace="structure python:ti.svg(m['code'])">icon</tal:i><span tal:content="m/name">LFSM1</span></span>
                 <tal:t tal:replace="m/text">injected 14:02</tal:t></tal:m> &#183; parent <tal:p tal:replace="ch/parent">MILK-0027</tal:p><tal:n
-                tal:condition="ch/none"> &#183; LFSMD: none in this run</tal:n></div>
+                tal:condition="ch/none"> &#183; No LFSMD in this run</tal:n></div>
             <div class="dr-line dr-pair-meta" tal:condition="ch/note" tal:content="ch/note">n</div>
             <div class="table-wrap">
             <table class="pfas-table qv-table dr-spike-set" data-col-resize="data-review-spike-set">
@@ -1839,7 +1839,7 @@
                           tal:replace="structure python:ti.svg(tc)" /><span tal:content="row/sample_id">SID</span></span><tal:s
                           tal:condition="not:tc" tal:replace="row/sample_id">SID</tal:s>
                         <span class="pfas-tag" tal:condition="row/withheld|nothing"
-                              title="Withheld for re-extraction: not reported">Withheld</span></td>
+                              title="Withheld for re-extraction, so it isn't reported">Withheld</span></td>
                     <td class="qv-analyte" tal:content="row/analyte">analyte</td>
                     <!-- a qualifier explains itself: its meaning and why it was
                          applied on hover; a click opens the QC record behind it.
@@ -1904,7 +1904,7 @@
           <!-- a worksheet whose only samples are field blanks or duplicates:
                where their results are, not a broken chain -->
           <p class="dr-empty" tal:condition="not:view/result_signoffs_asked">No results found for this worksheet.</p>
-          <p class="dr-empty" tal:condition="view/result_signoffs_asked">No field sample results on this worksheet: its blank results are on the Blanks tab and its duplicates on Spike QC.</p>
+          <p class="dr-empty" tal:condition="view/result_signoffs_asked">This worksheet has no field sample results. Its blank results are on the Blanks tab, and its duplicates are on Spike QC.</p>
         </tal:no_rows>
 
         <!-- what was asked of the preparer from a row's Ask the preparer… -->
@@ -2129,7 +2129,7 @@
         <p tal:condition="python:why == 'not_integrated'">This run&#8217;s raw data were not integrated, so there is nothing to compare the results with.</p>
         <p tal:condition="python:why == 'no_export'">This run&#8217;s instrument export was not imported, so there is nothing to compare the results with.</p>
         <tal:vendor tal:condition="python:why == 'vendor'">
-          <p>No comparison for this run: its results come from the instrument software, so there is nothing to compare them with.</p>
+          <p>There's no comparison for this run. Its results come from the instrument software, so there's nothing to compare them with.</p>
           <p>To keep both, set Results come from to Validation on the method&#8217;s Run &amp; reporting tab before the next run.</p>
           <a class="btn-sm btn-secondary" tal:condition="python:view.editor_url('pane-run')"
              tal:attributes="href python:view.editor_url('pane-run')">Open Run &amp; reporting</a>

@@ -59,7 +59,7 @@ GROUP_INTROS = {
 WORKFLOW = [
     ("Set up the method", "Analytes per matrix, standards, factors and QC.",
      ("method-profile", "analyte-matrix", "qc-types")),
-    ("Register and receive samples", "Holding times start at collection; a project can change the method's settings.",
+    ("Register and receive samples", "Holding times start when the sample is collected. A project can override the method's holding times.",
      ("holding-time", "project-specs")),
     ("Build the extraction worksheet", "Samples, the QC the method asks for, each QC's parent and level, then labels.",
      ("extraction-batch", "spike-levels")),
@@ -150,18 +150,19 @@ W = "pfas_pipeline/"
 ENTRIES = [
     # ── Method studies ────────────────────────────
     {"id": "method-studies", "term": "Method studies (MDL, MRL, precision and accuracy, DL)",
-     "text": "A study is calculated from results the runs already stored, for one method "
-             "and matrix. Its design names the preparations (the blanks and the method's spike "
-             "levels for the matrix, at their concentrations), the replicates per level and the "
-             "days; each day is one part, given to an analyst as its own worksheet. Annual MDL: 40 CFR 136 Appendix B Revision 2: the greater of "
-             "MDLs (spiked samples at one level, no blank subtracted) and MDLb (method blanks), over the "
-             "last 24 months. MRL confirmation: seven LFBs at the proposed MRL, upper "
-             "prediction limit \u2264 150 %, lower \u2265 50 % (EPA 537.1 9.2.6). "
-             "Precision and accuracy: four to seven mid-level LFBs, RSD \u2264 the LFB RSD limit, mean "
-             "recovery within the LFB recovery window (9.2.3, 9.2.4). Detection limit: seven or more LFBs over "
-             "three days (9.2.8). A result is excluded only with a reason. QA approval "
-             "freezes the study, writes its MDLs (or a confirmed MRL as the RL) to the "
-             "method's Reporting Limits and freezes the packet PDF.",
+     "text": "A study is calculated from results the runs have already stored, for one method and matrix. "
+             "Its design names the preparations, which are the blanks and the method's spike levels for "
+             "the matrix at their concentrations. It also names the replicates per level and the days. "
+             "Each day is one part, given to an analyst as its own worksheet. Annual MDL follows 40 CFR "
+             "136 Appendix B Revision 2. It's the greater of MDLs, from spiked samples at one level with "
+             "no blank subtracted, and MDLb, from method blanks, over the last 24 months. MRL confirmation"
+             " uses seven LFBs at the proposed MRL, with an upper prediction limit \u2264 150 % and a "
+             "lower one \u2265 50 %, as EPA 537.1 9.2.6 sets out. Precision and accuracy use four to seven"
+             " mid-level LFBs. The RSD must be \u2264 the LFB RSD limit, and the mean recovery must be "
+             "within the LFB recovery window, as 9.2.3 and 9.2.4 set out. Detection limit uses seven or "
+             "more LFBs over three days, as 9.2.8 sets out. A result is only excluded with a reason. QA "
+             "approval freezes the study and writes its MDLs to the method's Reporting Limits, or a "
+             "confirmed MRL as the RL. It also freezes the packet PDF.",
      "where": [("Method Studies", "@@pfas-method-studies")],
      "who": "config",
      "effects": [
@@ -172,13 +173,12 @@ ENTRIES = [
      ]},
     # ── Results and reporting ─────────────────────────────────────────────
     {"id": "rounding", "term": "Rounding rule and significant figures",
-     "text": "How every reported number is rounded, set per method and matrix on the "
-             "method's Reporting tab: EPA and FDA round half up, ISO rounds half to "
-             "even. Results, reporting limits (RL) and MDLs share the significant "
-             "figures; RPDs and responses are whole percents. A recovery is judged "
-             "and shown at the decimal places set on the method's Engine tab, a "
-             "whole percent unless the method sets more; a run judged at other "
-             "places is reprocessed before its certificate is issued.",
+     "text": "This is how every reported number is rounded. It's set per method and matrix on the method's"
+             " Reporting tab. EPA and FDA round half up, and ISO rounds half to even. Results, reporting "
+             "limits (RL) and MDLs share the significant figures, and RPDs and responses are whole "
+             "percents. A recovery is judged and shown at the decimal places set on the method's Engine "
+             "tab. That's a whole percent unless the method sets more. A run judged at other places is "
+             "reprocessed before its certificate is issued.",
      "where": [("Run & reporting tab", "@@pfas-method-profiles")],
      "who": "config",
      "effects": [
@@ -189,12 +189,11 @@ ENTRIES = [
          ("A recovery shows the method's decimal places", P + "rounding.py", "def recovery_text("),
      ]},
     {"id": "judged-value", "term": "Judged on the rounded value",
-     "text": "Every result and QC check compares the value as the report states it: a "
-             "concentration at the reported significant figures, a recovery at the "
-             "method's decimal places for recoveries, an RPD or response as a whole "
-             "percent. Criteria (RL, MDL, windows, MCLs) are used "
-             "as configured. Instrument criteria (retention time, ion ratio, S/N, r²) "
-             "are not rounded.",
+     "text": "Every result and QC check compares the value as the report states it. A concentration is "
+             "compared at the reported significant figures, a recovery at the method's decimal places for "
+             "recoveries, and an RPD or response as a whole percent. The criteria, which are the RL, MDL, windows"
+             " and MCLs, are used as they're configured. The instrument criteria, which are retention time, ion "
+             "ratio, S/N and r\u00b2, aren't rounded.",
      "where": [("Run & reporting tab", "@@pfas-method-profiles")],
      "who": "system",
      "effects": [
@@ -205,12 +204,11 @@ ENTRIES = [
          ("A run judged under another rule is held", P + "coa_qc_standards.py", "\"rule_changed\""),
      ]},
     {"id": "rl", "term": "Reporting limit (RL)",
-     "text": "The lowest concentration reported as a number; below it a result is a "
-             "non-detect. It is the RL typed on the method's Analytes tab, else "
-             "the method's lowest calibration level in the reporting unit. A typed RL "
-             "or MDL is saved rounded to its matrix's significant figures by its "
-             "rounding rule, as the certificate prints it; the tab names a stored "
-             "value its next Save rounds. A diluted result's RL is multiplied by the "
+     "text": "The reporting limit is the lowest concentration reported as a number. Below it, a result is "
+             "a non-detect. It's the RL typed on the method's Analytes tab, or else the method's lowest "
+             "calibration level in the reporting unit. A typed RL or MDL is saved rounded to its matrix's "
+             "significant figures by its rounding rule, the way the certificate prints it. The tab names "
+             "any stored value that its next Save will round. A diluted result's RL is multiplied by the "
              "dilution.",
      "where": [("Analytes tab", "@@pfas-method-profiles")],
      "who": "config",
@@ -231,11 +229,11 @@ ENTRIES = [
          ("EDD concentration and qualifier", P + "edd_builder.py", "codes = [\"N.D.\"]"),
      ]},
     {"id": "reporting-format", "term": "Certificate format (Reporting tab)",
-     "text": "The certificate settings per method and matrix: which columns show, how "
-             "non-detects print, significant figures, rounding rule and the notes. A "
-             "\"All matrices\" shows the method's default; a matrix row's blank cell, a "
-             "muted \u00b7, inherits from it. Certificates use "
-             "these settings as they were when the reporting template was issued.",
+     "text": "These are the certificate settings per method and matrix: which columns show, how "
+             "non-detects print, the significant figures, the rounding rule and the notes. The All "
+             "matrices row shows the method's default. A matrix row's blank cell, shown as a muted \u00b7,"
+             " inherits from it. Certificates use these settings as they were when the reporting template "
+             "was issued.",
      "where": [("Run & reporting tab", "@@pfas-method-profiles"), ("Reporting Template", "@@pfas-report-template")],
      "who": "config",
      "lists": ["report_format_settings"],
@@ -244,10 +242,10 @@ ENTRIES = [
          ("Handed to the pipeline from the issued revision", P + "method_profile_store.py", "report_format_rev"),
      ]},
     {"id": "action-level", "term": "MCL / action level (regulatory limit)",
-     "text": "A limit from a regulatory program (e.g. the US EPA PFAS MCLs). Kept on "
-             "Regulatory Limits with its citation; a limit reaches a certificate only "
-             "once the laboratory marks it Confirmed. A limit on several analytes is "
-             "compared with the sum of their reported values.",
+     "text": "A limit from a regulatory programme, such as the US EPA PFAS MCLs. It's kept on Regulatory "
+             "Limits with its citation. A limit only reaches a certificate once the laboratory marks it "
+             "Confirmed. When a limit covers several analytes, it's compared with the sum of their "
+             "reported values.",
      "where": [("Regulatory Limits", "@@pfas-regulatory-limits"), ("Run & reporting tab", "@@pfas-method-profiles")],
      "who": "config",
      "effects": [
@@ -268,30 +266,29 @@ ENTRIES = [
      ]},
     # ── Quality control ───────────────────────────────────────────────────
     {"id": "method-profile", "term": "Method profile",
-     "text": "Everything a method is judged by, in one place: its analytes and "
-             "matrices, recovery tiers, isotope standards, calibration and CCV "
-             "criteria, reporting limits and certificate format. The pipeline and the "
-             "certificate read it; nothing keeps a second copy. Each tab's groups are "
-             "sections that open and close, each with a one-line summary of what it "
-             "holds; a tab opens with its sections closed and this browser remembers "
-             "which you opened. A section's ? opens its Help entry in a panel beside "
-             "the page, which stays open while you edit. The bar at the foot says what is unsaved on the tab, "
-             "counted by kind (cells, tiers, rows, rules, settings), with Discard and "
-             "Save; the tab's name carries a dot until it is saved. "
-             "Issue revision, in a method's row menu on Method Profiles, freezes the method's "
-             "settings as a numbered revision with its PDF. Every revision is numbered major.sub, "
-             "and issuing chooses the level by comparing the settings with the last issued "
-             "revision. A change is major, 4.1 to 5.0, when it touches the analytes and panels: "
-             "the analyte set, the Method x Matrix inclusion, surrogate and isotope standard "
-             "links, transitions; the QC types and criteria: which types run, how often, every "
-             "acceptance limit or window, the studies required; or the calculation and reporting: "
-             "calibration model, factors, units, MDL and RL, regulatory comparisons, qualifier "
-             "rules. Anything else is sub, 4.0 to 4.1, the integration settings included: "
-             "engine, area, baseline, smoothing, windows, S/N, the fit limit and a compound's "
-             "processing from runs. A setting not classified is major. The issue dialog says "
-             "which level it will be and why. A revision issued before numbering reads N.0 and "
-             "keeps its PDF; where its settings cannot be rebuilt from the change history, the "
-             "next issue is major. The number reads major.sub wherever a revision is printed.",
+     "text": "The method profile holds everything a method is judged by, in one place: its analytes and "
+             "matrices, recovery tiers, isotope standards, calibration and CCV criteria, reporting limits "
+             "and certificate format. The pipeline and the certificate read it, and nothing keeps a second"
+             " copy. Each tab's groups are sections that open and close, and each has a one-line summary "
+             "of what it holds. A tab opens with its sections closed, and this browser remembers which "
+             "ones you opened. A section's ? opens its Help entry in a panel beside the page, and the "
+             "panel stays open while you edit. The bar at the foot says what's unsaved on the tab, counted"
+             " by kind: cells, tiers, rows, rules and settings. It has Discard and Save, and the tab's "
+             "name carries a dot until it's saved. Issue revision, in a method's row menu on Method "
+             "Profiles, freezes the method's settings as a numbered revision with its PDF. Every revision "
+             "is numbered major.sub, and issuing chooses the level by comparing the settings with the last"
+             " issued revision. A change is major, for example 4.1 to 5.0, when it touches the analytes "
+             "and panels, the QC types and criteria, or the calculation and reporting. The analytes and "
+             "panels are the analyte set, the Method x Matrix inclusion, surrogate and isotope standard "
+             "links, and transitions. The QC types and criteria are which types run, how often, every "
+             "acceptance limit or window, and the studies required. The calculation and reporting are the "
+             "calibration model, factors, units, MDL and RL, regulatory comparisons and qualifier rules. "
+             "Anything else is sub, for example 4.0 to 4.1, and that includes the integration settings: "
+             "engine, area, baseline, smoothing, windows, S/N, the fit limit and a compound's processing "
+             "from runs. A setting that isn't classified is major. The issue dialog says which level it "
+             "will be and why. A revision issued before numbering reads N.0 and keeps its PDF. Where its "
+             "settings can't be rebuilt from the change history, the next issue is major. The number reads"
+             " major.sub wherever a revision is printed.",
      "where": [("Method Profiles", "@@pfas-method-profiles")],
      "who": "config",
      "effects": [
@@ -304,13 +301,12 @@ ENTRIES = [
          ("A revision reads major.sub", P + "method_revisions.py", "def label(rec):"),
      ]},
     {"id": "recovery-tiers", "term": "Recovery tiers",
-     "text": "The recovery windows per QC type, by analyte group (regulated analytes, "
-             "analytes with their own isotope standard, analytes without one) and by "
-             "matrix: a tier applies in all matrices or in the matrices listed for it. "
-             "Each listed tier has its own list, a search box named after the tier; a "
-             "tier whose list is empty applies nowhere until matrices are added. The "
-             "first tier that matches an analyte and matrix sets its window. A "
-             "low-level tier applies only to spikes at or below a set multiple of the RL.",
+     "text": "These are the recovery windows per QC type, by analyte group and by matrix. The analyte "
+             "groups are regulated analytes, analytes with their own isotope standard, and analytes "
+             "without one. A tier applies in all matrices, or in the matrices listed for it. Each listed "
+             "tier has its own list, a search box named after the tier. A tier whose list is empty applies"
+             " nowhere until matrices are added. The first tier that matches an analyte and matrix sets "
+             "its window. A low-level tier only applies to spikes at or below a set multiple of the RL.",
      "where": [("QC criteria tab", "@@pfas-method-profiles")],
      "who": "config",
      "effects": [
@@ -320,30 +316,25 @@ ENTRIES = [
          ("Low-level tier needs the spike level and the RL", W + "method_profiles.py", "LOW_LEVEL_KEY = \"low_level_x_rl\""),
      ]},
     {"id": "recovery-grid", "term": "Recovery window grid",
-     "text": "The window each analyte is judged by in each matrix, for one QC type "
-             "(Show) and one spike level at a time, in the Table view. Matrices whose windows agree for "
-             "every analyte share a column headed by their names. Each analyte group "
-             "opens folded to one row with its count and windows; open it to see "
-             "each analyte, and the page remembers it. An analyte a matrix does not "
-             "report reads not reported. A window in full "
-             "weight with a teal edge is set on this cell: it comes from a tier listing "
-             "this matrix. A muted window comes from a wider tier or the method's "
-             "default. A dash means no window, and the analyte is flagged NO WINDOW. "
-             "The legend under the pickers repeats this. Nothing is stored "
-             "per cell; every window belongs to a tier. Low-level recoveries covers "
-             "the recovery checks: while it is Off, Low level is locked for LFB and "
-             "LFSM; LFSMD RPD and SD RPD still show and judge their low-level tiers. "
-             "The same settings are drawn as tiers in the Rules list: each QC type of "
-             "Analyte recoveries opens into its tiers, each beside its card, with the "
-             "analytes it covers in each matrix as the engine chooses them, the "
-             "low-level window that may replace it, the tiers of other QC types stored "
-             "under the same name and what they store alike, the cells set on their "
-             "own under the tier they fall back to, and the spike levels of its "
-             "matrices. An LFSM or SD tier's box shows the grid's values too: the "
-             "matrices it applies in and a tile per analyte with its window, per "
-             "matrix where it differs, marked as the grid marks it; the tile opens "
-             "the cell's window. LFB tiers keep their list. A click on a tile opens the window that edits it; a right "
-             "click gives its actions.",
+     "text": "The Table view shows the window each analyte is judged by in each matrix, for one QC type "
+             "(Show) and one spike level at a time. Matrices whose windows agree for every analyte share a"
+             " column headed by their names. Each analyte group opens folded to one row with its count and"
+             " windows. Open it to see each analyte, and the page remembers it. An analyte that a matrix "
+             "doesn't report reads not reported. A window in full weight with a teal edge is set on this "
+             "cell, because it comes from a tier that lists this matrix. A muted window comes from a wider"
+             " tier or the method's default. A dash means there's no window, and the analyte is flagged NO"
+             " WINDOW. The legend under the pickers repeats this. Nothing is stored per cell, and every "
+             "window belongs to a tier. Low-level recoveries covers the recovery checks. While it's Off, "
+             "Low level is locked for LFB and LFSM, but LFSMD RPD and SD RPD still show and judge their "
+             "low-level tiers. The same settings are drawn as tiers in the Rules list. Each QC type of "
+             "Analyte recoveries opens into its tiers, each beside its card. A tier shows the analytes it "
+             "covers in each matrix, as the engine chooses them, and the low-level window that may replace"
+             " it. It also shows the tiers of other QC types stored under the same name and what they "
+             "store alike, the cells set on their own under the tier they fall back to, and the spike "
+             "levels of its matrices. An LFSM or SD tier's box shows the grid's values too. It shows the "
+             "matrices it applies in, and a tile per analyte with its window, per matrix where it differs,"
+             " marked the way the grid marks it. The tile opens the cell's window. LFB tiers keep their "
+             "list. Click a tile to open the window that edits it, and right-click it for its actions.",
      "where": [("QC criteria tab", "@@pfas-method-profiles")],
      "who": "config",
      "effects": [
@@ -353,14 +344,13 @@ ENTRIES = [
           "def group_summary(members, columns, group=None)"),
      ]},
     {"id": "window-drawer", "term": "Window cell drawer",
-     "text": "Opens on the recovery grid's cell you click: the analyte, its matrices "
-             "and the QC type, with Prev and Next; the window on a 0 to 200 % bar; Set "
-             "by, naming this cell's tier, a wider tier or the method's default; and the "
-             "tier's own editor (name, which analytes, its matrices, the window). New "
-             "tier for selected cells adds a tier for this matrix ahead of the one that "
-             "sets the cell. Every reset is named for what it leaves: Reset to tier X "
-             "when another tier takes over, Reset cell to method default only when the "
-             "default does. A reset can be undone until Save.",
+     "text": "The drawer opens on the recovery grid's cell you click. It shows the analyte, its matrices "
+             "and the QC type, with Prev and Next, and the window on a 0 to 200 % bar. Set by names this "
+             "cell's tier, a wider tier or the method's default. Below that is the tier's own editor, with"
+             " its name, which analytes, its matrices and the window. New tier for selected cells adds a "
+             "tier for this matrix ahead of the one that sets the cell. Every reset is named for what it "
+             "leaves. Reset to tier X appears when another tier takes over, and Reset cell to method "
+             "default only when the default does. You can undo a reset until you Save.",
      "where": [("QC criteria tab", "@@pfas-method-profiles")],
      "who": "config",
      "effects": [
@@ -368,19 +358,18 @@ ENTRIES = [
          ("The reset named for the method default", P + "browser/static/method_profile_edit.js", "action(\"Reset cell to method default\""),
      ]},
     {"id": "rule-switches", "term": "QC rule states",
-     "text": "How each check the pipeline runs for a method is held, one row per rule "
-             "on the QC criteria tab: Enforced (a failure holds release), Evaluate "
-             "(judged and flagged at Data Review, never holds) or Off (not judged; its "
-             "limits stay). The QC types' rows (LCS, LFB and LFSM recovery, LFSMD and "
-             "duplicate RPD), the blank rows (method blank, LRB, matrix blank, CCB, FRB, "
-             "trip blank) and Low-level recoveries have the same three states. An Off "
-             "row owes no limit; an Enforced or Evaluate row without one is reported as "
-             "unconfigured, and its Effective limits read no limit set (coral when "
-             "Enforced). A state drawn outlined is the method's default (its Scope ends "
-             "in a muted \u00b7 default); a filled one is set on this method. A project's QAPP "
-             "switch turns a type Off for its batches, and On runs it Enforced "
-             "whatever the method holds. An Evaluate failure is shown at Data Review but does "
-             "not hold release.",
+     "text": "Each check the pipeline runs for a method has a state, with one row per rule on the QC "
+             "criteria tab. Enforced means a failure holds release. Evaluate means it's judged and flagged"
+             " at Data Review but never holds release. Off means it isn't judged, but its limits are kept."
+             " The QC types' rows, the blank rows and Low-level recoveries have the same three states. The"
+             " QC types' rows are LCS, LFB and LFSM recovery, and LFSMD and duplicate RPD. The blank rows "
+             "are the method blank, LRB, matrix blank, CCB, FRB and trip blank. An Off row doesn't need a "
+             "limit. An Enforced or Evaluate row without one is reported as unconfigured, and its "
+             "Effective limits read no limit set, in coral when it's Enforced. A state drawn outlined is "
+             "the method's default, and its Scope ends in a muted \u00b7 default. A filled one is set on "
+             "this method. A project's QAPP switch can turn a type Off for its batches, and On runs it "
+             "Enforced whatever the method holds. An Evaluate failure is shown at Data Review, but it "
+             "doesn't hold release.",
      "where": [("QC criteria tab", "@@pfas-method-profiles")],
      "who": "config",
      "lists": ["rule_switches"],
@@ -391,10 +380,9 @@ ENTRIES = [
           "u\"enforced\" if state == u\"on\" else u\"off\""),
      ]},
     {"id": "qualified-release", "term": "QC qualification codes",
-     "text": "When a QC criterion fails on client material, the reviewer may release "
-             "the result qualified: it carries a code and the certificate states what "
-             "it means. A failure on laboratory control material (blank, calibration, "
-             "CCV) blocks instead.",
+     "text": "When a QC criterion fails on client material, the reviewer may release the result qualified."
+             " It carries a code, and the certificate states what the code means. A failure on laboratory "
+             "control material, which is a blank, calibration or CCV, blocks the result instead.",
      "where": [("Data Review", "@@pfas-data-review")],
      "who": "bench",
      "lists": ["qualification_codes"],
@@ -403,22 +391,23 @@ ENTRIES = [
          ("Issued in the EDD as the state's codes", P + "edd_builder.py", "def _issue_qualifiers"),
      ]},
     {"id": "manual-integration", "term": "Manual integration",
-     "text": "Setting a peak's baseline by hand when the software integrated it wrongly. "
-             "Each one is identified from the instrument export (the column mapped to "
-             "Manual Changes, read with the import profile's markers) or from the "
-             "report, justified with a reason, signed by the analyst and then a "
-             "different reviewer, and its before and after pages are stamped. That is the "
-             "vendor flow and it is unchanged. An edit made on the Integration Review tab is signed "
-             "differently: its reason and a comment are given when it is made, the analyst's "
-             "initials once, in the Manual changes panel at the end of "
-             "review, then a different person countersigns at verify; the panel names the line each "
-             "edit used, valley to valley, perpendicular drop, flat baseline or tangent skim, and "
-             "any levels set by hand. Once the worksheet is submitted, the lines above the Manual "
-             "changes and Processing changes lists and on the Manual integration page judge the "
-             "release: they read Ready to verify, or Not ready to verify and the first thing the "
-             "reviewer must still do; the countersignature is given by approving the release. Every page "
-             "of the report carrying the lab's heading (found by scanning the report on "
-             "upload) must be listed or dismissed with a reason, countersigned. Never to make QC pass (a state accreditation programme's manual-integration guidance).",
+     "text": "A manual integration sets a peak's baseline by hand when the software integrated it wrongly."
+             " Each one is identified from the instrument export or from the report. In the export, it's "
+             "the column mapped to Manual Changes, read with the import profile's markers. Each one is "
+             "justified with a reason, signed by the analyst and then by a different reviewer, and its "
+             "before and after pages are stamped. That's the vendor flow, and it hasn't changed. An edit "
+             "made on the Integration Review tab is signed differently. Its reason and a comment are given"
+             " when it's made. The analyst gives their initials once, in the Manual changes panel at the "
+             "end of review, and then a different person countersigns at verify. The panel names the line "
+             "each edit used, which is valley to valley, perpendicular drop, flat baseline or tangent "
+             "skim, and any levels set by hand. Once the worksheet is submitted, the lines above the "
+             "Manual changes and Processing changes lists, and on the Manual integration page, judge the "
+             "release. They read Ready to verify, or Not ready to verify with the first thing the reviewer"
+             " must still do. The countersignature is given by approving the release. Every page of the "
+             "report that carries the lab's heading must be listed, or dismissed with a reason and "
+             "countersigned. Those pages are found by scanning the report on upload. A manual integration "
+             "is never used to make QC pass, as a state accreditation programme's manual-integration "
+             "guidance sets out.",
      "where": [("Import Studio", "@@pfas-import-studio"), ("Data Review", "@@pfas-data-review"),
                ("Reasons", "@@pfas-mi-reasons")],
      "who": "bench",
@@ -426,12 +415,12 @@ ENTRIES = [
          ("Integration Review edits are initialled once at the end of review", P + "manual_integration.py", "the analyst's initials"),
          ("Once submitted, the lines judge the release", P + "manual_integration.py", "def readiness_phase("),
          ("Blocks the Instrument Report gate until complete", P + "browser/data_review.py", "if not self.mi_gate()[0]:"),
-         ("Reviewer must not be the analyst; an edit clears signatures", P + "manual_integration.py", "the reviewer must not be the analyst"),
+         ("The reviewer can't be the analyst, and an edit clears the signatures", P + "manual_integration.py", "can't be the analyst"),
          ("The stamp never covers the report", "tools/pdfme/server.mjs", "page.translateContent(0, strip);"),
          ("Every heading page listed or dismissed", P + "manual_integration.py", "carries the heading but is not listed"),
          ("Every uploaded report is scanned for heading pages", P + "browser/data_review.py", "_miv.scan_quietly(filepath)"),
          ("A report not yet scanned is refused", P + "browser/manual_integration_view.py", "ok, need = False, [NOT_SCANNED] + need"),
-         ("Dismissals and 'none' are countersigned", P + "manual_integration.py", "the reviewer must not be the person who made it"),
+         ("Dismissals and 'none' are countersigned", P + "manual_integration.py", "can't be the person who made it"),
          ("A second upload never moves the pages to another file", P + "browser/manual_integration_view.py", "if pinned in names:"),
          ("Decided once, with the import profile's markers", W + "importer.py", "_mi.is_manual(r.get(\"manual_changes\"), _mi_markers)"),
          ("Stored per result", W + "injection_store.py", "manual_raw,manual_integration"),
@@ -500,7 +489,7 @@ ENTRIES = [
      "effects": [
          ('The menu entry', P + 'browser/static/raw_data.js', 'Fit overlapping peaks'),
          ("The card's preview is approximate", P + 'browser/static/raw_data.js', 'approximate 95 % interval'),
-         ('A long span is checked when the run is processed', P + 'browser/static/raw_data.js', 'Too long to preview: the fit is checked when the run is processed.'),
+         ('A long span is checked when the run is processed', P + 'browser/static/raw_data.js', 'Too long to preview. The fit is checked when the run is processed.'),
          ('The reported interval is resampled', W + 'raw_integrate.py', 'FIT_RESAMPLES = 200'),
          ('The limit is a multiple of the noise', P + 'raw_review.py', 'FIT_RESIDUAL = '),
          ('No default: the lab sets the limit', P + 'method_profile_sections.py', 'Largest fit residual, times the baseline noise'),
@@ -554,24 +543,23 @@ ENTRIES = [
          ("Prompted for a detected PFBA / PFPeA", W + "qc_engine.py", "def single_transition_confirm_needed"),
      ]},
     {"id": "holding-time", "term": "Holding time",
-     "text": "Three clocks, each set per method and matrix on Storage and holding: the "
-             "sample (collection to extraction), the processed sample (homogenisation "
-             "complete to extraction, for a homogenised sample only) and the extract "
-             "(extraction to analysis). A sample past its clock fails the Chain of Custody "
-             "gate of Data Review whatever the checkbox says. Each kept item also has the "
-             "temperature it is stored at; a fridge or freezer is judged against the range "
-             "for what it holds. Nothing is preset: the lab enters each temperature and time. "
-             "A matrix with no sample holding time has its Sample holding set to None, "
-             "which reads a dash; a None holding never stops the matrix being removed. "
-             "Beside them, per matrix: Accepted, the range the sample amount must fall in, "
-             "in the nominal's unit; with none, the amount is judged only for slips and its unit. "
-             "Volume measured by, for a nominal in mL: a weighed bottle, which needs a "
-             "balance on the stage that records the amount, or a graduated cylinder. "
-             "Water added, the volume the bench adds to each portion; blank reads Not used. "
-             "pH range, which the bench's readings are judged against; with none, no reading is judged. "
-             "Chlorine check, on: each sample records a primary check, Negative or Positive. "
-             "A Positive primary needs a secondary check, and both Positive mark the "
-             "results matrix not acceptable.",
+     "text": "There are three clocks, and each one is set per method and matrix on Storage and holding. "
+             "The sample clock runs from collection to extraction. The processed sample clock runs from "
+             "the end of homogenisation to extraction, and only a homogenised sample has it. The extract "
+             "clock runs from extraction to analysis. A sample that's past its clock fails the Chain of "
+             "Custody gate of Data Review, whatever the checkbox says. Each kept item also has the "
+             "temperature it's stored at, and a fridge or freezer is judged against the range for what it "
+             "holds. Nothing is preset, so the lab enters each temperature and time. When a matrix has no "
+             "sample holding time, its Sample holding is set to None, which shows as a dash. A None "
+             "holding never stops the matrix from being removed. Each matrix also has these settings. "
+             "Accepted is the range the sample amount must fall in, in the nominal's unit. Without it, the"
+             " amount is only checked for slips and for its unit. Volume measured by, for a nominal in mL,"
+             " is either a weighed bottle or a graduated cylinder. A weighed bottle needs a balance on the"
+             " stage that records the amount. Water added is the volume the bench adds to each portion. "
+             "When the box is empty, it shows Not used. pH range is the range the bench's readings are judged against. "
+             "Without one, no reading is judged. When Chlorine check is on, each sample records a primary "
+             "check, Negative or Positive. A Positive primary needs a secondary check, and when both are "
+             "Positive, the results are marked matrix not acceptable.",
      "where": [("Matrices tab", "@@pfas-method-profiles")],
      "who": "config",
      "effects": [
@@ -592,18 +580,18 @@ ENTRIES = [
          ("A project's batches run to its effective profile", P + "project_specs.py", "def effective_for_project("),
      ]},
     {"id": "analyte-matrix", "term": "Analyte \u00d7 matrix",
-     "text": "Which of the method's analytes are reported in which matrix. Each cell "
-             "under Reported in, with RL is \u2713 (reported; its RL shows instead when "
-             "one is set) or \u2717 (left out, drawn muted). A left-out analyte is left "
-             "out for that matrix everywhere: QC checks, certificates and the EDD. Click "
-             "a cell to set Reported and the RL together: Escape discards, a click "
-             "elsewhere keeps it. \u2713 all under a matrix reports every analyte in it. "
-             "Until the analyte set is checked against the published method a banner "
-             "asks for it; Confirm analyte set records who and when, and Confirm again asks for the "
-             "check again after the set changes. Ticked rows open the bulk bar: Edit "
-             "selected, or a one-column action (set Quantified by, set the panel for a "
-             "matrix, copy a column, reset to inherited) that applies at once and can be "
-             "undone until the next action or Save.",
+     "text": "This says which of the method's analytes are reported in which matrix. Each cell under "
+             "Reported in, with RL shows \u2713 when the analyte is reported, or its RL instead when one "
+             "is set. A cell shows \u2717 when the analyte is left out, drawn muted. An analyte that's "
+             "left out for a matrix is left out everywhere for it: in QC checks, certificates and the EDD."
+             " Click a cell to set Reported and the RL together. Escape discards the change, and a click "
+             "elsewhere keeps it. \u2713 all under a matrix reports every analyte in it. Until the analyte"
+             " set has been checked against the published method, a banner asks for that check. Confirm "
+             "analyte set records who checked it and when, and Confirm again asks for the check again "
+             "after the set changes. When you tick rows, the bulk bar opens. You can use Edit selected, or"
+             " one of the one-column actions: setting Quantified by, setting the panel for a matrix, copying "
+             "a column or resetting to inherited. A one-column action applies at once, and you can undo it"
+             " until the next action or Save.",
      "where": [("Analytes tab", "@@pfas-method-profiles")],
      "who": "config",
      "effects": [
@@ -613,23 +601,22 @@ ENTRIES = [
          ("Confirm again asks for the check again", P + "browser/templates/method_profile_edit.pt", "form=\"analytes-verify\">Confirm again</button>"),
      ]},
     {"id": "labelled-standards", "term": "Isotope standards",
-     "text": "Every isotope standard the method uses, its role (SUR, an extracted "
-             "standard, or IS, an injection standard) and the native analytes linked "
-             "to it. An analyte linked to the isotope analogue of its own compound has "
-             "its own isotope standard; the others fall in the \"no isotope standard\" "
-             "tier. Add and Remove sit above the grid; a standard that quantifies a "
-             "native cannot be removed. The row menu, at the row's end, sets the role and edits the link and limits, "
-             "copies the Aqueous limits to every class, resets the classes to Aqueous, "
-             "or removes the standard. + Combine surrogates, on the Surrogates card, makes "
-             "a composite standard: two or more of the method's surrogates, linked to one "
-             "standard, whose areas are averaged in each injection, the analyte's area "
-             "divided by that mean (EPA 1633A \u00a715.2 for PFTrDA). Its name is built from "
-             "its members; each member is judged on its own, a failed member flags the "
-             "analytes on it, and a member missing gives that injection no reading. What it "
-             "corrects is set by Quantified by on the Analytes tab, which lists the "
-             "composites after the surrogates; it cannot be removed while it corrects an "
-             "analyte, nor a member while a composite holds it. A calibrator lot stating the "
-             "members at different concentrations refuses the raw run.",
+     "text": "This lists every isotope standard the method uses, with its role and the native analytes "
+             "linked to it. The role is SUR, an extracted standard, or IS, an injection standard. When an "
+             "analyte is linked to the isotope analogue of its own compound, it has its own isotope "
+             "standard. The others fall in the \"no isotope standard\" tier. Add and Remove sit above the "
+             "grid, and a standard that quantifies a native can't be removed. The row menu, at the row's "
+             "end, sets the role and edits the link and limits. It can also copy the Aqueous limits to "
+             "every class, reset the classes to Aqueous, or remove the standard. + Combine surrogates, on "
+             "the Surrogates card, makes a composite standard. That's two or more of the method's "
+             "surrogates, linked to one standard. Their areas are averaged in each injection, and the "
+             "analyte's area is divided by that mean, as EPA 1633A \u00a715.2 does for PFTrDA. Its name is"
+             " built from its members. Each member is judged on its own, a failed member flags the "
+             "analytes on it, and a missing member gives that injection no reading. What it corrects is "
+             "set by Quantified by on the Analytes tab, which lists the composites after the surrogates. A"
+             " composite can't be removed while it corrects an analyte, and a member can't be removed "
+             "while a composite holds it. When a calibrator lot states the members at different "
+             "concentrations, the raw run is refused.",
      "where": [("Isotope standards tab", "@@pfas-method-profiles")],
      "who": "config",
      "effects": [
@@ -640,10 +627,10 @@ ENTRIES = [
          ("Surrogate versus internal-standard checks", W + "qc_engine.py", "get_labelled_roles(method_id)"),
      ]},
     {"id": "isomers", "term": "Isomers (linear and branched)",
-     "text": "An analyte measured as separate linear and branched peaks is reported as "
-             "one summed result under its reported name; the peaks are summed before the "
-             "salt and matrix factors. The individual peaks stay visible only for the "
-             "laboratory's own review (control charts, retention time, calibration).",
+     "text": "An analyte measured as separate linear and branched peaks is reported as one summed result "
+             "under its reported name. The peaks are summed before the salt and matrix factors. The "
+             "individual peaks stay visible only for the laboratory's own review, in control charts, "
+             "retention time and calibration.",
      "where": [("Analytes tab", "@@pfas-method-profiles")],
      "who": "config",
      "effects": [
@@ -651,68 +638,60 @@ ENTRIES = [
          ("Reported name on every page and the certificate", P + "isomers.py", "def label(profile, keyword, titles)"),
      ]},
     {"id": "integration", "term": "Integration (raw data)",
-     "text": "How the LIMS integrates a run imported from the instrument's raw data: the "
-             "smoothing that finds each peak, the baseline, how the area is measured and the "
-             "smallest signal-to-noise reported, then each compound's transitions, retention "
-             "time and window. An analyte with isomers is integrated as lr and br rows: the "
-             "linear peak is its lr row, and each br row covers the peaks in its own window, "
-             "less the linear peak; the two are quantified apart and summed only at reporting. "
-             "A linear peak is a single peak. A co-eluting pair, fitted with its partner, is "
-             "Classic only: Adaptive refuses it. "
-             "FOSA is integrated whole. Where results come from can change at any time: the "
-             "instrument software; Validation, which reports the software's results and keeps "
-             "the LIMS's for comparison; or LIMS integration, which reports the LIMS's own. "
-             "The engine is Classic, where a fixed smoothing finds each peak, or Adaptive, where "
-             "the slope of the signal finds each peak and splits its shoulders; Adaptive's "
-             "sensitivity, shoulder split and qualifier apex tolerance are "
-             "shown only for it, Classic's baseline only for Classic, and Adaptive's smoothing may be auto: the half-width is then learnt "
-             "for each compound from its median-concentration calibrator whose quantifier "
-             "holds a peak, or its middle level where the calibrators state "
-             "no concentration for it, and each peak names that calibrator. Adaptive's "
-             "expected time is Fixed, each peak sought at its own retention time, or Isotope "
-             "standard, where a native's time moves with its quantitation standard's found time "
-             "in each injection; a standard not found leaves the native at its own time with "
-             "the note anchor not found. The transition tolerance is how far a "
-             "file's transition may lie from the method's on both Q1 and Q3: the nearest within it "
-             "is read, the peak names the file's transition where it differs, and two equally near "
-             "refuse the run. Each qualifier is integrated at the quantifier's apex; the first "
-             "qualifier's signal-to-noise is the row's qualifier S/N. On a summed row, a br "
-             "cluster or FOSA, the qualifier is summed as the quantifier is, over the same group or "
-             "window, unless an edit splits it. "
-             "A compound's Qualifier "
-             "detection S/N decides only whether its qualifier is found, the method's confirmation "
-             "value when blank; the method's confirmation S/N alone decides whether the identity is "
-             "confirmed. The largest fit deviation is shown "
-             "for a symmetric or tailing peak fit under either engine: a fitted area further than it from "
-             "the trapezoid over the same edges, or a fit that fails, falls back to that "
-             "trapezoid, and the peak says why. "
-             "An analyst's re-integration or another apex, on a quantifier or a qualifier, is "
-             "refused when its area lies less than the smallest manual change from the "
-             "automatic area, 5 % when blank, or its S/N is under the smallest S/N for a manual "
-             "peak, judged against the noise the automatic peak was read against; blank, the "
-             "S/N is not judged. A deleted peak is never refused, but a calibrator whose peak, "
-             "or whose isotope standard's, was deleted comes off its curve, and more such "
-             "calibrators on one analyte's curve than the method's Most calibrators dropped, "
-             "on the Calibration tab, fails its calibration check; undetected "
-             "calibrators are not counted. "
-             "Edge points, beside Smoothing under Classic, 6 when blank, is the number of raw points "
-             "averaged at each baseline end: it sets every automatic Classic baseline, so it "
-             "changes the automatic peaks. "
-             "The Peak review group holds the rules for a dropped baseline and for the "
-             "candidates offered: Fewest points in a peak; Edges past the tail; Valley limit "
-             "for a perpendicular drop; Tangent skim ratio; the Peak search slope, amplitude "
-             "and smoothing, which Add peak at cursor searches with; Fewest points in a "
-             "candidate; and Smallest candidate width. A blank is the default, drawn in the "
-             "box: 5 points, 2 sigma, 25 %, 25 %, 0.7, the smallest S/N for a manual peak when "
-             "set else 3, 50 %, 3 points and 40 %. A compound's column overrides each but the "
-             "search slope and smoothing, and has its own Edge points. Raising a candidate "
-             "setting can leave a saved apex choice unapplied until it is undone. "
-             "A compound's Smoothing, Area, Smallest S/N, Sensitivity, Expected time and manual-peak "
-             "columns override the "
-             "method defaults for its transitions; blank uses the default. The change log under "
-             "the section lists every change to where results come from, the defaults and "
-             "each compound's settings, with who and when. With Instrument software "
-             "chosen, only the choice and the log are shown.",
+     "text": "This is how the LIMS integrates a run imported from the instrument's raw data. It covers the"
+             " smoothing that finds each peak, the baseline, how the area is measured and the smallest "
+             "signal-to-noise reported, then each compound's transitions, retention time and window. An "
+             "analyte with isomers is integrated as lr and br rows. The linear peak is its lr row, and "
+             "each br row covers the peaks in its own window, less the linear peak. The two are quantified"
+             " apart and only summed at reporting. A linear peak is a single peak. A co-eluting pair, "
+             "fitted with its partner, is Classic only, and Adaptive refuses it. FOSA is integrated whole."
+             " You can change where results come from at any time. They can come from the instrument "
+             "software. They can come from Validation, which reports the software's results and keeps the "
+             "LIMS's for comparison. Or they can come from LIMS integration, which reports the LIMS's own."
+             " The engine is Classic or Adaptive. In Classic, a fixed smoothing finds each peak. In "
+             "Adaptive, the slope of the signal finds each peak and splits its shoulders. Adaptive's "
+             "sensitivity, shoulder split and qualifier apex tolerance are only shown for Adaptive, and "
+             "Classic's baseline only for Classic. Adaptive's smoothing can be auto. The half-width is "
+             "then learnt for each compound from its median-concentration calibrator whose quantifier "
+             "holds a peak. Where the calibrators state no concentration for it, the middle level is used,"
+             " and each peak names that calibrator. Adaptive's expected time is Fixed or Isotope standard."
+             " With Fixed, each peak is sought at its own retention time. With Isotope standard, a "
+             "native's time moves with its quantitation standard's found time in each injection. When the "
+             "standard isn't found, the native stays at its own time with the note anchor not found. The "
+             "transition tolerance is how far a file's transition may lie from the method's, on both Q1 "
+             "and Q3. The nearest one within it is read, and the peak names the file's transition where it"
+             " differs. If two are equally near, the run is refused. Each qualifier is integrated at the "
+             "quantifier's apex, and the first qualifier's signal-to-noise is the row's qualifier S/N. On "
+             "a summed row, a br cluster or FOSA, the qualifier is summed the same way as the quantifier, "
+             "over the same group or window, unless an edit splits it. A compound's Qualifier detection "
+             "S/N only decides whether its qualifier is found. When it's blank, the method's confirmation "
+             "value is used. The method's confirmation S/N alone decides whether the identity is "
+             "confirmed. The largest fit deviation is shown for a symmetric or tailing peak fit under "
+             "either engine. When a fitted area is further than that from the trapezoid over the same "
+             "edges, or a fit fails, the peak falls back to that trapezoid and says why. An analyst's "
+             "re-integration or choice of another apex, on a quantifier or a qualifier, can be refused. "
+             "It's refused when its area is closer to the automatic area than the smallest manual change, "
+             "which is 5 % when blank. It's also refused when its S/N is under the smallest S/N for a "
+             "manual peak, judged against the noise the automatic peak was read against. When that's "
+             "blank, the S/N isn't judged. A deleted peak is never refused. But a calibrator whose peak, "
+             "or whose isotope standard's peak, was deleted comes off its curve. When more such "
+             "calibrators come off one analyte's curve than the method's Most calibrators dropped allows, "
+             "on the Calibration tab, its calibration check fails. Undetected calibrators aren't counted. "
+             "Edge points, beside Smoothing under Classic, is the number of raw points averaged at each "
+             "end of the baseline, and it's 6 when blank. It sets every automatic Classic baseline, so it "
+             "changes the automatic peaks. The Peak review group holds the rules for a dropped baseline "
+             "and for the candidates offered: Fewest points in a peak, Edges past the tail, Valley limit "
+             "for a perpendicular drop, Tangent skim ratio, the Peak search slope, amplitude and smoothing"
+             " that Add peak at cursor searches with, Fewest points in a candidate, and Smallest candidate"
+             " width. A blank uses the default, drawn in the box: 5 points, 2 sigma, 25 %, 25 %, 0.7, the "
+             "smallest S/N for a manual peak when set or else 3, 50 %, 3 points and 40 %. A compound's "
+             "column overrides each of these except the search slope and smoothing, and it has its own "
+             "Edge points. Raising a candidate setting can leave a saved apex choice unapplied until it's "
+             "undone. A compound's Smoothing, Area, Smallest S/N, Sensitivity, Expected time and "
+             "manual-peak columns override the method defaults for its transitions, and a blank uses the "
+             "default. The change log under the section lists every change to where results come from, the"
+             " defaults and each compound's settings, with who made it and when. When Instrument software "
+             "is chosen, only the choice and the log are shown.",
      "where": [("Run & reporting tab", "@@pfas-method-profiles")],
      "who": "config",
      "effects": [
@@ -738,12 +717,12 @@ ENTRIES = [
          ("Isomer peaks summed only at reporting", W + "raw_run.py", "keep their names on the rows; they are summed only at reporting"),
      ]},
     {"id": "salt-factor", "term": "Salt factor",
-     "text": "The molar-mass correction for a standard supplied as a salt: molar mass of "
-             "the free acid divided by that of the salt (1.0 = none). Each is tied to "
-             "the reference-standard lot (CoA) it comes from. It is not applied to an analyte "
-             "whose calibration lots, as loaded for the run, were all made from certificate "
-             "values stated as the acid (concentrations calculated from their recipe): those "
-             "are already on the acid basis. A lot with typed concentrations keeps the factor.",
+     "text": "The salt factor is the molar-mass correction for a standard supplied as a salt. It's the "
+             "molar mass of the free acid divided by the molar mass of the salt, and 1.0 means no "
+             "correction. Each factor is tied to the reference-standard lot (CoA) it comes from. It isn't "
+             "applied to an analyte whose calibration lots, as loaded for the run, were all made from "
+             "certificate values stated as the acid, with concentrations calculated from their recipe. "
+             "Those are already on the acid basis. A lot with typed concentrations keeps the factor.",
      "where": [("Analytes tab", "@@pfas-method-profiles")],
      "who": "config",
      "effects": [
@@ -765,24 +744,22 @@ ENTRIES = [
          ("Which limits apply", P + "regulatory_limits.py", "def applicable("),
      ]},
     {"id": "recipes", "term": "Recipes",
-     "text": "A recipe is the preparation logbook: Make fills it in. Each preparation is a "
-             "numbered record under its recipe code. Each recipe says how the lab prepares one "
-             "standard or reagent: what it is made from, its kind and code, its steps, shelf "
-             "life and storage, and what is made from it. Its preparations list on its card, "
-             "each reviewed by another person. Purchased materials are not "
-             "recipes; they appear as the parents. A calibration recipe can make a series in "
-             "one sitting, serially or each level from the stock: one lot per level, named "
-             "from the method's code and the level and numbered by the prep date. Change the "
-             "volume prepared to make a larger batch; the parent amounts scale with it. A "
-             "lot's expiry is the prep date plus the recipe's shelf life, no later than the "
-             "earliest parent lot's expiry: a lot made from another lot inherits that lot's "
-             "expiry rather than adding its own shelf life on top. A lot made before recipes "
-             "keeps its typed concentrations, marked typed. Concentrations are "
-             "calculated, never typed: each level = the parent lot's concentration \u00d7 "
-             "volume taken \u00f7 final volume, a purchased parent's from its lot's "
-             "certificate values as the acid, an in-house parent's from its own recipe. "
-             "Amounts are the lab's own. Saving issues a new revision; preps already made "
-             "keep the revision they followed. Every recipe states its shelf life.",
+     "text": "A recipe is the preparation logbook, and Make fills it in. Each preparation is a numbered "
+             "record under its recipe code. Each recipe says how the lab prepares one standard or reagent:"
+             " what it's made from, its kind and code, its steps, shelf life and storage, and what's made "
+             "from it. Its preparations are listed on its card, and each one is reviewed by another "
+             "person. Purchased materials aren't recipes. They appear as the parents. A calibration recipe"
+             " can make a series in one sitting, serially or with each level made from the stock. It makes"
+             " one lot per level, named from the method's code and the level, and numbered by the prep "
+             "date. Change the volume prepared to make a larger batch, and the parent amounts scale with "
+             "it. A lot's expiry is the prep date plus the recipe's shelf life, but no later than the "
+             "earliest parent lot's expiry. So a lot made from another lot inherits that lot's expiry, "
+             "rather than adding its own shelf life on top. A lot made before recipes keeps its typed "
+             "concentrations, marked typed. Concentrations are calculated, never typed. Each level = the "
+             "parent lot's concentration \u00d7 volume taken \u00f7 final volume. A purchased parent's "
+             "concentration comes from its lot's certificate values as the acid, and an in-house parent's "
+             "from its own recipe. Amounts are the lab's own. Saving issues a new revision, and preps "
+             "already made keep the revision they followed. Every recipe states its shelf life.",
      "where": [("Reagents & Standards, Recipes", "@@pfas-recipes")],
      "who": "config",
      "effects": [
@@ -805,16 +782,15 @@ ENTRIES = [
          ("Send waits for the certificate", P + "browser/edd_email.py", "def package_refusal("),
      ]},
     {"id": "certificate-values", "term": "Certificate values",
-     "text": "A purchased standard lot's analytes, typed exactly as its certificate states "
-             "them: the value already allows for purity. Each analyte is one of the "
-             "methods' compounds; its CAS is the compound's, shown, never typed. Most certificates state every "
-             "analyte as the acid even when the neat material was a salt; a value stated as "
-             "a salt is converted to the acid with the molecular weights the lab enters: "
-             "Acid = Salt \u00d7 MW(acid) \u00f7 MW(salt) (EPA 537.1 \u00a77.2.3). Recipes calculate "
-             "from the acid. Whoever enters certificate values can correct them; each "
-             "correction needs a reason and keeps the value it replaced, and saving one "
-             "flags every lot made from the lot, and every run that used them, for review. "
-             "Nothing is recalculated until a reviewer does it.",
+     "text": "These are a purchased standard lot's analytes, typed exactly as its certificate states them."
+             " The value already allows for purity. Each analyte is one of the methods' compounds, and its"
+             " CAS is the compound's. It's shown, never typed. Most certificates state every analyte as "
+             "the acid, even when the neat material was a salt. When a value is stated as a salt, it's "
+             "converted to the acid with the molecular weights the lab enters: Acid = Salt \u00d7 MW(acid)"
+             " \u00f7 MW(salt), as EPA 537.1 \u00a77.2.3 sets out. Recipes calculate from the acid. "
+             "Whoever enters certificate values can correct them. Each correction needs a reason and keeps"
+             " the value it replaced. Saving one flags every lot made from the lot, and every run that "
+             "used them, for review. Nothing is recalculated until a reviewer does it.",
      "where": [("Reagent Inventory", "@@pfas-reagents")],
      "who": "bench",
      "effects": [
@@ -822,10 +798,10 @@ ENTRIES = [
          ("A correction flags the lots made from it", P + "browser/reagents.py", "def _handle_save_certificate("),
      ]},
     {"id": "matrix-factor", "term": "Matrix factor and sample correction",
-     "text": "How a concentration in the extract becomes one in the sample: reported = "
-             "instrument \u00d7 factor, one factor per matrix, or back-calculated from "
-             "each sample's logged amount and extract volume. The RL derived from the "
-             "calibration levels uses the same factor.",
+     "text": "This is how a concentration in the extract becomes a concentration in the sample. The "
+             "reported value is the instrument value \u00d7 the factor, with one factor per matrix. Or "
+             "it's back-calculated from each sample's logged amount and extract volume. The RL derived "
+             "from the calibration levels uses the same factor.",
      "where": [("Matrices tab", "@@pfas-method-profiles")],
      "who": "config",
      "effects": [
@@ -833,44 +809,42 @@ ENTRIES = [
          ("The derived RL", P + "calibration_levels.py", "matrix_factors"),
      ]},
     {"id": "qc-types", "term": "QC types",
-     "text": "The QC samples a method runs on each worksheet (method blank, LFB / LCS, LFSM, "
-             "LFSMD, duplicate): a type runs while its row on the rules table is "
-             "Enforced or Evaluate. The row of a type the method holds counts the "
-             "analytes that have no window yet.",
+     "text": "These are the QC samples a method runs on each worksheet: the method blank, LFB / LCS, LFSM,"
+             " LFSMD and duplicate. A type runs while its row on the rules table is Enforced or Evaluate. "
+             "The row of a type the method holds counts the analytes that don't have a window yet.",
      "where": [("QC criteria tab", "@@pfas-method-profiles")],
      "who": "config",
      "effects": [
          ("Which QC types the pipeline judges", P + "qc/qc_types.py", "def enabled_qc_types"),
      ]},
     {"id": "ccv-bracketing", "term": "CCV bracketing",
-     "text": "A continuing calibration verification is run after every N counting "
-             "injections (field samples and extraction QC; not calibrators or the ICV), "
-             "and a closing CCV ends the run. N is the method's CCV frequency; the Run "
-             "Builder inserts the CCVs. In the method's run template the calibrator line "
-             "expands to the calibration standards when the curve is included, and the "
-             "field samples line can be moved but not removed.",
+     "text": "A continuing calibration verification is run after every N counting injections, and a "
+             "closing CCV ends the run. Counting injections are field samples and extraction QC, not "
+             "calibrators or the ICV. N is the method's CCV frequency, and the Run Builder inserts the "
+             "CCVs. In the method's run template, the calibrator line expands to the calibration standards"
+             " when the curve is included. The field samples line can be moved, but it can't be removed.",
      "where": [("Run & reporting tab", "@@pfas-method-profiles"), ("Run Builder", "@@pfas-run-builder")],
      "who": "config",
      "effects": [
          ("Spacing checked by the pipeline", W + "qc_engine.py", "def ccv_frequency_check"),
      ]},
     {"id": "dilution", "term": "Dilutions",
-     "text": "A dilution can be planned when the run is built: it never replaces the undiluted injection, runs with this run or separately, and is prepared and recorded in step 4. A sample that read above the calibration range is re-injected diluted. "
-             "The dilution is logged as a total fold (e.g. 10); the diluted result is "
-             "reported as a retest of the analysis, with its own time and an RL "
-             "multiplied by the fold. Each method says which routes it allows (Lab "
-             "Workflow, Dilutions): dilute the extract; a smaller aliquot, diluted to volume "
-             "before the EIS and extracted again on the next worksheet; or the EIS "
-             "re-spiked into the diluted extract, a method modification whose result is "
-             "qualified. A dilution's surrogate (EIS) is judged only when it was added to the "
-             "dilution, against the method's window, the lowest EIS recovery in a diluted "
-             "extract as its low end when set; a dilution without it added is not judged. "
-             "The method chooses whether a diluted reading is multiplied by the fold always, "
-             "or only when the standard that quantifies the analyte was added to the "
-             "dilution. A re-spiked result is qualified when the method says so, with the "
-             "code and wording the QAO sets in QC Qualifiers. The largest dilution, that "
-             "lowest recovery, the smallest aliquot and the client's approval are the lab's, "
-             "from its SOP; nothing is preset, and a project can override any of them.",
+     "text": "A dilution can be planned when the run is built. It never replaces the undiluted injection. "
+             "It runs with this run or separately, and it's prepared and recorded in step 4. A sample that"
+             " read above the calibration range is re-injected diluted. The dilution is logged as a total "
+             "fold, such as 10. The diluted result is reported as a retest of the analysis, with its own "
+             "time and an RL multiplied by the fold. Each method says which routes it allows, under Lab "
+             "Workflow, Dilutions. You can dilute the extract. You can take a smaller aliquot, diluted to "
+             "volume before the EIS and extracted again on the next worksheet. Or you can re-spike the EIS"
+             " into the diluted extract, which is a method modification, so its result is qualified. A "
+             "dilution's surrogate, the EIS, is only judged when it was added to the dilution. It's judged"
+             " against the method's window, with the lowest EIS recovery in a diluted extract as the low "
+             "end when that's set. A dilution that didn't have it added isn't judged. The method chooses "
+             "whether a diluted reading is always multiplied by the fold, or only when the standard that "
+             "quantifies the analyte was added to the dilution. A re-spiked result is qualified when the "
+             "method says so, with the code and wording the QAO sets in QC Qualifiers. The largest "
+             "dilution, that lowest recovery, the smallest aliquot and the client's approval are the lab's"
+             " own settings, from its SOP. Nothing is preset, and a project can override any of them.",
      "where": [("Extraction Guide", "@@pfas-extraction-guide"), ("Run & reporting tab", "@@pfas-method-profiles")],
      "who": "bench",
      "effects": [
@@ -878,10 +852,9 @@ ENTRIES = [
          ("RL scaled by the fold", P + "report_limits.py", "def scaled_rl"),
      ]},
     {"id": "data-review", "term": "Data Review gates",
-     "text": "The technical review before release (ISO/IEC 17025 7.8.4): chain of "
-             "custody, reagent and standard traceability, QC summary, final data and "
-             "instrument report must all pass before the analyst submits and a manager "
-             "verifies.",
+     "text": "This is the technical review before release, as ISO/IEC 17025 7.8.4 sets out. The chain of "
+             "custody, reagent and standard traceability, QC summary, final data and instrument report "
+             "must all pass before the analyst submits and a manager verifies.",
      "where": [("Data Review", "@@pfas-data-review")],
      "who": "bench",
      "effects": [
@@ -1091,7 +1064,7 @@ ENTRIES = [
          ('An edit with no effect asks nothing', P + 'manual_integration.py', 'less those the run could not apply'),
          ('Sign rights from People & Roles', P + 'manual_integration.py', 'sign right in People & Roles, so does not'),
          ('The countersign is saved once verified', P + 'browser/data_review.py', 'self._countersign_raw_changes(ws, save=True)'),
-         ('An edit with no record holds the release', P + 'manual_integration.py', 'an edit has no record; undo it on the Integration Review tab'),
+         ('An edit with no record holds the release', P + 'manual_integration.py', 'has no record. Undo it on the Integration Review tab'),
      ]},
     {"id": "spike-levels", "term": "Spike levels",
      "text": "The concentration a spiked QC sample is fortified at, per level (Low, "
@@ -1106,13 +1079,13 @@ ENTRIES = [
          ("Read for each spiked injection", W + "method_profiles.py", "def resolve_spike"),
      ]},
     {"id": "sequence-export", "term": "Injection list",
-     "text": "The built run as the file the instrument software imports (Waters "
-             "MassLynx), kept per instrument in Import Studio beside its import "
-             "mapping. Each column is filled with the injection name, description, "
-             "vial, injection type, level, or a fixed text such as the MS or inlet "
-             "method file; the injection type is written in the LIMS's words or "
-             "MassLynx's (Analyte / Standard / QC / Blank), chosen on its row. Until an instrument has one saved, the MassLynx starter is "
-             "used, named as such. The worksheet's Export button gives the same file.",
+     "text": "The injection list is the built run as the file the instrument software imports, such as "
+             "Waters MassLynx. It's kept per instrument in Import Studio, beside its import mapping. Each "
+             "column is filled with the injection name, description, vial, injection type or level, or "
+             "with a fixed text such as the MS or inlet method file. The injection type is written in the "
+             "LIMS's words or in MassLynx's (Analyte / Standard / QC / Blank), chosen on its row. Until an"
+             " instrument has one saved, the MassLynx starter is used, and it's named as such. The "
+             "worksheet's Export button gives the same file.",
      "where": [("Import Studio", "@@pfas-import-studio"), ("Run Builder", "@@pfas-run-builder")],
      "who": "config",
      "effects": [
@@ -1120,12 +1093,11 @@ ENTRIES = [
          ("Kept per instrument", P + "instrument_export.py", "def columns_for"),
      ]},
     {"id": "calibration-decision", "term": "New calibration curve",
-     "text": "Whether a run carries a new calibration curve. The method profile says "
-             "when one is needed (every run, or when the last curve is too old or not "
-             "approved); otherwise the Run Builder asks the bench chemist. A run on a "
-             "reused curve opens with a CCV (or an ICV, if the method says so); a new "
-             "curve is followed by an ICV unless the method says not. The answer and "
-             "who gave it are recorded on the run.",
+     "text": "This says whether a run carries a new calibration curve. The method profile says when one is"
+             " needed: every run, or when the last curve is too old or not approved. Otherwise the Run "
+             "Builder asks the bench chemist. A run on a reused curve opens with a CCV, or with an ICV if "
+             "the method says so. A new curve is followed by an ICV unless the method says not to. The "
+             "answer, and who gave it, are recorded on the run.",
      "where": [("Run & reporting tab", "@@pfas-method-profiles"), ("Run Builder", "@@pfas-run-builder")],
      "who": "bench",
      "effects": [
@@ -1133,8 +1105,8 @@ ENTRIES = [
          ("Opening checks", P + "run_plan.py", "def opening"),
      ]},
     {"id": "calibration-curve", "term": "Calibration curve",
-     "text": "Each analyte's peak area over its internal standard's, fitted against each level's "
-             "expected concentration as the method's Curve fit, Weighting and Origin say.",
+     "text": "Each analyte's peak area over its internal standard's is fitted against each level's "
+             "expected concentration, as the method's Curve fit, Weighting and Origin say.",
      "where": [("Calibration Archive", "@@pfas-calibrations"), ("QC criteria tab", "@@pfas-method-profiles")],
      "who": "config",
      "effects": [
@@ -1171,17 +1143,15 @@ ENTRIES = [
           "function sampleReading(m, y, bottom, top)"),
      ]},
     {"id": "extraction-batch", "term": "Extraction worksheet",
-     "text": "The worksheet is the method's extraction batch: its samples, then the QC the "
-             "method profile (or the project plan) asks for, then each QC's parent "
-             "sample and spike level, and each spike's lot and volume, before labels "
-             "are printed. Every member is "
-             "injected under the name the LIMS gives it: a sample's SENAITE id, a QC "
-             "'<worksheet>-<QC><n>'. Once the guided extraction is finalised the "
-             "members are read only: QC, parents, levels, amounts, spike lots and "
-             "volumes show as text and a save that would change one is refused. "
-             "Only the subtraction blank can still be chosen, until a run is in. "
-             "Rotate the blank's port, a Worksheet size setting: on, the blank moves one "
-             "port along on each worksheet on the same manifold.",
+     "text": "The worksheet is the method's extraction batch. It holds its samples, then the QC the method"
+             " profile or the project plan asks for, then each QC's parent sample and spike level, and "
+             "each spike's lot and volume, before the labels are printed. Every member is injected under "
+             "the name the LIMS gives it. A sample uses its SENAITE id, and a QC uses "
+             "'<worksheet>-<QC><n>'. Once the guided extraction is finalised, the members are read only. "
+             "The QC, parents, levels, amounts, spike lots and volumes show as text, and a save that would"
+             " change one is refused. Only the subtraction blank can still be chosen, until a run is in. "
+             "Rotate the blank's port is a Worksheet size setting. When it's on, the blank moves one port "
+             "along on each worksheet on the same manifold.",
      "where": [("Worksheets", "worksheets")],
      "who": "bench",
      "effects": [
@@ -1191,11 +1161,10 @@ ENTRIES = [
           "def spike_table"),
      ]},
     {"id": "chart-overlay", "term": "Control chart overlay",
-     "text": "Plots a room's humidity or temperature, or a fridge's or freezer's temperature, "
-             "on a second axis against the chart's runs: each run takes the mean of that day's "
-             "readings from the unit's sensor. A drift in the QC results that follows the room "
-             "points to the environment rather than the method. Days without readings are left "
-             "blank.",
+     "text": "This plots a room's humidity or temperature, or a fridge's or freezer's temperature, on a "
+             "second axis against the chart's runs. Each run takes the mean of that day's readings from "
+             "the unit's sensor. When a drift in the QC results follows the room, it points to the "
+             "environment rather than the method. Days without readings are left blank.",
      "where": [("Control Charts", "@@pfas-control-chart")],
      "who": "bench",
      "effects": [
@@ -1241,12 +1210,11 @@ ENTRIES = [
          ("The derived RL", P + "calibration_levels.py", "def derived_rl"),
      ]},
     {"id": "eis-limits", "term": "Surrogate (EIS) recovery limits",
-     "text": "For a method whose Engine turns them on (EPA 1633A): the recovery "
-             "window per SUR standard, for aqueous samples and per matrix class. A class "
-             "limit overrides the aqueous one for that class; a blank class cell uses "
-             "the aqueous limit. A class set to None is not assessed: its cell reads "
-             "\u2717, and the certificate says Not assessed, which differs from No "
-             "criterion set (no window at all).",
+     "text": "These appear for a method whose Engine turns them on, such as EPA 1633A. Each SUR standard "
+             "has a recovery window for aqueous samples and one per matrix class. A class limit overrides "
+             "the aqueous one for that class, and a blank class cell uses the aqueous limit. A class set "
+             "to None isn't assessed. Its cell shows \u2717, and the certificate says Not assessed. That's"
+             " different from No criterion set, which means there's no window at all.",
      "where": [("Isotope standards tab", "@@pfas-method-profiles")],
      "who": "config",
      "effects": [
@@ -1256,12 +1224,11 @@ ENTRIES = [
      ]},
     # ── Publishing and documents ──────────────────────────────────────────
     {"id": "reporting-template", "term": "Reporting template revision",
-     "text": "The controlled version of the certificate: its settings, the per-method "
-             "certificate formats and its certificate layout (Document Templates), "
-             "issued together by a manager. No certificate is published until a "
-             "revision with a certificate layout is issued; a draft layout does not "
-             "count. A later change shows as an unissued change until the next one is "
-             "issued.",
+     "text": "The reporting template is the controlled version of the certificate. Its settings, the "
+             "per-method certificate formats and its certificate layout (Document Templates) are issued "
+             "together by a manager. No certificate is published until a revision with a certificate "
+             "layout is issued, and a draft layout doesn't count. A later change shows as an unissued "
+             "change until the next revision is issued.",
      "where": [("Reporting Template", "@@pfas-report-template")],
      "who": "config",
      "effects": [
@@ -1283,10 +1250,10 @@ ENTRIES = [
          ("Required parts checked when issuing", P + "document_templates.py", "def validate(kind, template)"),
      ]},
     {"id": "extraction-forms", "term": "Extraction forms",
-     "text": "One extraction form per method. Issue a revision to change what the bench fills in: "
-             "each revision is signed and kept as it was issued, with its PDF. The list shows each "
-             "form's status, the revision in force and who signed it. A method with no form is not "
-             "held at release.",
+     "text": "Each method has one extraction form. To change what the bench fills in, issue a revision. "
+             "Each revision is signed and kept as it was issued, with its PDF. The list shows each form's "
+             "status, the revision in force and who signed it. A method with no form isn't held at "
+             "release.",
      "where": [("Extraction Forms", "@@pfas-extraction-forms")],
      "who": "config",
      "effects": [
@@ -1294,9 +1261,9 @@ ENTRIES = [
          ("The revision in force is the newest issued one", P + "extraction_forms.py", "def in_force(portal, method_id)"),
      ]},
     {"id": "extraction-form", "term": "Designing an extraction form",
-     "text": "Design the stages as the analyst sees them. Select a question, block or column to set "
-             "its words, width and text size. Locked values are needed for the results: they can be "
-             "moved but not removed. Save the draft, then issue it with a note and your signature.",
+     "text": "Design the stages as the analyst sees them. Select a question, block or column to set its "
+             "words, width and text size. Locked values are needed for the results, so they can be moved "
+             "but not removed. Save the draft, then issue it with a note and your signature.",
      "where": [("Extraction Forms", "@@pfas-extraction-forms")],
      "who": "config",
      "effects": [
@@ -1304,10 +1271,10 @@ ENTRIES = [
          ("What the results need is locked", P + "result_inputs.py", "def needed(profile, matrix=None)"),
      ]},
     {"id": "expiry-defaults", "term": "Expiry defaults",
-     "text": "The shelf life given to a lot whose label states no expiry: a reagent from "
-             "its receipt, a mobile phase and any other container from its opening, a "
-             "prepared standard from its preparation. An in-house preparation also takes "
-             "a parent lot's expiry when that is earlier than its own.",
+     "text": "This is the shelf life given to a lot whose label states no expiry. A reagent's runs from "
+             "its receipt, a mobile phase's and any other container's from its opening, and a prepared "
+             "standard's from its preparation. An in-house preparation also takes a parent lot's expiry "
+             "when that's earlier than its own.",
      "where": [("Reagent Inventory", "@@pfas-reagents")],
      "who": "config",
      "effects": [
@@ -1332,15 +1299,14 @@ ENTRIES = [
          ("The chain of custody Data Review checks", P + "coc_records.py", "def summary(records, numbers)"),
      ]},
     {"id": "extraction-corrections", "term": "Extraction corrections",
-     "text": "A finalised extraction record is corrected, never edited. Amend changes one fact "
-             "to a value the method defines; the original stays on the record with the reason, "
-             "and the run is judged again. A wrong or unknown amount added is a re-extraction: "
-             "nothing from those samples and QC is reported, their analyses leave the worksheet for the "
-             "next extraction, and a re-extraction is not undone. Send back reopens the samples and QC, "
-             "a stage, the run build or the data import. Undo puts the recorded value back in "
-             "force; Final Data and Instrument Report are signed off again once the run is "
-             "judged. A different person with the reviewer sign right confirms each correction "
-             "before release.",
+     "text": "A finalised extraction record is corrected, never edited. Amend changes one fact to a value "
+             "the method defines. The original stays on the record with the reason, and the run is judged "
+             "again. A wrong or unknown amount added means a re-extraction. Nothing from those samples and"
+             " QC is reported, their analyses leave the worksheet for the next extraction, and a "
+             "re-extraction can't be undone. Send back reopens the samples and QC, a stage, the run build "
+             "or the data import. Undo puts the recorded value back in force. Final Data and Instrument "
+             "Report are signed off again once the run is judged. A different person with the reviewer "
+             "sign right confirms each correction before release.",
      "where": [("Batch records", "@@pfas-batch-records")],
      "who": "bench",
      "effects": [
@@ -1378,13 +1344,12 @@ ENTRIES = [
           "text += \" (%s)\" % f[\"citation\"]"),
      ]},
     {"id": "publishing-holds", "term": "Why a sample cannot be published",
-     "text": "Publishing (and re-publishing) is held until the cause is fixed: no "
-             "identified method, no issued reporting template, no issued certificate "
-             "layout, no laboratory address, or a run whose "
-             "surrogate / internal-standard verdicts are missing, unrounded or judged "
-             "under another rule. A sample with no run at all is not held. Issue also asks the "
-             "QC Summary again at that moment: a hold that applies now, such as a qualifier set to "
-             "block after release, refuses the issue with its reason, as Approve Release would.",
+     "text": "Publishing, and publishing again, is held until the cause is fixed. The causes are no "
+             "identified method, no issued reporting template, no issued certificate layout, no laboratory"
+             " address, or a run whose surrogate / internal-standard verdicts are missing, unrounded or "
+             "judged under another rule. A sample with no run at all isn't held. Issue also asks the QC "
+             "Summary again at that moment. If a hold applies then, such as a qualifier set to block after"
+             " release, the issue is refused with its reason, as Approve Release would refuse it.",
      "where": [("Data Review", "@@pfas-data-review"), ("Reporting Template", "@@pfas-report-template")],
      "who": "system",
      "lists": ["publish_holds"],
@@ -1397,9 +1362,9 @@ ENTRIES = [
          ("A QC hold at the moment of issue", P + "browser/controlled_publications.py", "def qc_hold_refusal("),
      ]},
     {"id": "reprocess", "term": "Reprocess a run",
-     "text": "Import the run's instrument file again so the pipeline re-judges it with "
-             "today's method profile and issued rounding rule. Needed for runs stored "
-             "before verdicts were kept or before checks used the rounded value.",
+     "text": "Import the run's instrument file again, so the pipeline judges it again with today's method "
+             "profile and issued rounding rule. You need this for runs stored before verdicts were kept, "
+             "or before checks used the rounded value.",
      "where": [("Run Builder", "@@pfas-run-builder")],
      "who": "bench",
      "effects": [
@@ -1468,16 +1433,17 @@ ENTRIES = [
          ("The reset e-mail sent under a narrow elevation", P + "role_guard.py", "def send_reset"),
      ]},
     {"id": "read-only-accounts", "term": "What you may do, and read-only accounts",
-     "text": "My profile lists what your roles let you do, read from the same rules the pages apply. "
+     "text": "My profile lists what your roles let you do. It reads the same rules the pages apply. "
              "Bench work is open to every signed-in lab user: logbooks, extractions and inventory. "
-             "A read-only account reads every page it may open and changes nothing: a shared guest "
-             "account, or an account whose only lab role is the inspector's. The inspector's role "
-             "beside a lab role keeps that lab role's powers. A shared guest account cannot change "
-             "its own password, PIN or picture either, and signs nothing.",
+             "A read-only account can open and read every page it's allowed to, but it can't change "
+             "anything. A shared guest account is read-only, and so is an account whose only lab role "
+             "is the inspector's. When someone holds the inspector's role beside a lab role, they keep "
+             "that lab role's powers. A shared guest account also can't change its own password, PIN "
+             "or picture, and it can't sign anything.",
      "where": [("My profile", "@@pfas-my-profile"), ("People & Roles", "@@pfas-people")],
      "who": "config",
      "effects": [
-         ("A read-only account changes nothing", P + "browser/perms.py", "def reads_only"),
+         ("A read-only account can't change anything", P + "browser/perms.py", "def reads_only"),
          ("The permissions table read from the pages' own gates", P + "browser/lab_staff.py",
           "def permissions(self)"),
          ("A guest account's profile is drawn without a form", P + "browser/lab_staff.py", "def guest(self)"),
@@ -1504,20 +1470,19 @@ ENTRIES = [
          ("The share saved with its change recorded", P + "browser/system_settings.py", "def _save_raw"),
      ]},
     {"id": "backups", "term": "Backups",
-     "text": "Every backup is encrypted to the Director's and the QAO's keys, kept offline: "
-             "the server can make backups but not read them. A full install backup can rebuild "
-             "the whole system; a full backup each quarter and a daily increment between keep "
-             "any day of the last 90 and every quarter for 5 years. A key holder restores a "
-             "backup into a test system once a quarter. One method's configuration can be "
-             "restored on its own: its changes are shown first and recorded in Configuration "
-             "History with the reason. Status is the backup tool's own report after each run. "
-             "Backup settings are changed here by a site administrator, with a reason: the "
-             "destination, when backups run, when old ones are removed, the public keys and the "
-             "folders the system snapshots and the store backups are kept in; each "
-             "change waits for the tool's next run, which applies it or refuses it (a destination "
-             "must be mounted and writable; at least two public keys, no private key) and says so "
-             "under Settings changes. A waiting change can be withdrawn. Backups already made stay "
-             "readable only with the keys they were made with.",
+     "text": "Every backup is encrypted to the Director's and the QAO's keys, which are kept offline. So "
+             "the server can make backups, but it can't read them. A full install backup can rebuild the "
+             "whole system. A full backup each quarter, with a daily increment in between, keeps any day "
+             "of the last 90 and every quarter for 5 years. Once a quarter, a key holder restores a backup"
+             " into a test system. One method's configuration can be restored on its own. Its changes are "
+             "shown first, and they're recorded in Configuration History with the reason. Status is the "
+             "backup tool's own report after each run. A site administrator changes the backup settings "
+             "here, with a reason. The settings are the destination, when backups run, when old ones are "
+             "removed, the public keys, and the folders the system snapshots and the store backups are "
+             "kept in. Each change waits for the tool's next run, which applies it or refuses it and says "
+             "so under Settings changes. A destination must be mounted and writable, and there must be at "
+             "least two public keys and no private key. You can withdraw a change that's still waiting. "
+             "Backups already made can only be read with the keys they were made with.",
      "where": [("Backups", "@@pfas-backups"), ("Configuration History", "@@pfas-config-history")],
      "who": "config",
      "effects": [
@@ -1526,16 +1491,17 @@ ENTRIES = [
          ("Settings changes, applied by the tool at its next run", P + "backup_settings.py", "def request("),
      ]},
     {"id": "signatures", "term": "Signatures page",
-     "text": "Every electronic signature the system has recorded, for Managers: filter by kind, "
-             "signer, meaning, the days it was signed and its state. Sealed and Unsealed say "
-             "whether the seal worker has sealed the row; Superseded and Withdrawn say a later "
-             "row replaced or took it back; Orphan is a signature whose record no longer exists "
-             "or no longer lists it. Check signature log checks that no signature row has been changed or "
-             "removed since it was written, and says where it holds or where it breaks. Export CSV downloads the rows the filters show. "
-             "Open goes to the signed record. A signature is withdrawn only by its signer, "
-             "always with a reason; it then stops counting and the record needs it "
-             "given again. The seal worker block says whether the seal key is usable, how many "
-             "rows have waited over 10 minutes for their seal and when the worker last reported.",
+     "text": "This page lists every electronic signature the system has recorded, for Managers. You can "
+             "filter by kind, signer, meaning, the days it was signed and its state. Sealed and Unsealed "
+             "say whether the seal worker has sealed the row. Superseded and Withdrawn say a later row "
+             "replaced it or took it back. Orphan is a signature whose record no longer exists or no "
+             "longer lists it. Check signature log checks that no signature row has been changed or "
+             "removed since it was written, and it says where the log holds or where it breaks. Export CSV"
+             " downloads the rows the filters show, and Open goes to the signed record. Only the signer "
+             "can withdraw a signature, and always with a reason. It then stops counting, and the record "
+             "needs it to be given again. The seal worker block says whether the seal key is usable, how "
+             "many rows have waited more than 10 minutes for their seal, and when the worker last "
+             "reported.",
      "where": [("Signatures", "@@pfas-signatures")],
      "who": "config",
      "effects": [
@@ -1584,20 +1550,19 @@ ENTRIES = [
          ("Rows from the certificate's assembly", P + "edd_builder.py", "def _certificate_rows"),
      ]},
     {"id": "edd-qualifiers", "term": "EDD qualifier codes",
-     "text": "Each internal qualifier on a result is issued as the state's code from "
-             "the state profile's qualifier map, distinct codes joined. An internal "
-             "code without a state code, or a joined code the state does not accept, "
-             "blocks the EDD until it is mapped.",
+     "text": "Each internal qualifier on a result is issued as the state's code, from the state profile's "
+             "qualifier map, with distinct codes joined. When an internal code has no state code, or the "
+             "state doesn't accept a joined code, the EDD is blocked until it's mapped.",
      "where": [("EDD settings", "@@pfas-edd-config")],
      "who": "config",
      "effects": [
          ("Mapped, joined, unmapped refused", P + "edd_builder.py", "def _issue_qualifiers"),
      ]},
     {"id": "edd-profiles", "term": "EDD state profiles",
-     "text": "Each state program's EDD format and vocabulary: columns and headings, "
-             "sample-type codes, qualifier and QC-type codes, and the state's analyte "
-             "codes. The seeded format is the base; a client is given a profile on its Client "
-             "reporting page. The state's lookup tables keep the valid codes current.",
+     "text": "Each state programme's EDD format and vocabulary: its columns and headings, sample-type "
+             "codes, qualifier and QC-type codes, and the state's analyte codes. The seeded format is the "
+             "base, and a client is given a profile on its Client reporting page. The state's lookup "
+             "tables keep the valid codes current.",
      "where": [("EDD settings", "@@pfas-edd-config")],
      "who": "config",
      "effects": [
@@ -1620,22 +1585,24 @@ ENTRIES = [
          ("Read-only once published", P + "extenders/sample.py", "class _ReportTierField"),
      ]},
     {"id": "edd-column-mapped", "term": "Column-mapped EDD profiles",
-     "text": "A delivery format described on the EDD pages, never in code. Files: each file's name "
-             "with the SDG, batch and date inserted as chips, its rows (one per sample, per result, or per "
-             "test and lab batch), delimiter, header row (plain, a comment row with its prefix, or "
-             "none) and line ending; several files are delivered as one zip. Columns: each column's "
-             "heading, the platform fact it carries (or a constant, or nothing), a fact to use when "
-             "that one is blank, a code map, a format (date:%m/%d/%Y %H:%M, cas:dashed, cas:digits, "
-             "upper, lower), when it is written (a fact; not a fact; a fact = a value, != a value, in "
-             "a,b or not in a,b), how a list of codes is joined, and whether it is required, from a "
-             "value list, or of a maximum length. Code maps: our value to the format's code; a map "
-             "keyed by a second fact looks up \"value|second\" first (e.g. Drinking Water|FB). A value "
-             "a map lacks, a blank required field, a code outside its list and a profile's own "
-             "problem block the delivery. Value lists: one column of a sheet of the agency's "
-             "workbook, or pasted codes. Lab values: the lab's identity, named for the columns (the "
-             "sample delivery group follows the prefix and format values). Client fields: what a "
-             "client gives, on its Client reporting page for any profile. The profile is chosen per export "
-             "on EDD downloads; a profile no client uses can be deleted.",
+     "text": "A delivery format is described on the EDD pages, never in code. Each file has its name, with"
+             " the SDG, batch and date inserted as chips. It has its rows, which can be one per sample, "
+             "one per result, or one per test and lab batch. It also has its delimiter, its header row and"
+             " its line ending. The header row can be plain, a comment row with its prefix, or left out. "
+             "Several files are delivered as one zip. Each column has its heading and the platform fact it"
+             " carries, or a constant, or nothing. It can have a fact to use when that one is blank, a "
+             "code map, and one of the formats: date:%m/%d/%Y %H:%M, cas:dashed, cas:digits, upper or lower."
+             " It can say when it's written: when a fact is present or absent, or when a fact = a value, "
+             "!= a value, is in a,b or is not in a,b. It also says how a list of codes is joined, and "
+             "whether it's required, taken from a value list, or limited to a maximum length. Each code "
+             "map turns our value into the format's code. A map keyed by a second fact looks up "
+             "\"value|second\" first, for example Drinking Water|FB. A value a map lacks, a blank required"
+             " field, a code outside its list and a problem with the profile itself all block the "
+             "delivery. A value list is one column of a sheet of the agency's workbook, or pasted codes. "
+             "Lab values are the lab's identity, named for the columns, and the sample delivery group "
+             "follows the prefix and format values. Client fields are what a client gives, on its Client "
+             "reporting page, for any profile. The profile is chosen for each export on EDD downloads. A "
+             "profile that no client uses can be deleted.",
      "where": [("EDD settings", "@@pfas-edd-config")],
      "who": "config",
      "effects": [
@@ -1645,24 +1612,23 @@ ENTRIES = [
          ("Deleted only when no client uses it", P + "edd_store.py", "def delete_edd_profile"),
      ]},
     {"id": "import-profiles", "term": "Import layouts",
-     "text": "How an instrument export is laid out and what its columns mean, saved by name "
-             "in Import Studio. The reader options (delimiter, encoding, header row, "
-             "missing-value markers, rows to skip; a long table, column groups per compound "
-             "on two header rows, or one block per compound) are form controls; the studio "
-             "and the worker read a file with them in the same way. A file is matched to the "
-             "active layout it fits best: by default the columns of the fields the layout "
-             "needs (injection, compound, a result, any it marks required) must be found, "
-             "compared without case, spacing, punctuation or a unit in brackets, and other "
-             "columns may be added or left out; a layout set to \"exactly these columns\" "
-             "asks for the same columns. The run's instrument ranks first, then the most "
-             "columns matched. A tie is refused naming both layouts; a file no layout fits "
-             "is refused naming each missing column and the nearest headers, and is mapped "
-             "in Import Studio from what was found, never guessed. A layout bound to an instrument is "
-             "used only for its runs. A retired layout is never used; a deleted one is kept "
-             "in Configuration History. Words the export uses for the platform's are mapped "
-             "one per line (field: export's word = platform's), scales one per line "
-             "(field = factor, or percent); a row named compound + the qualifier suffix is "
-             "that compound's qualifier transition.",
+     "text": "An import layout says how an instrument export is laid out and what its columns mean. It's "
+             "saved by name in Import Studio. The reader options are form controls: the delimiter, "
+             "encoding, header row, missing-value markers and rows to skip, and whether the file is a long"
+             " table, has column groups per compound on two header rows, or has one block per compound. "
+             "The studio and the worker read a file with them in the same way. A file is matched to the "
+             "active layout it fits best. By default, the columns of the fields the layout needs must be "
+             "found: the injection, the compound, a result and any it marks required. They're compared "
+             "without case, spacing, punctuation or a unit in brackets, and other columns may be added or "
+             "left out. A layout set to \"exactly these columns\" asks for the same columns. The run's "
+             "instrument ranks first, then the most columns matched. A tie is refused, and the refusal "
+             "names both layouts. A file that no layout fits is refused, and the refusal names each "
+             "missing column and the nearest headers. The file is then mapped in Import Studio from what "
+             "was found, never guessed. A layout bound to an instrument is only used for its runs. A "
+             "retired layout is never used, and a deleted one is kept in Configuration History. The "
+             "export's words for the platform's are mapped one per line (field: export's word = "
+             "platform's), and scales one per line (field = factor, or percent). A row named for a "
+             "compound plus the qualifier suffix is that compound's qualifier transition.",
      "where": [("Import Studio", "@@pfas-import-studio")],
      "who": "config",
      "effects": [
@@ -1685,11 +1651,11 @@ ENTRIES = [
      ]},
     # ── Equipment and traceability ────────────────────────────────────────
     {"id": "equipment-types", "term": "Equipment type obligations",
-     "text": "What every instrument of a type owes: how often it is checked, whether "
-             "its readings are corrected, whether an external certificate is needed, "
-             "its unit and tolerance. Set on the type, never per page. Each item names the "
-             "units it reads in, chosen from the lab's measurement units on its Equipment "
-             "settings; a reading taken with it is recorded in one of them.",
+     "text": "This is what every instrument of a type owes: how often it's checked, whether its readings "
+             "are corrected, whether it needs an external certificate, and its unit and tolerance. It's "
+             "set on the type, never per page. Each item names the units it reads in, chosen from the "
+             "lab's measurement units on its Equipment settings. A reading taken with it is recorded in "
+             "one of them.",
      "where": [("Equipment Types", "@@pfas-equipment-types")],
      "who": "config",
      "effects": [
@@ -1719,12 +1685,12 @@ ENTRIES = [
          ("The sensor finds its instrument", P + "browser/equipment.py", "def get_unit_by_sensor(sensor_id)"),
      ]},
     {"id": "coc", "term": "Chain of custody",
-     "text": "One CoC per shipment, numbered by the LIMS. The sampler enters each sample "
-             "and submits; the laboratory records receipt and compliance. Temperatures and "
-             "on ice are asked where a sample's method sets a receipt range, and are judged "
-             "against it; within holding time where its method sets a holding time. "
-             "A paper kit CoC is transcribed here and its scan attached before receipt. "
-             "A signed correction changes the receipt date and keeps the original.",
+     "text": "Each shipment gets one CoC, and the LIMS numbers it. The sampler enters each sample and "
+             "submits the CoC. The laboratory then records the receipt and whether the shipment complies. "
+             "Temperatures and on ice are asked when a sample's method sets a receipt range, and they're "
+             "judged against that range. Within holding time is asked when the method sets a holding time."
+             " A paper kit CoC is transcribed here, and its scan is attached before receipt. A signed "
+             "correction changes the receipt date and keeps the original.",
      "where": [("Chain of Custody", "@@pfas-coc")],
      "who": "bench",
      "effects": [
@@ -1736,10 +1702,10 @@ ENTRIES = [
          ("What a CoC row must give", P + "coc_entry.py", "def row_problems(rows, field_qc_types)"),
      ]},
     {"id": "homogenisation", "term": "Homogenisation and composites",
-     "text": "Each sample states how it is homogenised, prefilled from its matrix's default "
-             "when it is made. A composite states how many items were composited: separate items, such as "
-             "eggs, fish or portions, ground together into this one sample. "
-             "The bench records each homogenisation; what differs from the request needs a note.",
+     "text": "Each sample says how it's homogenised. This is filled in from its matrix's default when the "
+             "sample is made. A composite says how many items were combined into it. These are separate "
+             "items, such as eggs, fish or portions, ground together into this one sample. The bench "
+             "records each homogenisation, and anything that differs from the request needs a note.",
      "where": [("Homogenisation", "@@pfas-homogenisation"),
                ("Homogenisation Techniques", "@@pfas-homogenisation-setup")],
      "who": "bench",
@@ -1759,16 +1725,16 @@ ENTRIES = [
          ("The stage refuses whatever note is written", P + "browser/extraction_guide.py", "if blocks or (warnings and not deviations):"),
      ]},
     {"id": "guided-extraction", "term": "Guided extraction",
-     "text": "The method's extraction stages, walked through step by step on a worksheet: "
-             "every reagent, standard and consumable lot is picked from the inventory, "
-             "sample amounts and dilutions are recorded, and the finished record is the "
-             "worksheet's Extraction Log, handed to the pipeline with the run. The stage that "
-             "takes the test portion is the Sample Processing Log. An extraction keeps the "
-             "stages and method revision it started with, so a later change to the method's "
-             "stages never moves its records. A stage that creates a solution records a new "
-             "in-house Prepared Standard lot, its parents the stage's reagents and its expiry "
-             "the tightest of theirs; a stage that captures the standard pedigree records which "
-             "prepared-standard lots were spiked, the link Data Review's traceability check reads.",
+     "text": "The guided extraction walks through the method's extraction stages step by step on a "
+             "worksheet. Every reagent, standard and consumable lot is picked from the inventory, and "
+             "sample amounts and dilutions are recorded. The finished record is the worksheet's Extraction"
+             " Log, which is handed to the pipeline with the run. The stage that takes the test portion is"
+             " the Sample Processing Log. An extraction keeps the stages and method revision it started "
+             "with, so a later change to the method's stages never moves its records. A stage that creates"
+             " a solution records a new in-house Prepared Standard lot. Its parents are the stage's "
+             "reagents, and its expiry is the tightest of theirs. A stage that captures the standard "
+             "pedigree records which prepared-standard lots were spiked. That's the link Data Review's "
+             "traceability check reads.",
      "where": [("Run & reporting tab", "@@pfas-method-profiles"), ("Extraction Guide", "@@pfas-extraction-guide")],
      "who": "bench",
      "effects": [
@@ -1777,12 +1743,11 @@ ENTRIES = [
          ("Checks a stage asks to be ticked", P + "extraction_review.py", "def unconfirmed(stage_def, ticked)"),
      ]},
     {"id": "temperature-study", "term": "Temperature correction study",
-     "text": "Four paired readings over two days with the probe beside the "
-             "NIST-traceable reference thermometer, every quarter and at installation. "
-             "The correction (reference average minus probe average) is applied to the "
-             "probe's readings until the next study, including receipt temperatures on "
-             "the chain of custody. The reference thermometer itself is certified "
-             "externally.",
+     "text": "Take four paired readings over two days, with the probe next to the NIST-traceable reference"
+             " thermometer, every quarter and at installation. The correction is the reference average "
+             "minus the probe average. It's applied to the probe's readings until the next study, "
+             "including the receipt temperatures on the chain of custody. The reference thermometer itself"
+             " is certified externally.",
      "where": [("Temperature Log", "@@pfas-temperature-log"), ("Equipment", "@@pfas-equipment")],
      "who": "bench",
      "effects": [
@@ -1790,20 +1755,19 @@ ENTRIES = [
          ("Quarterly study set on the type", P + "equipment_types.py", "NIST reference by a study every quarter"),
      ]},
     {"id": "config-history", "term": "Configuration history",
-     "text": "Every save of laboratory configuration: who, when and each value before "
-             "and after. A revert puts one change back through its own page and is "
-             "itself recorded; it is refused if a later change touched the same "
-             "settings.",
+     "text": "Every save of laboratory configuration is listed here, with who made it, when, and each "
+             "value before and after. A revert puts one change back through its own page, and the revert "
+             "is recorded too. A revert is refused if a later change touched the same settings.",
      "where": [("Configuration History", "@@pfas-config-history")],
      "who": "config",
      "effects": [
          ("Recorded on every tracked save", P + "config_history.py", "def track("),
      ]},
     {"id": "traceability", "term": "Reagent and standard traceability",
-     "text": "Every result traces to the prepared standards used (calibration and "
-             "extraction logs), each prepared standard to the reagent lots it was made "
-             "from, and each reagent to its certificate. A lot named in a logbook but "
-             "missing from the inventory fails Data Review's traceability gate.",
+     "text": "Every result traces back to the prepared standards used, through the calibration and "
+             "extraction logs. Each prepared standard traces to the reagent lots it was made from, and "
+             "each reagent to its certificate. When a lot is named in a logbook but missing from the "
+             "inventory, it fails Data Review's traceability gate.",
      "where": [("Reagent inventory", "@@pfas-reagents"), ("Prepared standards", "@@pfas-prep-standards")],
      "who": "bench",
      "effects": [
@@ -1889,11 +1853,11 @@ ENTRIES = [
              "receipt and temperatures, the worksheet and extraction log, run import and peak "
              "review, the QC and Data Review gates, method profiles, the certificate and its "
              "report levels, the EDD, data integrity and the client portal. Each stop says in "
-             "two lines what it shows and opens the page for it. A stop whose page your role "
-             "cannot open is shown as unavailable with the reason. The pages a stop opens can "
-             "be pointed at one worksheet, sample or certificate by the tour script, so a demo "
-             "shows real records. The tour is for laboratory staff and the read-only inspector, "
-             "never for clients; it changes nothing.",
+             "two lines what it shows, and it opens the page for it. If your role can't open a "
+             "stop's page, the stop is shown as unavailable and says why. The tour script can "
+             "point a stop's page at one worksheet, sample or certificate, so a demo shows real "
+             "records. The tour is for laboratory staff and the read-only inspector, never for "
+             "clients. Taking it doesn't change anything.",
      "where": [("System tour", "@@pfas-tour")],
      "who": "bench",
      "effects": [
@@ -1920,16 +1884,15 @@ ENTRIES = [
      ]},
     # ── Reporting: the J and D qualifiers ─────────────────────────────────
     {"id": "qualifier-j", "term": "Estimated value (J)",
-     "text": "A result at or above the MDL and below the RL prints its value with the "
-             "qualifier J: detected, the value an estimate. A result below the MDL prints "
-             "as a non-detect with U; without an MDL no J is possible and the MDL cell "
-             "prints \u2014. The MDL of a diluted result is scaled by the dilution, as its RL "
-             "is. Certificate format sets the rule per method and matrix (J, or \"< RL\" "
-             "as before) and QC Qualifiers holds its wording. A certificate prints as its "
-             "reporting-template revision was issued: a revision issued before J existed "
-             "prints \"< RL\" until a new one is issued. Data Review's Final Data shows J "
-             "beside a number in the band, and never a J beside a result with no number: a "
-             "quantifier below its S/N limit is an estimate only where there is a number.",
+     "text": "A result at or above the MDL and below the RL prints its value with the qualifier J. That "
+             "means it was detected, and the value is an estimate. A result below the MDL prints as a "
+             "non-detect with U. Without an MDL, no J is possible, and the MDL cell prints \u2014. The MDL"
+             " of a diluted result is scaled by the dilution, as its RL is. Certificate format sets the "
+             "rule per method and matrix, either J or \"< RL\" as before, and QC Qualifiers holds its "
+             "wording. A certificate prints the way its reporting-template revision was issued. A revision"
+             " issued before J existed prints \"< RL\" until a new one is issued. Data Review's Final Data"
+             " shows J beside a number in the band. It never shows a J beside a result with no number, "
+             "because a quantifier below its S/N limit is only an estimate where there's a number.",
      "where": [("Run & reporting tab", "@@pfas-method-profiles"), ("QC Qualifiers", "@@pfas-qc-qualifiers")],
      "who": "config",
      "effects": [
@@ -1968,14 +1931,13 @@ ENTRIES = [
          ("The hold and the reviewer's reason", P + "no_number.py", "def reason_record("),
      ]},
     {"id": "qualifier-d", "term": "Diluted (D)",
-     "text": "A result from a diluted analysis (a dilution above 1:1) carries D. Its row keeps its "
-             "own date of analysis with a footnote mark, and the footnote under the table "
-             "gives the dilution and the date and time (\"Re-analysed at a 1:5 dilution on "
-             "2026-10-07 09:12\"). Its RL and MDL are the method's times the dilution. A "
-             "re-injection at no dilution keeps its own date of analysis and carries no D. A "
-             "revision issued before D existed prints none. The EDD carries the dilution in "
-             "its dilution factor, not as D; a D the lab's own QC qualifiers give still "
-             "reaches it.",
+     "text": "A result from a diluted analysis, with a dilution above 1:1, carries D. Its row keeps its "
+             "own date of analysis with a footnote mark. The footnote under the table gives the dilution "
+             "and the date and time, for example \"Re-analysed at a 1:5 dilution on 2026-10-07 09:12\". "
+             "Its RL and MDL are the method's, times the dilution. A re-injection with no dilution keeps "
+             "its own date of analysis and doesn't carry D. A revision issued before D existed prints "
+             "none. The EDD carries the dilution in its dilution factor, not as D. A D that the lab's own "
+             "QC qualifiers give still reaches it.",
      "where": [("Data Review", "@@pfas-data-review"), ("Reporting Template", "@@pfas-report-template")],
      "who": "system",
      "effects": [

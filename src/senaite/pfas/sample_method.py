@@ -65,12 +65,12 @@ def identify_from(analyses, added_for=None):
             continue
         methods.setdefault(m.UID(), m)
     if not methods:
-        return None, (u"Method not identified: none of this sample's analyses has a method. "
+        return None, (u"Method not identified, because none of this sample's analyses has a method. "
                       + REMEDY)
     if len(methods) > 1:
         names = sorted(_name(m) for m in methods.values())
-        return None, (u"Method not identified: this sample's analyses carry different "
-                      u"methods (%s). " % u", ".join(names) + REMEDY)
+        return None, (u"Method not identified, because this sample's analyses carry different "
+                      u"methods: %s. " % u", ".join(names) + REMEDY)
     method = list(methods.values())[0]
     if missing and added_for is not None and missing_kws <= set(added_for(method) or ()):
         return method, u""                  # the project's added analytes

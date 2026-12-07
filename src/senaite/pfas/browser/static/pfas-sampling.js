@@ -346,7 +346,7 @@
     if (!miss) { return ""; }
     if (miss.key === "lab") { return "Create the lab sample, or scan the bottle label, to save"; }
     if (miss.key === "parent") { return "Save the sample at " + (point ? point.title : "this point") + " first: its duplicate names it"; }
-    if (miss.key === "matrix") { return "This point has no matrix in the plan: ask the lab"; }
+    if (miss.key === "matrix") { return "This point has no matrix in the plan. Ask the lab"; }
     return "Choose the " + miss.t.toLowerCase() + " to save";
   }
   /* the sample item's data (I3 "sample"), from a card */
@@ -906,7 +906,7 @@
     }
     if (m.startRefused) {
       b += '<div class="smp-card is-warn"><span class="smp-lbl">' + m.icon("field-attention", { hidden: true }) + "The lab did not start this trip</span>" +
-        "<span>" + esc(m.startRefused) + "</span><span class=\"smp-mut\">Nothing is lost: what you saved waits on this phone until the trip is started.</span>" +
+        "<span>" + esc(m.startRefused) + "</span><span class=\"smp-mut\">Nothing is lost. What you saved waits on this phone until the trip is started.</span>" +
         btn("restart", "Start again", "btn-primary smp-wide") + "</div>";
     }
     b += '<span class="smp-lbl">' + esc(m.count) + "</span><div class=\"smp-list\">";
@@ -922,7 +922,7 @@
     b += '<span class="smp-fill"></span><span class="smp-mut">Each saved item is sent on its own as soon as there is signal. Nothing is lost if the phone goes off.</span>';
     if (m.hint) { b += '<span class="smp-mut">' + esc(m.hint) + "</span>"; }
     var foot = btn("send", "Send now", "btn-primary smp-big-btn", m.left ? null : { disabled: "disabled" });
-    foot += m.ending ? '<span class="smp-mut">Ending the trip: it is sent to the lab once every item has reached it.</span>'
+    foot += m.ending ? '<span class="smp-mut">The trip is ending. It\'s sent to the lab once every item has reached it.</span>'
                      : btn("end", "End trip", "btn-secondary smp-wide");
     if (m.stuck) { foot += keepButton(m); }
     foot += btn("points", "Back to the points", "btn-secondary smp-wide");
@@ -1403,7 +1403,7 @@
       m.stuck = S.queue.stuckItems(items, this.d.now().getTime()).length;
       var refusedStart = items.filter(function (i) { return i.kind === "start_trip" && i.state === "attention"; })[0];
       m.startRefused = refusedStart ? ((refusedStart.answer && refusedStart.answer.message) || "The lab did not start this trip.") : "";
-      m.hint = left && !this.backgroundSync ? "Open this page when you have signal: this phone sends only while it is open." : "";
+      m.hint = left && !this.backgroundSync ? "Open this page when you have signal, because this phone only sends while it's open." : "";
       rows.forEach(function (r) { r.edit = r.kind === "sample" && r.state !== "attention" && !m.ending; });
       return m;
     },

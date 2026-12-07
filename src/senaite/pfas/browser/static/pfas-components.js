@@ -2583,7 +2583,7 @@
         noneBox.checked = c.none.checked;
         lab.appendChild(noneBox);
         lab.appendChild(el("span", "", td.getAttribute("data-none-text") ||
-                                       ("None: recovery is not assessed for " + (td.getAttribute("data-none") || ""))));
+                                       ("None, so recovery isn't assessed for " + (td.getAttribute("data-none") || ""))));
         body.appendChild(lab);
         var syncNone = function () { cl.disabled = noneBox.checked; ch.disabled = noneBox.checked; };
         noneBox.addEventListener("change", syncNone);
@@ -3874,8 +3874,8 @@
       var natives = rowQuantifies(tr), held = rowHeldBy(tr);
       items.push({ id: "remove", label: "Remove from method", act: function () { postRemove(box, [key]); },
                    disabled: natives.length > 0 || held.length > 0,
-                   reason: natives.length ? "Refused: it quantifies " + nativesWords(natives) + ". Change their Quantified by first."
-                     : held.length ? "Refused: it is a member of " + nativesWords(held) + ". Edit or remove that composite first." : "" });
+                   reason: natives.length ? "Refused, because it quantifies " + nativesWords(natives) + ". Change their Quantified by first."
+                     : held.length ? "Refused, because it's a member of " + nativesWords(held) + ". Edit or remove that composite first." : "" });
     }
     /* view-only: what reads (its card, what it quantifies) */
     return readOnlyPage() ? items.filter(function (it) { return it.id === "card" || it.id === "quantifies"; }) : items;

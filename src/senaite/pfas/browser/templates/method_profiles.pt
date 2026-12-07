@@ -22,7 +22,7 @@
       <li tal:repeat="p probs" tal:content="p">matrix out of step</li>
     </ul>
     <div class="pfas-between">
-      <p class="pfas-lead">Each method&#8217;s QC criteria; a save is handed to the pipeline at once. <tal:h define="hid string:method-profile"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
+      <p class="pfas-lead">Each method&#8217;s QC criteria. A save is handed to the pipeline at once. <tal:h define="hid string:method-profile"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
     </div>
 
     <div class="table-wrap">
@@ -44,7 +44,7 @@
                                 (u'Print revision', 'href', u'%s/@@pfas-settings-report?method_id=%s&rev=%s' % (view.portal_url(), m['method_id'], m['revision']['rev']),
                                  {'blank': True, 'note': u'The issued PDF of this revision'}) if m['revision']['rev'] else None,
                                 (u'Print draft', 'href', u'%s/@@pfas-settings-report?method_id=%s&format=pdf' % (view.portal_url(), m['method_id']),
-                                 {'blank': True, 'note': u'No revision issued yet: a draft PDF of the current settings'}) if not m['revision']['rev'] else None,
+                                 {'blank': True, 'note': u'No revision is issued yet, so this is a draft PDF of the current settings'}) if not m['revision']['rev'] else None,
                                 (u'SENAITE method', 'href', m['core_method_url'], {'note': u'The core SENAITE Method record'}),
                                 (u'Issue revision', 'modal', u'mp-issue-%s' % m['method_id']) if m['revision']['unissued'] and not view.read_only() else None)">
           <td><strong tal:content="python:m['display_name'] or m['method_id']">FDA 32-PFAS in Food</strong></td>
@@ -102,7 +102,7 @@
     </tal:d>
 
   <div class="pane-footer">
-    <span>Per-method QC limits applied by the calibration engine at analysis time</span>
+    <span>The calibration engine applies each method's QC limits when a run is analysed.</span>
   </div>
   </div>
   </div><!-- /content slot -->

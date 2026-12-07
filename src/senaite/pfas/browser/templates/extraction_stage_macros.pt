@@ -21,7 +21,7 @@
           <div class="stage-desc" tal:attributes="data-stage-text python:'instructions' if design else None"
                tal:content="python:stage.get('description','')"></div>
           <div class="stage-desc" tal:condition="python:not design and view.is_processing_stage(stage)">
-            This stage is the processing stage: the test portion is taken here.</div>
+            This is the processing stage, where the test portion is taken.</div>
           <div class="ef-part-note" tal:condition="design">Part of every stage</div>
         </div>
 </tal:vd>
@@ -311,7 +311,7 @@
                 <span tal:condition="it/lock_html" tal:replace="structure it/lock_html"></span></h3>
               <p class="reagent-hint" tal:condition="python:it['help'] is None">
                 Record the full chain: CRM &rarr; Stock &rarr; Working standard.
-                This becomes the parentage record in the final PDF.
+                It becomes the parentage record in the final PDF.
               </p>
               <p class="reagent-hint" tal:condition="it/help" tal:content="it/help"></p>
               <div id="ped-rows"></div>

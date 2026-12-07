@@ -507,7 +507,7 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
             entry = ef.read_entry(portal, method_id)
             revision = ef.in_force(portal, method_id)
         except ef.FormUnreadable:
-            return u"This extraction cannot start: the extraction form of this method cannot be read."
+            return u"This extraction can't start, because the extraction form of this method can't be read."
         if entry is None or not ef.ever_issued(entry):
             return None
         why = ef.archived_refusal(portal, method_id)
@@ -517,13 +517,13 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
             return None
         from senaite.pfas import extraction_form_signing as signing
         if signing.signature_state(portal, entry, revision["rev"]).get("state") != u"valid":
-            return u"%s has no valid issue signature: issue a new revision." % fd.revision_words(
+            return u"%s has no valid issue signature. Issue a new revision." % fd.revision_words(
                 revision["form"], revision["rev"])
         why = ef.widened_refusal(portal, method_id, profile, u"start")
         if why:
             return why
         for need in result_inputs.prerequisites(profile, matrix):
-            return u"This extraction cannot start: %s." % utext(need)
+            return u"This extraction can't start, because %s." % utext(need)
         return None
 
     def _start_context(self, b, method_id):
@@ -1102,13 +1102,13 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
                 "warnings": warnings, "blocks": blocks, "answers": answers, "slips": slips,
                 "portion_taken": portion_taken}
             _save_session(b, sess)
-            msg = (u"Not completed: %s Your entries are kept." % u" ".join(
+            msg = (u"The stage wasn't completed. %s Your entries are kept." % u" ".join(
                        answer_problems + lot_problems + named_problems + plain_problems + member_refusals)
                    if answer_problems or lot_problems or named_problems or plain_problems or member_refusals else
-                   u"Not completed: a balance without a passed check that day "
-                   u"cannot be used. Record its check under Equipment, or choose "
+                   u"The stage wasn't completed. A balance that hasn't passed its check that day "
+                   u"can't be used. Record its check under Equipment, or choose "
                    u"a balance that passed. Your entries are kept." if blocks else
-                   u"Not completed yet: write a deviation note explaining what is "
+                   u"The stage isn't completed yet. Write a deviation note that explains what's "
                    u"listed under Needs a note. Your entries are kept.")
             return self._redirect("{0}?batch_uid={1}&error={2}".format(
                 self._self_url(), b.UID(), quote_plus(msg.encode("utf-8"))))
@@ -1131,7 +1131,7 @@ class PFASExtractionGuideView(QueueList, ViewHelpers, BrowserView):
             if rg.get("inventory_uid") and rg.get("new_status"):
                 why = set_lot_status(self._portal(), rg.get("kind") or u"reagent", rg["inventory_uid"], rg["new_status"])
                 if why:
-                    warnings.append(u"%s: lot status not changed. %s" % (rg.get("role") or rg.get("name") or u"Item", why))
+                    warnings.append(u"The lot status of %s wasn't changed. %s" % (rg.get("role") or rg.get("name") or u"a lot", why))
 
         stage_data = {
             "completed_at":        _utcnow(),

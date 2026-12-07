@@ -151,8 +151,8 @@ def _split(expected, entries, fractions, slot, attached, used):
         if not 0.0 <= b <= 1.0:
             raise ValueError(u"{0} in {1}: a branched fraction of {2:g} is outside 0 to 1.".format(kw, slot, b))
         if b > 0 and len(branched) > 1:
-            raise ValueError(u"{0} in {1}: {2} branched peaks, and one certificate fraction cannot be "
-                             u"divided among them.".format(kw, slot, len(branched)))
+            raise ValueError((u"{0} in {1} has {2} branched peaks, and one certificate fraction can't be "
+                              u"divided among them.").format(kw, slot, len(branched)))
         v = expected.pop(kw)
         expected[linear] = v * (1.0 - b)
         if b > 0:

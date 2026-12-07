@@ -49,7 +49,7 @@
   function problemsOf(S) {
     var out = [], seen = {};
     S.plan.measurements.forEach(function (m) {
-      if (seen[m.parameter]) { out.push("Field measurements: " + nameOf(S.choices, m.parameter) + " is listed twice"); }
+      if (seen[m.parameter]) { out.push("Under Field measurements, " + nameOf(S.choices, m.parameter) + " is listed twice"); }
       seen[m.parameter] = true;
       if (m[LOWER] != null && !isNumber(m[LOWER])) {
         out.push("Field measurements: the lower range of " + nameOf(S.choices, m.parameter) + " must be a number");
@@ -68,7 +68,7 @@
   }
 
   /* ── pure: the answer of a request, whatever came back ─────────────── */
-  var SIGN_IN = "Sign in again to continue; nothing was lost on this page.";
+  var SIGN_IN = "Sign in again to continue. Nothing was lost on this page.";
   var OFFLINE = "The laboratory could not be reached. Check the connection and try again.";
   function readAnswer(res) {
     var type = (res.headers && res.headers.get && res.headers.get("content-type")) || "";
@@ -364,12 +364,12 @@
     function fieldHtml() {
       var ro = !S.mayEdit, h = "";
       h += '<p class="pfas-lead">Set once for the project. On the phone these come prefilled, so the sampler only taps.' +
-           (ro ? " You can read this plan; the project’s QAPP managers change it." : "") + "</p>";
+           (ro ? " You can read this plan. The project’s QAPP managers change it." : "") + "</p>";
       h += section("Site", "", ro ? "<p>" + esc(S.plan.site || "None") + "</p>" :
         field("Project or site", "fp-site", '<input type="text" id="fp-site" class="pfas-input" data-f="site" value="' + esc(S.plan.site) + '" />'));
       h += section("Defaults", "", defaultsHtml(ro));
       h += section("Analyses to request", "The bottles and their preservation follow from the analyses ticked.", analysesHtml(ro));
-      h += section("Field measurements", "The unit chosen here is the one the phone uses. A lower range is the lowest value the meter reads; below it the sampler taps Below range.", measurementsHtml(ro));
+      h += section("Field measurements", "The unit chosen here is the one the phone uses. A lower range is the lowest value the meter reads. Below it, the sampler taps Below range.", measurementsHtml(ro));
       h += section("Field QC expected", "", qcHtml(ro));
       h += section("Sample points", "The point name is the regulator’s point ID, not a sample ID.", pointsHtml(ro));
       if (S.people) { h += section("Field staff", "Who may record samples on the phone for this client.", peopleHtml()); }
@@ -400,7 +400,7 @@
 
     function measurementsHtml(ro) {
       var h = "", free;
-      if (!S.plan.measurements.length) { h += '<div class="pfas-empty is-boxed">No field measurements: the phone skips the measurements step.</div>'; }
+      if (!S.plan.measurements.length) { h += '<div class="pfas-empty is-boxed">There are no field measurements, so the phone skips the measurements step.</div>'; }
       S.plan.measurements.forEach(function (m, i) {
         var par = find(S.choices.parameters, "id", m.parameter), units = par ? par.units : [m.unit], low = m[LOWER] == null ? "" : m[LOWER];
         h += '<div class="pfas-fp-row" data-meas="' + esc(m.parameter) + '"><span class="pfas-fp-name">' + esc(par ? par.name : m.parameter) + "</span>";
@@ -452,7 +452,7 @@
                 : sw("in_plan", "In this plan: " + pt.title, pt.in_plan, ' data-i="' + i + '"') + '<span class="pfas-fp-name">' + esc(pt.title) + "</span>";
         h += "<span>" + esc(type ? type.title : "") + "</span>";
         if (f.needs_registration) { h += iconHtml("warn", "Needs registration"); }
-        if (pt.position_bad) { h += iconHtml("warn", "The stored position is not usable: set it again"); }
+        if (pt.position_bad) { h += iconHtml("warn", "The stored position isn't usable. Set it again"); }
         if (f.added_in_field) {
           h += '<span class="pfas-muted pfas-fp-added">Added in the field by ' + esc(f.added_in_field.by) + ", " + esc(f.added_in_field.at) + "</span>";
         }
@@ -529,7 +529,7 @@
     }
 
     function paramsHtml() {
-      var h = '<p class="pfas-lead">The measurements a QAPP can ask the phone for. Units are what a plan may choose between; an inactive parameter is not offered.</p>';
+      var h = '<p class="pfas-lead">The measurements a QAPP can ask the phone for. Units are what a plan may choose between, and an inactive parameter isn\'t offered.</p>';
       if (S.paramsMsg) { h += '<div class="alert ' + (S.paramsOk ? "alert-success" : "alert-danger") + '" role="status">' + esc(S.paramsMsg) + "</div>"; }
       h += '<div class="table-wrap"><table class="pfas-table" data-col-resize="fp-params"><thead><tr><th>Parameter</th><th>Units</th><th>Kind</th><th>Active</th></tr></thead><tbody>';
       S.params.forEach(function (r, i) {

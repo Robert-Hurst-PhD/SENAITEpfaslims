@@ -546,7 +546,7 @@
           <label class="pfas-form-field is-full" data-layout="wide">Wide: a compound's column groups
             <input type="text" id="r-group-pattern" name="group_pattern"
                    placeholder="e.g. (?P&lt;compound&gt;.+) Results" tal:attributes="value rf/group_pattern" />
-            <span class="pfas-hint">A pattern; (?P&lt;compound&gt;...) marks the compound's name in a group heading.</span>
+            <span class="pfas-hint">A pattern, where (?P&lt;compound&gt;...) marks the compound's name in a group heading.</span>
           </label>
           <label class="pfas-form-field" data-layout="wide">Wide: groups that belong to the compound before them
             <input type="text" id="r-attach-pattern" name="attach_pattern" placeholder="e.g. Qualifier"
@@ -855,7 +855,7 @@
           </tr></tbody>
         </table>
         <div class="pfas-intro-row">
-          <span class="pfas-hint">Only the 20 most recent changes are shown here; the full history is in Configuration History.</span>
+          <span class="pfas-hint">Only the 20 most recent changes are shown here. The full history is in Configuration History.</span>
           <a class="btn btn-secondary" tal:attributes="href string:${view/portal_url}/@@pfas-config-history?store=import_profile">Configuration History</a>
         </div>
       </details>

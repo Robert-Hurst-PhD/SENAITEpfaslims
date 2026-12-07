@@ -116,22 +116,22 @@ def clean_path(text):
     if not raw:
         return None, "A path is needed."
     if "\\" in raw or any(ord(c) < 33 or ord(c) == 127 for c in raw):
-        return None, "A path holds no space, backslash or control character."
+        return None, "A path can't contain a space, a backslash or a control character."
     if "://" in raw or raw.startswith("//") or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", raw):
         return None, "Only a path under this site is allowed, never a full address."
     if raw.startswith("/"):
-        return None, "Give the path from the site root without a leading slash."
+        return None, "Give the path from the site root, without a leading slash."
     if "#" in raw:
-        return None, "A path holds no fragment."
+        return None, "A path can't contain a fragment."
     path, _sep, query = raw.partition("?")
     steps = path.split("/")
     for step in steps:
         if step in ("", ".", ".."):
-            return None, "A path holds no empty, . or .. step."
+            return None, "A path can't contain an empty, . or .. step."
         if not _SEGMENT.match(step):
-            return None, "A path step holds letters, digits and - _ . @ only."
+            return None, "Each step of a path can only use letters, digits and - _ . @."
     if query and not _QUERY.match(query):
-        return None, "The query holds letters, digits and = & . , - _ only."
+        return None, "The query can only use letters, digits and = & . , - _."
     return raw, ""
 
 

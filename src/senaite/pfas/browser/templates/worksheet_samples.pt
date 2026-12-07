@@ -77,7 +77,7 @@
       </tal:post>
       <section class="bench-block">
         <h2 class="bench-h">Waiting samples</h2>
-        <div class="pfas-banner is-warn" tal:condition="python:tickable and not is_open and not ro">This worksheet is closed: no sample can be added.</div>
+        <div class="pfas-banner is-warn" tal:condition="python:tickable and not is_open and not ro">This worksheet is closed, so no sample can be added.</div>
         <table class="pfas-table" data-col-resize="worksheet-samples-1">
           <thead><tr><th tal:condition="not:ro"><span class="sr-only">Add</span></th><th>Sample</th><th>Client sample ID</th><th>CoC</th>
             <th>Matrix</th><th>Received</th><th>Tests</th></tr></thead>

@@ -25,9 +25,9 @@
     <div class="pfas-banner is-warn" id="coc-not-judged"
          tal:define="nj python:view.not_judged() if rec and rec['status'] == 'received' else None"
          tal:condition="nj">
-      <span tal:condition="nj/unset"><strong>Not judged: no receipt range is set</strong>
+      <span tal:condition="nj/unset"><strong>The receipt temperature of these samples isn't judged, because no receipt range is set</strong>
         &#183; <span tal:replace="python:u', '.join(nj['unset'])">DW-0001</span></span>
-      <span tal:condition="nj/other" tal:content="python:u'Not judged: ' + u'\u003b '.join(nj['other'])">Not judged: DW-0001: no temperature</span>
+      <span tal:condition="nj/other" tal:content="python:u'These receipt temperatures aren\u2019t judged. ' + u' '.join((u'For %s, %s.' % tuple(i.split(u': ', 1))) if u': ' in i else (i + u'.') for i in nj['other'])">Not judged: DW-0001: no temperature</span>
       <span class="pfas-banner-end" tal:condition="nj/methods">
         <tal:m repeat="m nj/methods">
           <a class="btn-sm btn-secondary" tal:condition="view/may_set_range"

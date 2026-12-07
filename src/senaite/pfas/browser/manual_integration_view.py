@@ -653,9 +653,9 @@ class PFASManualIntegrationView(ViewHelpers, BrowserView):
             from senaite.pfas.browser import staff
             info = staff.staff_info(who)
             if not any(r in info["sign_as"] for r in SIGN_RIGHT.values()):
-                raise ValueError(u"%s may not reopen: a sign right is set on People & Roles." % (info["fullname"] or who))
+                raise ValueError(u"%s can't reopen this, because they have no sign right on People & Roles." % (info["fullname"] or who))
             mi.reopen(state, form.get("id") or u"", who, when)
-            msg = u"Reopened for editing: the signatures are cleared."
+            msg = u"The record is open for editing again, and its signatures have been cleared."
         elif action == "use_report":
             name = form.get("report") or u""
             if name not in report_files(ws):
@@ -678,7 +678,7 @@ class PFASManualIntegrationView(ViewHelpers, BrowserView):
             from senaite.pfas import coa_document as cd
             info = staff.staff_info(who)
             if SIGN_RIGHT["reviewer"] not in info["sign_as"]:
-                raise ValueError(u"%s may not countersign: the reviewer sign right is set on People & Roles." % cd.staff_name(info, who))
+                raise ValueError(u"%s can't countersign, because they don't have the reviewer sign right on People & Roles." % cd.staff_name(info, who))
             kind = form.get("kind") or u""
             page = form.get("page") or u""
             mi.countersign(state, kind, who, when, info["fullname"] or who,
@@ -691,14 +691,14 @@ class PFASManualIntegrationView(ViewHelpers, BrowserView):
             found = mi.server_heading_pages(texts, get_settings().get("heading"))
             mi._log(state, who, when, u"", u"report scanned", {"heading pages": [None, found]})
             msg = (u"Scanned: heading on pages %s." % (u", ".join(u"%d" % p for p in found) or u"none")
-                   if found is not None else u"Scanned: the report has no text; record the heading pages by hand.")
+                   if found is not None else u"The report is a scan with no text, so record the heading pages by hand.")
         elif action == "confirm_none":
             from senaite.pfas.browser import staff
             info = staff.staff_info(who)
             if SIGN_RIGHT["analyst"] not in info["sign_as"]:
-                raise ValueError(u"%s may not confirm: the preparer sign right is set on People & Roles." % (info["fullname"] or who))
+                raise ValueError(u"%s can't confirm, because they don't have the preparer sign right on People & Roles." % (info["fullname"] or who))
             mi.confirm_none(state, who, when, info["fullname"] or who)
-            msg = u"Recorded: no manual integration in the report."
+            msg = u"The report is recorded as having no manual integration."
         elif action == "stamp":
             msg = self._stamp(state, path, fp, captured, who, when)
         else:
@@ -734,7 +734,7 @@ class PFASManualIntegrationView(ViewHelpers, BrowserView):
             for k in ("before_page", "after_page"):
                 v = fields.get(k)
                 if v not in (None, u"") and pages and int(v) > pages:
-                    raise ValueError(u"%s: page %s is not in the report (%d pages)" % (r["id"], v, pages))
+                    raise ValueError(u"For %s, page %s isn't in the report, which has %d pages" % (r["id"], v, pages))
             if r.get("analyst") or r.get("reviewer"):
                 mi.refuse_signed_change(r, fields)
                 continue
@@ -791,7 +791,7 @@ class PFASManualIntegrationView(ViewHelpers, BrowserView):
         state["stamped"] = {"file": name, "fp": hashlib.sha256(pdf).hexdigest(),
                             "of": mi.signed_fingerprint(state), "at": when, "by": who}
         mi._log(state, who, when, u"", u"stamped", {"file": [None, name]})
-        return u"Stamped copy %s written; the original is unchanged." % name
+        return u"Stamped copy %s written. The original is unchanged." % name
 
 
 class PFASMIReportView(BrowserView):

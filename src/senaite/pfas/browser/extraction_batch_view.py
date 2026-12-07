@@ -596,7 +596,7 @@ class PFASExtractionBatchView(ViewHelpers, BrowserView):
                 return self._back(error=eb.FINALISED_REFUSED)
             reason = (f.get("reason") or u"").strip()
             if state["issued"] and state["current"]:
-                return self._back(error=u"The labels issued are current; print them again instead.")
+                return self._back(error=u"The labels already issued are current. Print them again instead.")
             if state["issued"] and not reason:
                 return self._back(error=u"Say why the labels are issued again.")
             # the injection names (injection_names.py): a batch issued for the
@@ -672,8 +672,8 @@ class PFASExtractionBatchView(ViewHelpers, BrowserView):
                     # once a run is in, a change is a review act: Data Review
                     # records it with a reason and holds release until the run
                     # is reprocessed
-                    return self._back(error=u"A run is already in: change the subtraction blank "
-                                            u"at Data Review, with a reason.")
+                    return self._back(error=u"A run is already in. Change the subtraction blank "
+                                            u"at Data Review, and give a reason.")
                 why = eb.mark_subtraction_blank(members, f.get("subtract_mb"))
                 if why:
                     return self._back(error=why)

@@ -735,7 +735,7 @@ def csv_text(items):
 
 # ── the records export ───────────────────────────────────────────────────────
 
-RECORDS_FAILED = "The %s could not be read: the records export would be incomplete."
+RECORDS_FAILED = "The %s couldn't be read, so the records export would be incomplete."
 
 
 def records_export(found, exported_at):
@@ -1007,7 +1007,7 @@ class PFASSignaturesView(GateMixin, BrowserView):
     def failed_messages(self):
         """What the page says of a kind whose records could not be read: its
         rows show no link and are never counted as orphans."""
-        return ["The %s could not be read: their rows have no link and no orphan check."
+        return ["The %s couldn't be read, so their rows have no link and no orphan check."
                 % dict(KIND_PLURALS).get(k, k) for k in self.failed_kinds]
 
     def page(self):

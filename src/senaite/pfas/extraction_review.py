@@ -54,7 +54,7 @@ def reopen(session, order, reason, by, at):
     key = u"%s" % order
     stage = (session.get("stages") or {}).get(key)
     if session.get("finalized"):
-        return session, u"The extraction is finalized: record a deviation instead."
+        return session, u"The extraction is finalised, so record a deviation instead."
     if stage is None:
         return session, u"That stage has not been completed."
     if not (reason or u"").strip():
@@ -166,7 +166,7 @@ _RECORDED_BY = {u"amount": (u"sample_capture", u"amount"), u"amount_unit": (u"sa
                 u"final_volume": (u"sample_capture", u"final_volume"),
                 u"chlorine": (u"member_column", u"chlorine")}
 # the members' links a spike recovery is calculated from (extraction_batch.problems)
-_LINK_PROBLEMS = (u"choose the sample it is made from.", u"choose the LFSM it duplicates.")
+_LINK_PROBLEMS = (u"Choose the sample ", u"Choose the LFSM that ")
 
 
 def _stage_of(stages_def, key):
@@ -198,19 +198,19 @@ def _value_refusal(session, stages_def, locks, members, rows, member_values, mat
         key = lots[0][1]
         lock = [l for l in locks or [] if l.get("key") == key][0]
         order = [s.get("order") for s in stages_def or [] if s.get("id") == lock.get("stage")]
-        return (u"Not finalised: no %s lot is recorded. Record it at stage %s, the method's results are "
-                u"calculated with it." % (utext(lock.get("role")), order[0] if order else utext(lock.get("stage"))))
+        return (u"The extraction can't be finalised, because no %s lot is recorded. The method's results are calculated "
+                u"with it, so record it at stage %s." % (utext(lock.get("role")), order[0] if order else utext(lock.get("stage"))))
     gaps = [g for g in found if g[1] in _VALUE_WORDS]
     if gaps:
         name, key = utext(gaps[0][0]), gaps[0][1]
         order = _stage_of(stages_def, key)
         where = u"Record it at stage %s" % order if order is not None else u"Record it on the worksheet"
-        return (u"Not finalised: %s has no %s. %s, or remove the member from the worksheet."
+        return (u"The extraction can't be finalised, because %s has no %s. %s, or remove the member from the worksheet."
                 % (name, _VALUE_WORDS[key], where))
     if u"spike_links" in held:
         for why in eb.problems(members or [], presets=True):
-            if any(why.endswith(tail) for tail in _LINK_PROBLEMS):
-                return u"Not finalised: %s" % utext(why)
+            if any(why.startswith(head) for head in _LINK_PROBLEMS):
+                return u"The extraction can't be finalised yet. %s" % utext(why)
     return None
 
 
@@ -225,17 +225,17 @@ def finalise_refusal(session, stages_def, locks=None, members=None, rows=None, m
     session = session or {}
     stages = sorted(stages_def or [], key=lambda s: s.get("order", 0))
     if not stages:
-        return u"Not finalised: the extraction has no planned stages."
+        return u"The extraction can't be finalised, because it has no planned stages."
     done = _done(session)
     missing = [s for s in stages if u"%s" % s.get("order") not in done]
     if missing:
-        return u"Not finalised: %s %s %s not recorded." % (
+        return u"The extraction can't be finalised, because %s %s %s not recorded." % (
             u"stages" if len(missing) > 1 else u"stage", _named(missing).strip(),
             u"are" if len(missing) > 1 else u"is")
     if session.get("reopened") is not None:
         open_ = [s for s in stages if u"%s" % s.get("order") == u"%s" % session["reopened"]] or \
             [{"order": session["reopened"]}]
-        return u"Not finalised: stage %s is open for correction. Record it again first." % \
+        return u"The extraction can't be finalised, because stage %s is open for correction. Record it again first." % \
             _named(open_).strip()
     if locks is None:
         return None

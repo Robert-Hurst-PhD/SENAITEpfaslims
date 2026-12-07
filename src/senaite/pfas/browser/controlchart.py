@@ -858,11 +858,12 @@ class PFASControlChartView(ReaderMixin, StoreListsMixin, BrowserView, LabTime, M
         blanks = [k for k in left if why.get(k) == "blanks"]
         other = [k for k in left if why.get(k) == "measure"]
         if blanks:
-            out.append(u"%s: blanks have their own threshold chart; untick the other kinds to see them."
-                       % u", ".join(blanks))
+            out.append(u"%s %s left off, because blanks have their own threshold chart. Untick the other kinds to see %s."
+                       % (u", ".join(blanks), u"is" if len(blanks) == 1 else u"are", u"it" if len(blanks) == 1 else u"them"))
         if other:
-            out.append(u"%s: not the same measure as the kinds charted; chart %s on its own to see it."
-                       % (u", ".join(other), u"it" if len(other) == 1 else u"them"))
+            out.append(u"%s %s left off, because %s the same measure as the kinds charted. Chart %s on its own to see it."
+                       % (u", ".join(other), u"is" if len(other) == 1 else u"are", u"it isn't" if len(other) == 1 else u"they aren't",
+                          u"it" if len(other) == 1 else u"them"))
         return u" ".join(out)
 
     def few_points_note(self):
@@ -870,9 +871,9 @@ class PFASControlChartView(ReaderMixin, StoreListsMixin, BrowserView, LabTime, M
         d = self._cached_chart_dict()
         drawn, n = d.get("drawn"), d.get("n_points", 0)
         if drawn:
-            return (u"Provisional limits from the %d in-control results of the series so far; "
-                    u"they are fixed at %d." % (drawn["n_baseline"], d["baseline_n"]))
-        return u"Limits need at least 2 results; %d shown." % n
+            return (u"Provisional limits from the %d in-control results of the series so far. "
+                    u"They're fixed at %d." % (drawn["n_baseline"], d["baseline_n"]))
+        return u"Limits need at least 2 results. Results shown: %d." % n
 
     def westgard_violations(self):
         """The Westgard notes still standing (not dismissed): information

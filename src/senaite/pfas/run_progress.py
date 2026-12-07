@@ -26,7 +26,7 @@ PROCESSING = (FIRST, EDITS)
 TAB_STATES = (READY, FIRST, EDITS, UNREADABLE)
 
 UPDATE_TEXT = "Page will update once completed"
-UNREADABLE_TEXT = "The run's results cannot be read just now; this page will try again"
+UNREADABLE_TEXT = "The run's results can't be read just now. This page will try again"
 # how often the page looks again while the run is processed
 POLL_MS = 5000
 # how many of the latest raw runs imported the throughput is read from

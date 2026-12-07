@@ -64,7 +64,7 @@ def entry_problems(entry, rows):
     out = [u"A parent lot is not in the inventory: %s." % k for k in entry.get("unknown_parents") or []]
     if not ((entry.get("recipe") or {}).get("code") or u"").strip():
         # a record is numbered from its recipe's code
-        out.append(u"The recipe has no code: give it one on the Recipes page.")
+        out.append(u"The recipe has no code. Give it one on the Recipes page.")
     if not (entry.get("prepared_by") or u"").strip():
         out.append(u"Enter who prepared it.")
     if not (entry.get("prepared_date") or u"").strip():

@@ -629,7 +629,7 @@ def no_effect(overrides, traces):
 # is read over: fewer than any engine's margin beyond the edges, so the stored
 # trace and the whole trace read the same samples there.
 APEX_SPACING_POINTS = 2
-SHARED_APEX_TEXT = u"Two peaks share the apex at %.3f min: choose one by its edges instead."
+SHARED_APEX_TEXT = u"Two peaks share the apex at %.3f min. Choose one by its edges instead."
 
 
 def apex_tolerance(t, apex):
@@ -1377,11 +1377,11 @@ def parse_edit_key(key):
 def _number(record, name, what):
     value = record.get(name)
     if isinstance(value, bool) or value is None:
-        raise ValueError(u"%s: %s is a number" % (what, name))
+        raise ValueError(u"For %s, %s must be a number" % (what, name))
     try:
         return float(value)
     except (TypeError, ValueError):
-        raise ValueError(u"%s: %s is a number" % (what, name))
+        raise ValueError(u"For %s, %s must be a number" % (what, name))
 
 
 def _finite(value):
@@ -1414,7 +1414,7 @@ def edit_of(record):
                "delete": (), "fit": ("start", "end", "shape", "apexes", "pick", "alone")}[kind]
     for name in ("start", "end", "apex", "baseline", "levels", "shape", "apexes", "pick", "alone"):
         if name not in allowed and record.get(name) not in (None, u""):
-            raise ValueError(u"%s: %s does not belong to this kind of edit" % (kind, name))
+            raise ValueError(u"For %s, %s does not belong to this kind of edit" % (kind, name))
     out = {"kind": kind}
     if kind in (u"integrate", u"fit"):
         out["start"], out["end"] = _number(record, "start", kind), _number(record, "end", kind)
@@ -1508,7 +1508,7 @@ def set_override(overrides, injection, analyte, start, end, who, when, reason):
     if not start < end:
         raise ValueError(u"%s / %s: the start is before the end" % (injection, analyte))
     if not (reason or u"").strip():
-        raise ValueError(u"%s / %s: give the reason" % (injection, analyte))
+        raise ValueError(u"Give the reason for %s / %s" % (injection, analyte))
     out = dict(overrides or {})
     out[u"%s|%s" % (injection, analyte)] = {"start": start, "end": end, "by": who, "at": when,
                                              "reason": reason.strip()}
@@ -1544,7 +1544,7 @@ def _read_locked(path):
     except (IOError, OSError, ValueError):
         current = None
     if not isinstance(current, dict):
-        raise ValueError(u"The run's edits cannot be read; nothing was changed.")
+        raise ValueError(u"The run's edits can't be read, so nothing was changed.")
     return current
 
 
@@ -1707,12 +1707,12 @@ def processing_of(record):
     allowed = {"integrate": ("baseline",), "fit": ("shape", "apex_offsets", "pick", "alone")}[kind]
     for name in ("baseline", "shape", "apex_offsets", "pick", "levels", "start", "end", "apex", "alone"):
         if name not in allowed and record.get(name) is not None:
-            raise ValueError(u"%s: %s does not belong to this kind of processing change" % (kind, name))
+            raise ValueError(u"For %s, %s does not belong to this kind of processing change" % (kind, name))
     out = {"kind": kind}
     for name in ("start_offset", "end_offset"):
         out[name] = _number(record, name, kind)
         if not _finite(out[name]):
-            raise ValueError(u"%s: %s is a number" % (kind, name))
+            raise ValueError(u"For %s, %s must be a number" % (kind, name))
     if not out["start_offset"] < 0 < out["end_offset"]:
         raise ValueError(u"%s: the start lies before the apex and the end after it" % kind)
     if kind == u"integrate":

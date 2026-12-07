@@ -14,7 +14,7 @@
          tal:attributes="class python:'alert alert-success' if view.message['ok'] else 'alert alert-error'"
          tal:content="view/message/text">Chain whole through row 12</div>
 
-    <p class="form-note">Every electronic signature recorded, newest first. Rows are never changed or deleted: a withdrawal is a row of its own. <tal:h define="hid string:signatures"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
+    <p class="form-note">Every electronic signature recorded, newest first. Rows are never changed or deleted, and a withdrawal is a row of its own. <tal:h define="hid string:signatures"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></p>
 
     <!-- the seal worker as its last head line says -->
     <div class="section-group-hdr">Seal worker</div>

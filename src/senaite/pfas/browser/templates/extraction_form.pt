@@ -67,7 +67,7 @@
     <tal:ok condition="not:st/error">
     <!-- a method with no form: New form -->
     <div id="ef-new-form" tal:condition="st/no_form">
-      <p class="bench-sub" tal:content="python: u'%s has no extraction form: release is not held for this method.' % st['method']"></p>
+      <p class="bench-sub" tal:content="python: u'%s has no extraction form, so release isn\'t held for this method.' % st['method']"></p>
       <form method="post" tal:condition="st/can" tal:attributes="action string:${view/portal_url}/@@pfas-extraction-form">
         <input type="hidden" name="_authenticator" tal:attributes="value token" />
         <input type="hidden" name="action" value="new" />

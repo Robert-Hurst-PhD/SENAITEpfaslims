@@ -122,8 +122,8 @@ def expired_on(expiry, day):
 
 
 def refusal(parent, expiry, day):
-    return (u"Lot %s of %s expired on %s; the preparation date is %s. Enter the reason it is used, "
-            u"or choose another lot." % (parent.get("lot") or u"?", parent.get("name") or u"the parent",
+    return ((u"Lot %s of %s expired on %s, and the preparation date is %s. Enter the reason it's used, or "
+             u"choose another lot.") % (parent.get("lot") or u"?", parent.get("name") or u"the parent",
                                          (u"%s" % expiry)[:10], (u"%s" % day)[:10]))
 
 

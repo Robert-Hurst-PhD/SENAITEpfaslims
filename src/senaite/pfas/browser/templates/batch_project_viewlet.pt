@@ -17,7 +17,7 @@
           &#8212; overrides the lab's internal quality system for this batch.
         </tal:has-qapp>
         <tal:no-qapp condition="not: view/project/qapp_label">
-          No QAPP on file for this project &#8212; the lab's internal quality
+          There's no QAPP on file for this project, so the lab's internal quality
           system applies.
         </tal:no-qapp>
       </div>
@@ -25,11 +25,11 @@
 
     <tal:no-project condition="not: view/project">
       <div class="pfas-muted" tal:condition="not: view/project_uid">
-        No project assigned &#8212; the lab's internal quality system applies.
+        No project is assigned, so the lab's internal quality system applies.
       </div>
       <div class="pfas-muted" tal:condition="view/project_uid">
-        Linked project could not be found; it may have been deleted. The lab's internal
-        quality system applies.
+        The linked project can't be found, so the lab's internal quality system
+        applies. It may have been deleted.
       </div>
     </tal:no-project>
 
