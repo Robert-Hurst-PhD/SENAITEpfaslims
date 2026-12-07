@@ -110,6 +110,21 @@ def text_field(name, x, y, w, h, size=8, align="left", **kw):
     return f
 
 
+# a header logo is drawn at two thirds of the place its header gives it
+LOGO_SCALE = 2.0 / 3.0
+
+
+def header_logo_box(x, y, w, h, row_top, row_bottom):
+    """(x, y, width, height) of a header logo: the one rule every designed
+    header draws its logo by. LOGO_SCALE of its place (x, y, w, h) in both
+    directions, so the picture keeps its proportions; about the place's own
+    horizontal centre, so it stays where the place puts it; centred on the
+    header row (row_top to row_bottom, the lines beside it). mm, to 0.01."""
+    width, height = w * LOGO_SCALE, h * LOGO_SCALE
+    return (round(x + (w - width) / 2.0, 2), round((row_top + row_bottom - height) / 2.0, 2),
+            round(width, 2), round(height, 2))
+
+
 def image_field(name, x, y, w, h, **kw):
     f = {"name": name, "type": "image", "position": {"x": x, "y": y}, "width": w,
          "height": h, "content": ""}

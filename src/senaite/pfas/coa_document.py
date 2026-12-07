@@ -14,6 +14,8 @@ Pure: Python 2.7 and 3.
 """
 from __future__ import absolute_import, unicode_literals
 
+import copy
+
 from senaite.pfas.print_style import PALETTE as _P
 
 from senaite.pfas import analysed_at as _analysed_at
@@ -788,16 +790,53 @@ FOOT_REVISION_TEXT = "Template revision {template_rev}"
 HEADER_LINE = 4.2
 HEADER_META = 16.0
 HEADER_RULE = 29.6
-# the header block starts at its topmost line; the logo's box spans from here
-# to the rule, and the laboratory's lines sit beside it
+# the header block starts at its topmost line; the logo's place spans from
+# here to the rule, and the laboratory's lines sit beside it
 HEADER_TOP = 4.5
 LOGO_WIDTH = 40.0
 LAB_LEFT = 10.0 + LOGO_WIDTH + 3.0
+# the header row: the laboratory's lines and the report's, from the name's
+# top to the last line's foot
+HEADER_ROW = (9.0, HEADER_META + 2 * HEADER_LINE)
+# the logo's place (x, y, width, height), and the logo drawn in it by the one
+# header-logo rule (doc_fields.header_logo_box)
+LOGO_PLACE = (10.0, HEADER_TOP, LOGO_WIDTH, HEADER_RULE - HEADER_TOP)
+LOGO_BOX = _df.header_logo_box(*(LOGO_PLACE + HEADER_ROW))
 LAB_RIGHT = 119.0
 CONTENT_TOP = 32.6
 # a table row's padding above and below its text (mm) and its line height
 ROW_PAD = 1.7
 ROW_LINE_HEIGHT = 1.15
+
+
+def header_logo_rule(template):
+    """(template, changed): a stored certificate design with its logo drawn
+    by the header-logo rule (LOGO_BOX in its place), when the logo still
+    fills the place the standard layout gave it before the rule (LOGO_PLACE,
+    full size). Only that field changes; a logo the lab moved or resized, a
+    design without one, or a logo that has had the rule (it carries its
+    place, pfasPlaceLeft, even when the lab set it back to full size) comes
+    back as it was. The input is not changed."""
+    def full_place(f):
+        pos = f.get("position") or {}
+        got = (pos.get("x"), pos.get("y"), f.get("width"), f.get("height"))
+        try:
+            return all(abs(float(a) - b) < 0.01 for a, b in zip(got, LOGO_PLACE))
+        except (TypeError, ValueError):
+            return False
+    hits = [(p, n) for p, page in enumerate((template or {}).get("schemas") or [])
+            for n, f in enumerate(page or [])
+            if f.get("type") == "image" and f.get("name") == "lab_logo"
+            and "pfasPlaceLeft" not in f and full_place(f)]
+    if not hits:
+        return template, False
+    out = copy.deepcopy(template)
+    for p, n in hits:
+        f = out["schemas"][p][n]
+        x, y, w, h = LOGO_BOX
+        f["position"] = dict(f["position"], x=x, y=y)
+        f["width"], f["height"], f["pfasPlaceLeft"] = w, h, LOGO_PLACE[0]
+    return out, True
 
 
 def starter(width=210.0, height=297.0):
@@ -820,7 +859,7 @@ def starter(width=210.0, height=297.0):
     lab = dict(every, pfasBeside="lab_logo")
     line, meta = HEADER_LINE, HEADER_META
     header = [
-        _image("lab_logo", 10, HEADER_TOP, LOGO_WIDTH, HEADER_RULE - HEADER_TOP, **every),
+        dict(_image("lab_logo", *LOGO_BOX, **every), pfasPlaceLeft=LOGO_PLACE[0]),
         # two fixed lines: a long name or address prints smaller, never over
         # the line under it
         _t("lab_name", LAB_LEFT, 9, LAB_RIGHT - LAB_LEFT, 7, 14, dynamicFontSize={"min": 9, "max": 14, "fit": "horizontal"},

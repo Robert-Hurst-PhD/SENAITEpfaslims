@@ -267,6 +267,11 @@ COLUMNS = "pfasColumns"
 # beside it moves left by one distance, so the leftmost takes the image's
 # place and the block keeps its own arrangement (compile_document).
 BESIDE = "pfasBeside"
+# An image drawn smaller than the place its header gives it (the header-logo
+# rule, doc_fields.header_logo_box) keeps that place's left edge here: the
+# fields beside it move to that edge, not to the smaller picture's, while the
+# image still lies between that edge and them (a logo moved elsewhere does not).
+PLACE_LEFT = "pfasPlaceLeft"
 
 # Field types the vendored bundle offers (tools/pdfme/entry.js).
 PLUGIN_TYPES = ("text", "multiVariableText", "image", "svg", "table", "line",
@@ -884,7 +889,8 @@ def _fit_unbroken(kind, template, inputs):
 def _close_empty_images(kind, template, inputs):
     """The fields marked BESIDE an image of this kind moved left, in place,
     when that image is bound to data and prints empty: each by the distance
-    from the image's left edge to the leftmost field beside it. A fixed
+    from the image's left edge (its place's, PLACE_LEFT, when it has one) to
+    the leftmost field beside it. A fixed
     image, a filled one, or one the template does not place moves nothing,
     and a field not marked never moves."""
     pics = images(kind)
@@ -898,7 +904,11 @@ def _close_empty_images(kind, template, inputs):
     for ref, fields in beside.items():
         if inputs.get(ref):
             continue
-        shift = min(f["position"]["x"] for f in fields) - placed[ref]["position"]["x"]
+        x, first = placed[ref]["position"]["x"], min(f["position"]["x"] for f in fields)
+        # the place counts while the image is still in it, left of its lines
+        place = placed[ref].get(PLACE_LEFT)
+        left = place if place is not None and place <= x < first else x
+        shift = first - left
         if shift <= 0:
             continue
         for f in fields:

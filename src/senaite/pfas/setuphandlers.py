@@ -563,6 +563,65 @@ def carry_over_extraction_design(portal):
                 logger.info("report tiers name the batch record where they named the extraction log")
 
 
+# who the install step's own changes to a design are stamped by
+INSTALLER = u"installer"
+
+
+def certificate_logo_rule(store, who, when):
+    """(store, ids): the Document Templates store with each certificate
+    design's draft drawn by the header-logo rule
+    (coa_document.header_logo_rule) and stamped as saved by `who` at
+    `when`, and the ids of the designs it changed. Revisions are never
+    touched: a certificate prints the revision it was issued from, and the
+    rule reaches certificates when a Manager issues the next
+    reporting-template revision. The input is not changed."""
+    import copy
+    from senaite.pfas import coa_document
+    out, ids = copy.deepcopy(store or {}), []
+    for tid, entry in sorted(out.items()):
+        if (entry or {}).get("kind") != "coa" or not entry.get("draft"):
+            continue
+        draft, changed = coa_document.header_logo_rule(entry["draft"])
+        if changed:
+            entry["draft"] = draft
+            entry["draft_by"], entry["draft_at"] = who, when
+            ids.append(tid)
+    return out, ids
+
+
+def logo_history(entry):
+    """What Configuration History records of a design when the install step
+    redraws its logo: the draft's logo fields and who saved the draft when."""
+    entry = entry or {}
+    keys = ("position", "width", "height", "pfasPlaceLeft")
+    logos = [dict((k, f.get(k)) for k in keys)
+             for page in (entry.get("draft") or {}).get("schemas") or []
+             for f in page or [] if f.get("name") == "lab_logo"]
+    return {"draft_logo": logos, "draft_by": entry.get("draft_by"),
+            "draft_at": entry.get("draft_at")}
+
+
+def apply_certificate_logo_rule(portal, now=None):
+    """Install step: the certificate design's draft takes the header-logo
+    rule, recorded in Configuration History and stamped as the installer's.
+    Idempotent: an install with nothing to change writes nothing."""
+    import datetime
+    from senaite.pfas import config_history
+    from senaite.pfas import document_templates as dt
+    when = now or datetime.datetime.utcnow().replace(microsecond=0).isoformat()
+    store = dt.load(portal)
+    out, changed = certificate_logo_rule(store, INSTALLER, when)
+    if changed:
+        for tid in changed:
+            config_history.track(
+                portal, "document_template", tid,
+                lambda tid=tid: logo_history(dt.load(portal).get(tid)),
+                label=store[tid].get("title") or tid, action=u"header-logo rule")
+        dt.save(portal, out)
+        logger.info("the certificate draft's logo is drawn by the header-logo rule: %s",
+                    ", ".join(changed))
+
+
 def _migrate_expiry_source(portal):
     """Each reagent lot saved before its expiry's source was kept is given
     one (reagents.migrate_expiry_source); a lot that has one is left, so
@@ -686,6 +745,12 @@ def post_install(context):
         carry_over_extraction_design(portal)
     except Exception as exc:
         logger.error("Extraction log design not carried over: %s", exc)
+
+    # ── The certificate's header logo: the one header-logo rule ──────────
+    try:
+        apply_certificate_logo_rule(portal)
+    except Exception as exc:
+        logger.error("Certificate header logo not updated: %s", exc)
 
     # ── The sample's Manage Analyses tab: the site manager only ──────────
     try:

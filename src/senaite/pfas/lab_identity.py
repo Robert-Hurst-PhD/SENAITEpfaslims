@@ -78,19 +78,50 @@ def _address(raw):
     return dict((k, _text(raw.get(k))) for k in ADDRESS_KEYS)
 
 
-def _print_address(lab):
-    """Core's print lines; when core prints none (it needs a city), the
-    filled subfields of the postal address, else of the physical one, so an
-    address without a city still prints."""
-    lines = [_text(line).strip() for line in (lab.getPrintAddress() or [])]
-    printed = u", ".join(line for line in lines if line)
+# the countries whose addresses are written "street, city, ST postal", the
+# country left out: an address there prints in that order. Matched on the
+# letters of the Laboratory's own Country field, whatever its case, spaces or
+# full stops: the English name, the official name, or the ISO code
+STATE_AFTER_CITY = frozenset((
+    u"unitedstates", u"unitedstatesofamerica", u"us", u"usa",
+    u"canada", u"ca", u"can"))
+
+
+def _letters(text):
+    return u"".join(c for c in _text(text).lower() if c.isalnum())
+
+
+def print_line(addresses, core_lines):
+    """The laboratory's address on one line. `addresses` are the record's in
+    core's order (postal, physical, billing); `core_lines` what core prints
+    for them (Organisation.getPrintAddress: the first address with a city,
+    as street, "city postal", "state country").
+
+    When that address's country writes "street, city, ST postal"
+    (STATE_AFTER_CITY), it prints so, without the country. Any other
+    country, or none, prints core's lines. When core prints none (it needs a
+    city), the filled subfields of the postal address, else of the physical
+    one, so an address without a city still prints."""
+    printing = next((a for a in addresses if (a or {}).get("city")), None)
+    if printing is not None and _letters(printing.get("country")) in STATE_AFTER_CITY:
+        part = lambda k: _text(printing.get(k)).strip()               # noqa: E731
+        region = u" ".join(p for p in (part("state"), part("zip")) if p)
+        return u", ".join(p for p in (part("address"), part("city"), region) if p)
+    printed = u", ".join(line for line in (_text(x).strip() for x in core_lines or []) if line)
     if printed:
         return printed
-    for raw in (lab.getPostalAddress(), lab.getPhysicalAddress()):
+    for raw in list(addresses)[:2]:
         parts = [_text((raw or {}).get(k)).strip() for k in ADDRESS_KEYS]
         if any(parts):
             return u", ".join(p for p in parts if p)
     return u""
+
+
+def _print_address(lab):
+    """The Laboratory's address as it prints (print_line)."""
+    billing = getattr(lab, "getBillingAddress", None)
+    addresses = [lab.getPostalAddress(), lab.getPhysicalAddress(), billing() if billing else {}]
+    return print_line(addresses, lab.getPrintAddress())
 
 
 def _logo_raw():
