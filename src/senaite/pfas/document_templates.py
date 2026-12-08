@@ -250,7 +250,7 @@ KINDS = {
     "settings_report": _report_kind(
         "Settings Report", "settings-report", _rep.SETTINGS_FIELDS, _rep.SETTINGS_TABLES,
         _rep.SETTINGS_ORDER, _rep.SETTINGS_REQUIRED, ("methods", "unread_switches", "stale", "value_sources"),
-        _rep.SETTINGS_GROUPS, controlled=True),
+        _rep.SETTINGS_GROUPS, _df.LAB_IMAGES, controlled=True),
 }
 KINDS["settings_report"]["expected"] = _rep.SETTINGS_EXPECTED
 # tables the batch record gained after designs were issued: a design issued

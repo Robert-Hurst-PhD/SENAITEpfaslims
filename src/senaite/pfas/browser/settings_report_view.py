@@ -184,8 +184,10 @@ class PFASSettingsReportView(ViewHelpers, BrowserView):
         c = self._control()
         cells = [(u"Document", c["doc_id"]), (u"Revision", c["revision"]),
                  (u"Generated", c["generated"]), (u"Configuration", c["fingerprint"])]
-        return print_doc.head_html(print_doc.print_settings(self.context),
-                                   c["doc_id"], cells)
+        from senaite.pfas.browser.coa_document import _logo_uri
+        ps = print_doc.print_settings(self.context)
+        # WeasyPrint draws it from a string, without the site: the logo is its picture
+        return print_doc.head_html(ps, c["doc_id"], cells, logo=_logo_uri(ps))
 
     def method_id(self):
         return (self.request.form.get("method_id") or "").strip()
@@ -376,6 +378,10 @@ class PFASSettingsReportView(ViewHelpers, BrowserView):
         from senaite.pfas import report_documents as rd
         from senaite.pfas.browser.report_designs import designed_pdf, issued_design
         data = rd.settings_data(self.report())
+        # the laboratory as every record prints it: its logo, name, address
+        # line, phone and e-mail (doc_people._lab)
+        from senaite.pfas.browser.doc_people import _lab
+        data.update(_lab())
         design = issued_design("settings_report")
         if design is not None:
             # a heading prints only with something under it

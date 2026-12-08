@@ -7,9 +7,14 @@
                record's field QC, custody transfers and receipt block.
                Layout after NMED SOP-01-ECP-2025 and EPA SOP COC-01-08.
     sop_cover  Controlled document cover: the title page (title, ID, revision,
-               effective date, approval table, revision history) and the
-               "ID / Rev / Date / Page x of y" header on every page, after EPA
-               QA/G-6 (EPA/600/B-07/001) §2.5 and §3.1.
+               effective date, approval table, revision history), after EPA
+               QA/G-6 (EPA/600/B-07/001) §3.1. The §2.5 control block (ID,
+               revision, date, page x of y) is split: ID, revision and date in
+               the header's right-hand column, the document line and "Page x
+               of y" at the foot of every page.
+
+Both carry the header and foot every printed lab document shares
+(doc_fields.lab_header and the functions beside it).
 
 Fields, tables, designer categories, starting layouts and the data builders
 for both. Examples are DEMO. Pure: Python 2.7 and 3.
@@ -129,31 +134,52 @@ COC_GROUPS = _df.grouped(COC_FIELDS + _df.LAB_FIELDS, dict(
         ("transcription", _df.DOCUMENT)]))
 
 
+# how far the cover's title page moved up when the laboratory block above it
+# went into the shared header (mm)
+SOP_LIFT = 37.0
+# the custody documents' foot: the document's own number at the right, over
+# the page number
+FOOT_ID = "footer_id"
+# the top of that line above the page's bottom edge, level with the control
+# block's first line (report_documents.control_foot)
+FOOT_LINE = 16.5
+
+
+def coc_header(width):
+    """The CoC's header on every page: the shared laboratory header, and in
+    its right-hand column the title, the CoC number and its barcode."""
+    right = width - 10.0
+    out = _df.lab_header() + [_df.header_title("Chain of Custody", width)]
+    out += _df.header_value("label_coc_id", "CoC number", "coc_id", _df.HEADER_META, width)
+    out += [dict({"name": "coc_id (2)", "type": "code128",
+                  "position": {"x": right - 45, "y": _df.HEADER_META + _df.HEADER_LINE},
+                  "width": 45, "height": 6, "content": ""}, **_df.EVERY),
+            _df.header_rule(width)]
+    return out
+
+
+def coc_footer(width, height):
+    """The CoC's foot on every page: a rule, the document control block at
+    the left, the CoC number over the page number at the right."""
+    right = width - 10.0
+    return ([_df.footer_rule(width, height)] + _rep.control_foot((_rep.CONTROL_FIELD[0],), width, height) +
+            [_df.footer_words(FOOT_ID, "CoC number {coc_id}", ["coc_id"], right - 50, height - FOOT_LINE, 50, h=4.5),
+             _df.page_number(right - 50, height - 12, 50)])
+
+
 def coc_starter(width=210.0, height=297.0):
-    """A one-shipment CoC: laboratory and CoC number on every page, the
-    client block, the samples table, field QC, custody transfers, the receipt
-    block and blank signature lines (wet ink at each handoff)."""
-    every = {"pfasEveryPage": True}
+    """A one-shipment CoC: the shared header with the CoC number on every
+    page, the client block, the samples table, field QC, custody transfers,
+    the receipt block and blank signature lines (wet ink at each handoff),
+    and the foot of every page."""
     right, wide = width - 10.0, width - 20.0
-    out = [
-        _image("lab_logo", 10, 8, 24, 14, **every),
-        _t("lab_name", 37, 8, 90, 6, 12, **every),
-        _t("lab_address", 37, 14, 90, 4.5, 7, **every),
-        _t("lab_phone", 37, 18.5, 40, 4.5, 7, **every),
-        _t("lab_email", 78, 18.5, 49, 4.5, 7, **every),
-        _fixed("title", "Chain of Custody", right - 70, 8, 70, 7, 13, "right", **every),
-        _fixed("label_coc_id", "CoC number", right - 70, 16, 25, 5, **every),
-        _t("coc_id", right - 45, 16, 45, 5, 9, "right", **every),
-        dict({"name": "coc_id (2)", "type": "code128", "position": {"x": right - 45, "y": 21},
-              "width": 45, "height": 6, "content": ""}, **every),
-        _rule("header_rule", 10, 28, wide, **every),
-    ]
+    out = coc_header(width)
     pairs = [("Client", "client", "Project", "project"),
              ("Contact", "contact", "Project number", "project_number"),
              ("Phone", "contact_phone", "Sampled by", "sampler"),
              ("Email", "contact_email", "Carrier", "carrier"),
              ("Custody seals", "custody_seals", "Tracking number", "tracking")]
-    y = 31.0
+    y = _df.CONTENT_TOP
     for i, (l1, k1, l2, k2) in enumerate(pairs):
         yy = y + i * 5.5
         out += [_fixed("label_" + k1, l1, 10, yy, 25, 5), _fit(k1, 35, yy, 65, 5),
@@ -191,11 +217,67 @@ def coc_starter(width=210.0, height=297.0):
         x = 10 + i * (wide / 2.0)
         out += [_rule("sign_line_%d" % i, x, y + 8, wide / 2.0 - 8),
                 _fixed("label_sign_%d" % i, who, x, y + 9, wide / 2.0 - 8, 4.5, 7)]
-    out += _rep.control_foot((_rep.CONTROL_FIELD[0],), width, height)
-    out.append(dict(_fixed("pager", "Page {currentPage} of {totalPages}", right - 50,
-                           height - 12, 50, 5, 7, "right"), **every))
-    return {"basePdf": {"width": width, "height": height, "padding": [31, 10, 18, 10]},
+    out += coc_footer(width, height)
+    return {"basePdf": {"width": width, "height": height, "padding": [_df.CONTENT_TOP, 10, 18, 10]},
             "schemas": [out]}
+
+
+# ── a stored design takes the shared header once ──────────────────────────
+#
+# A CoC or cover design drawn from the starting layout before the shared
+# header still has that layout's header where it put it. The install step
+# redraws it (setuphandlers.apply_design_header_rule, doc_fields.redraw_header):
+# only when every field of the old header is still in its old box, once (the
+# new header is in other boxes), and never in an issued revision.
+
+def old_coc_header(width):
+    """{field: (x, y, width, height)} of the CoC's header before the shared
+    one, at a page `width` wide."""
+    right, wide = width - 10.0, width - 20.0
+    return {"lab_logo": (10, 8, 24, 14), "lab_name": (37, 8, 90, 6), "lab_address": (37, 14, 90, 4.5),
+            "lab_phone": (37, 18.5, 40, 4.5), "lab_email": (78, 18.5, 49, 4.5),
+            "title": (right - 70, 8, 70, 7), "label_coc_id": (right - 70, 16, 25, 5),
+            "coc_id": (right - 45, 16, 45, 5), "coc_id (2)": (right - 45, 21, 45, 6),
+            "header_rule": (10, 28, wide, 0.3)}
+
+
+def old_sop_header(width):
+    """{field: (x, y, width, height)} of the cover's header before the shared
+    one, with the laboratory block it printed on the title page."""
+    right, wide = width - 10.0, width - 20.0
+    return {"label_h_id": (right - 62, 8, 22, 4.5), "doc_id": (right - 40, 8, 40, 4.5),
+            "label_h_rev": (right - 62, 12.5, 22, 4.5), "revision": (right - 40, 12.5, 40, 4.5),
+            "label_h_date": (right - 62, 17, 22, 4.5), "effective": (right - 40, 17, 40, 4.5),
+            "pager": (right - 62, 21.5, 62, 4.5), "header_rule": (10, 27, wide, 0.3),
+            "lab_logo": (10, 34, 30, 18), "lab_name": (10, 54, wide, 7), "lab_address": (10, 61, wide, 5)}
+
+
+# where the content started under the old headers
+OLD_COC_TOP = 31.0
+OLD_SOP_TOP = 30.0
+
+
+def coc_header_rule(template):
+    """(template, changed): a stored CoC design whose header is still the
+    old starting layout's, with the shared header and foot; its content moves
+    down under the new rule."""
+    width, height = _df.template_size(template)
+    if width is None:
+        return template, False
+    return _df.redraw_header(template, old_coc_header(width), coc_header(width), coc_footer(width, height),
+                             _df.CONTENT_TOP - OLD_COC_TOP)
+
+
+def sop_header_rule(template):
+    """(template, changed): a stored cover design whose header and title-page
+    laboratory block are still the old starting layout's, with the shared
+    header and foot; the title page's other fields move up by SOP_LIFT, into
+    the room the laboratory block left."""
+    width, height = _df.template_size(template)
+    if width is None:
+        return template, False
+    return _df.redraw_header(template, old_sop_header(width), sop_header(width), sop_footer(width, height),
+                             -SOP_LIFT)
 
 
 def _yes(v):
@@ -267,6 +349,9 @@ SOP_FIELDS = [
     ("scope", "Scope", "DEMO: what this procedure covers"),
     ("controlled_copy", "Controlled copy number", "DEMO-CC-1"),
     ("printed", "Printed", "2026-10-06 10:00 UTC"),
+    # the document and its revision at the foot of every page; no "Rev"
+    # while it has no revision (print_doc.doc_line)
+    ("doc_line", "Document and revision", "SOP-DEMO-001 Rev 1"),
 ]
 SOP_TABLES = {
     "approvals": [("role", "Role", "Approved by"), ("name", "Name", "AN1"),
@@ -282,39 +367,52 @@ SOP_GROUPS = _df.grouped(SOP_FIELDS + _df.LAB_FIELDS, dict(
     [(k, _df.DOCUMENT) for k, _t2, _e in SOP_FIELDS]))
 
 
+def sop_header(width):
+    """The cover's header on every page: the shared laboratory header, and
+    in its right-hand column the G6 §2.5 control block (document, revision,
+    effective date)."""
+    meta, line = _df.HEADER_META, _df.HEADER_LINE
+    out = _df.lab_header()
+    for i, (label_name, label, key) in enumerate((("label_h_id", "Document", "doc_id"),
+                                                  ("label_h_rev", "Rev.", "revision"),
+                                                  ("label_h_date", "Date", "effective"))):
+        out += _df.header_value(label_name, label, key, meta + (i - 1) * line, width)
+    return out + [_df.header_rule(width)]
+
+
+def sop_footer(width, height):
+    """The cover's foot on every page: a rule, when it was printed at the
+    left, the document and its revision over the page number at the right."""
+    right = width - 10.0
+    return [_df.footer_rule(width, height),
+            _fixed("label_printed", "Printed", 10, height - 12, 20, 4.5, 7, **_df.EVERY),
+            _t("printed", 30, height - 12, 60, 4.5, 7, **_df.EVERY),
+            _df.footer_words(FOOT_ID, "{doc_line}", ["doc_line"], right - 62, height - FOOT_LINE, 62, h=4.5),
+            _df.page_number(right - 62, height - 12, 62)]
+
+
 def sop_starter(width=210.0, height=297.0):
-    """G6 §3.1 title page, and the §2.5 control block (ID, revision, date,
-    page x of y) top right on every page."""
-    every = {"pfasEveryPage": True}
-    right, wide = width - 10.0, width - 20.0
-    out = [
-        _fixed("label_h_id", "Document", right - 62, 8, 22, 4.5, 7, **every),
-        _t("doc_id", right - 40, 8, 40, 4.5, 7, "right", **every),
-        _fixed("label_h_rev", "Rev.", right - 62, 12.5, 22, 4.5, 7, **every),
-        _t("revision", right - 40, 12.5, 40, 4.5, 7, "right", **every),
-        _fixed("label_h_date", "Date", right - 62, 17, 22, 4.5, 7, **every),
-        _t("effective", right - 40, 17, 40, 4.5, 7, "right", **every),
-        dict(_fixed("pager", "Page {currentPage} of {totalPages}", right - 62, 21.5, 62, 4.5,
-                    7, "right"), **every),
-        _rule("header_rule", 10, 27, wide, **every),
-        _image("lab_logo", 10, 34, 30, 18),
-        _t("lab_name", 10, 54, wide, 7, 12),
-        _t("lab_address", 10, 61, wide, 5, 8),
-        _t("doc_type", 10, 78, wide, 6, 10),
-        _fit("doc_title", 10, 84, wide, 14, 18, 11),
-        _fixed("label_method", "Method", 10, 100, 30, 5), _fit("method", 40, 100, wide - 30, 5),
-        _fixed("label_status", "Status", 10, 105.5, 30, 5), _fit("status", 40, 105.5, wide - 30, 5),
-        _fixed("label_cc", "Controlled copy", 10, 111, 30, 5), _fit("controlled_copy", 40, 111, wide - 30, 5),
-        _fixed("label_scope", "Scope", 10, 119, 30, 5),
-        _t("scope", 10, 124, wide, 5, 8, overflow="expand"),
-        _fixed("heading_approvals", "Approval", 10, 136, wide, 5, 9),
-        _table("approvals", SOP_TABLES["approvals"], 10, 142, wide, [25, 30, 20, 25], 7),
-        _fixed("heading_history", "Revision history", 10, 166, wide, 5, 9),
-        _table("history", SOP_TABLES["history"], 10, 172, wide, [12, 18, 18, 52], 7),
-        _fixed("label_printed", "Printed", 10, height - 12, 20, 4.5, 7, **every),
-        _t("printed", 30, height - 12, 60, 4.5, 7, **every),
-    ]
-    return {"basePdf": {"width": width, "height": height, "padding": [30, 10, 18, 10]},
+    """G6 §3.1 title page under the shared header, whose right-hand column
+    is the §2.5 control block (ID, revision, date) on every page; the page
+    number at the foot of every page."""
+    wide = width - 20.0
+    # the title page sits under the header, as high as the laboratory block it
+    # held before the header carried the laboratory
+    lift = SOP_LIFT
+    out = sop_header(width) + [
+        _t("doc_type", 10, 78 - lift, wide, 6, 10),
+        _fit("doc_title", 10, 84 - lift, wide, 14, 18, 11),
+        _fixed("label_method", "Method", 10, 100 - lift, 30, 5), _fit("method", 40, 100 - lift, wide - 30, 5),
+        _fixed("label_status", "Status", 10, 105.5 - lift, 30, 5), _fit("status", 40, 105.5 - lift, wide - 30, 5),
+        _fixed("label_cc", "Controlled copy", 10, 111 - lift, 30, 5), _fit("controlled_copy", 40, 111 - lift, wide - 30, 5),
+        _fixed("label_scope", "Scope", 10, 119 - lift, 30, 5),
+        _t("scope", 10, 124 - lift, wide, 5, 8, overflow="expand"),
+        _fixed("heading_approvals", "Approval", 10, 136 - lift, wide, 5, 9),
+        _table("approvals", SOP_TABLES["approvals"], 10, 142 - lift, wide, [25, 30, 20, 25], 7),
+        _fixed("heading_history", "Revision history", 10, 166 - lift, wide, 5, 9),
+        _table("history", SOP_TABLES["history"], 10, 172 - lift, wide, [12, 18, 18, 52], 7),
+    ] + sop_footer(width, height)
+    return {"basePdf": {"width": width, "height": height, "padding": [_df.CONTENT_TOP, 10, 18, 10]},
             "schemas": [out]}
 
 
@@ -349,6 +447,7 @@ def sop_data(entry, revisions, lab, printed, names=None):
         "status": _s(cur.get("status")).capitalize(),
         "scope": _s(entry.get("description")),
         "controlled_copy": "", "printed": _s(printed),
+        "doc_line": _pd.doc_line(entry.get("sop_id"), cur.get("rev_num")),
         "approvals": approvals,
         "history": [{"revision": _s(r.get("rev_num")),
                      "date": day(r.get("activated_at") or r.get("uploaded_at")),

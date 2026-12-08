@@ -58,13 +58,14 @@
 .pd .pd-box { border: 1px solid var(--s-border); border-radius: 6px; padding: 6px 10px; margin: 0 0 10px; }
 .pd .btn-sm, .pd .btn-help, .pd .no-print { display: none; }
 
-/* the lab header: the mint rule */
-.pd table.pd-lab { border-bottom: 3px solid var(--s-primary); margin: 0 0 12px; }
+/* the lab header, the certificate's (doc_fields.lab_header): the logo in a
+   40 mm place, two thirds of it and centred on the row (doc_fields.LOGO_BOX,
+   tests/test_print_headers.py), the lines 3 mm beside it, the brand rule under
+   them; with no logo the lines start at the margin */
+.pd table.pd-lab { border-bottom: 3px solid var(--s-primary-dk); margin: 0 0 12px; }
 .pd table.pd-lab td { padding: 0 0 10px; vertical-align: middle; border: 0; }
-.pd-mark { display: inline-block; width: 36px; height: 36px; line-height: 36px; text-align: center;
-           border-radius: 8px; background: var(--s-primary-dk); color: var(--on-accent);
-           font-family: var(--font-heading); font-weight: 800; font-size: 16px; }
-.pd-logo { max-height: 40px; }
+.pd table.pd-lab td.pd-lab-logo { width: 40mm; padding-right: 3mm; text-align: center; }
+.pd-logo { max-width: 26.67mm; max-height: 16.73mm; }
 .pd-lab-name { font-family: var(--font-heading); font-weight: 700; font-size: 16px; line-height: 20px; }
 .pd-lab-sub { color: var(--s-secondary); font-size: 11px; line-height: 15px; }
 

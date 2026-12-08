@@ -1227,9 +1227,12 @@ textarea.pfas-fill.is-sm { font-size: var(--fs-sm); }
   padding: 14px 16px; margin: 18px 0; background: var(--surface); max-width: 720px; }
 .pfas-print-preview-label { margin-bottom: var(--sp-2); font-size: var(--fs-xs); font-weight: var(--fw-heading);
   letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
-.pfas-print-head { display: flex; gap: 14px; align-items: center; padding-bottom: var(--sp-2);
-  border-bottom: 2px solid var(--text); }
+.pfas-print-head { display: flex; gap: 3mm; align-items: center; padding-bottom: var(--sp-2);
+  border-bottom: 3px solid var(--s-primary-dk); }
 .pfas-print-logo { max-height: 46px; }
+/* the printed header's logo: two thirds of a 40 mm place, centred in it (doc_fields.LOGO_BOX) */
+.pfas-print-head .pfas-print-logo { width: 26.67mm; height: 16.73mm; max-height: none; margin: 0 6.67mm;
+  object-fit: contain; }
 .pfas-print-lab { font-size: var(--fs-lg); font-weight: var(--fw-heading); color: var(--text); }
 .pfas-print-line { font-size: var(--fs-xs); color: var(--text-muted); }
 .pfas-boxed { border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); margin-bottom: 14px; }

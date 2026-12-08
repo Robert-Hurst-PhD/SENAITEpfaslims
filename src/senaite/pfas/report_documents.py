@@ -1241,6 +1241,7 @@ SETTINGS_FIELDS = [
     ("stale", "Project specs out of date", ""),
     ("lab_name", "Laboratory", "DEMO Laboratory"),
     ("lab_address", "Address", "1 Example Road, Example Town"),
+    ("lab_logo", "Logo", ""), ("lab_phone", "Phone", "000-000-0000"), ("lab_email", "Email", "lab@example.org"),
     # the Help entry the on-screen report points to, as its address: no
     # value names its source, the entry lists them
     ("value_sources", "Where the values come from",
@@ -1256,7 +1257,8 @@ SETTINGS_EXPECTED = ("value_sources",)
 SETTINGS_OMIT_EMPTY = ("unread_switches", "stale")
 SETTINGS_GROUPS = _df.grouped(SETTINGS_FIELDS, {
     "value_sources": _df.DOCUMENT,
-    "lab_name": _df.LAB, "lab_address": _df.LAB, "control": _df.DOCUMENT,
+    "lab_name": _df.LAB, "lab_address": _df.LAB, "lab_logo": _df.LAB, "lab_phone": _df.LAB,
+    "lab_email": _df.LAB, "control": _df.DOCUMENT,
     "title": _df.DOCUMENT, "revision_label": _df.DOCUMENT, "generated": _df.DOCUMENT,
     "user": _df.PREPARER, "fingerprint": _df.DOCUMENT, "methods": _df.ANALYSIS,
     "unread_switches": _df.QC, "stale": _df.QC})
@@ -1408,6 +1410,8 @@ def settings_data(report):
 
 # the smallest text a record prints: its tables and its foot lines
 MIN_PT = 7.0
+# the rule under a controlled record's own fields, below the shared header
+IDENTITY_RULE = "identity_rule"
 
 
 def control_foot(keys, width, height):
@@ -1422,31 +1426,34 @@ def starter(title, fields, tables, order, long_fields=(), width=210.0, height=29
             foot=()):
     """Title and the identity fields on every page, then each paragraph and
     each table under its heading, page numbers in the footer. Everything a
-    design must show is placed; the lab rearranges it. `banner`: fields
-    printed on one line under the title (the laboratory's name and
-    address); `foot`: fields printed at the foot of every page, left of the
+    design must show is placed; the lab rearranges it. `banner`: the
+    laboratory's fields of a controlled record, which then prints the shared
+    header (doc_fields.lab_header: the logo, the laboratory's name, address
+    line, phone and e-mail, the record's title at the right) and a rule over
+    its foot; `foot`: fields printed at the foot of every page, left of the
     page number (the document control block)."""
     every = {"pfasEveryPage": True}
     wide = width - 20.0
-    out = [dict(_text("doc_title", 10, 10, wide, 7, 13, readOnly=True, content=title), **every)]
-    short = [f for f in fields if f[0] not in long_fields and f[0] not in banner and f[0] not in foot]
-    y = 18.0
     if banner:
-        # the first a third of the line, the rest shares what is left
-        first, rest = wide / 3.0, (wide - wide / 3.0) / max(len(banner) - 1, 1)
-        x = 10.0
-        for i, key in enumerate(banner):
-            w = first if i == 0 else rest
-            out.append(dict(_text(key, x, y, w - 2, 4.5, MIN_PT), **every))
-            x += w
-        y += 5.5
+        # a controlled record: the header every printed lab document shares,
+        # the laboratory beside its logo and the record's title at the right
+        out = _df.lab_header() + [_df.header_title(title, width, name="doc_title"), _df.header_rule(width)]
+        y = _df.CONTENT_TOP
+    else:
+        out = [dict(_text("doc_title", 10, 10, wide, 7, 13, readOnly=True, content=title), **every)]
+        y = 18.0
+    placed = set(f["name"] for f in out)
+    short = [f for f in fields if f[0] not in long_fields and f[0] not in banner and f[0] not in foot
+             and f[0] not in placed]
     for i, (key, label, _e) in enumerate(short):
         col, row = i % 2, i // 2
         x = 10 + col * (wide / 2.0)
         out.append(dict(_text("label_" + key, x, y + row * 5, 32, 4.5, 7, readOnly=True, content=label), **every))
         out.append(dict(_text(key, x + 33, y + row * 5, wide / 2.0 - 35, 4.5, 7), **every))
     top = y + ((len(short) + 1) // 2) * 5 + 4
-    out.append(dict({"name": "header_rule", "type": "line", "position": {"x": 10, "y": top - 2},
+    # the rule under the record's own fields (under the title, without the shared header)
+    out.append(dict({"name": IDENTITY_RULE if banner else "header_rule", "type": "line",
+                     "position": {"x": 10, "y": top - 2},
                      "width": wide, "height": 0.3, "readOnly": True, "color": _P["s-body"]}, **every))
     pages = [out]
     page = out
@@ -1486,11 +1493,47 @@ def starter(title, fields, tables, order, long_fields=(), width=210.0, height=29
                                    "borderWidth": {"top": 0, "right": 0, "bottom": 0.1, "left": 0},
                                    "padding": {"top": 0.8, "right": 1, "bottom": 0.8, "left": 1}}})
         y += 22
+    if banner:
+        out.append(_df.footer_rule(width, height))
     out += control_foot(foot, width, height)
     out.append(dict(_text("pager", width - 60, height - 12, 50, 5, 7, "right", readOnly=True,
                           content="Page {currentPage} of {totalPages}"), **every))
     return {"basePdf": {"width": width, "height": height, "padding": [top + 2, 10, 18, 10]},
             "schemas": pages}
+
+
+# ── a stored record design takes the shared header once ───────────────────
+#
+# A controlled record designed before the shared header has the starting
+# layout's title and its one-line banner where the layout put them; the
+# install step redraws it (setuphandlers.apply_design_header_rule,
+# doc_fields.redraw_header), once, never in an issued revision.
+
+# where the record's own fields started under the old title and banner
+OLD_RECORD_TOP = 23.5
+
+
+def old_record_header(width):
+    """{field: (x, y, width, height)} of a controlled record's title and
+    banner before the shared header, at a page `width` wide."""
+    wide = width - 20.0
+    first = wide / 3.0
+    return {"doc_title": (10, 10, wide, 7), "lab_name": (10, 18.0, first - 2, 4.5),
+            "lab_address": (10 + first, 18.0, wide - first - 2, 4.5)}
+
+
+def record_header_rule(template, title):
+    """(template, changed): a stored controlled-record design whose title and
+    banner are still the old starting layout's, with the shared header (its
+    title `title`) and a rule over its foot. Everything else moves down
+    under the header; its own rule keeps its place under its fields, as
+    IDENTITY_RULE. Refused when a field would then run into the foot."""
+    width, height = _df.template_size(template)
+    if width is None:
+        return template, False
+    head = _df.lab_header() + [_df.header_title(title, width, name="doc_title"), _df.header_rule(width)]
+    return _df.redraw_header(template, old_record_header(width), head, [_df.footer_rule(width, height)],
+                             _df.CONTENT_TOP - OLD_RECORD_TOP, renames={"header_rule": IDENTITY_RULE})
 
 
 _text = _df.text_field

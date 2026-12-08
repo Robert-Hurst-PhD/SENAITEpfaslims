@@ -48,7 +48,7 @@
     <ul tal:condition="view/differences">
       <li tal:repeat="d view/differences" tal:content="d">Recovery tiers: tier1 min 70</li>
     </ul>
-    <p class="form-note" tal:condition="not:view/differences">None for this scope: the project runs to the method.</p>
+    <p class="form-note" tal:condition="not:view/differences">This project has no differences from its methods.</p>
     <div class="alert alert-error" tal:repeat="s view/stale" tal:content="s">stale</div>
     <div class="alert alert-info" tal:repeat="n view/needs" tal:content="n">PFXX needs an RL</div>
 

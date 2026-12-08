@@ -758,8 +758,8 @@ RESULT_HEADING = "Result {result_unit}"
 # and bold, the sample IDs large, the brand colour on the title, the labels,
 # the rules and the method band (a client's black-and-white certificate is
 # the same layout recoloured: document_templates.monochrome)
-BOLD = "Nunito Sans Bold"
-HEAVY = "Nunito ExtraBold"
+BOLD = _df.BOLD
+HEAVY = _df.HEAVY
 VALUE = "Nunito Sans SemiBold"
 
 
@@ -785,25 +785,13 @@ def _rule(name, x, y, w, colour, weight=0.2, **kw):
 FOOT_REVISION = "footer_revision"
 FOOT_REVISION_TEXT = "Template revision {template_rev}"
 
-# the header: one line pitch for the laboratory's lines and the report's,
-# the rule under them, and where the content starts below it (mm)
-HEADER_LINE = 4.2
-HEADER_META = 16.0
-HEADER_RULE = 29.6
-# the header block starts at its topmost line; the logo's place spans from
-# here to the rule, and the laboratory's lines sit beside it
-HEADER_TOP = 4.5
-LOGO_WIDTH = 40.0
-LAB_LEFT = 10.0 + LOGO_WIDTH + 3.0
-# the header row: the laboratory's lines and the report's, from the name's
-# top to the last line's foot
-HEADER_ROW = (9.0, HEADER_META + 2 * HEADER_LINE)
-# the logo's place (x, y, width, height), and the logo drawn in it by the one
-# header-logo rule (doc_fields.header_logo_box)
-LOGO_PLACE = (10.0, HEADER_TOP, LOGO_WIDTH, HEADER_RULE - HEADER_TOP)
-LOGO_BOX = _df.header_logo_box(*(LOGO_PLACE + HEADER_ROW))
-LAB_RIGHT = 119.0
-CONTENT_TOP = 32.6
+# the header and the foot of the page are the ones every printed lab
+# document shares (doc_fields: lab_header, header_title, header_value,
+# header_rule); the names below are theirs
+HEADER_LINE, HEADER_META, HEADER_RULE = _df.HEADER_LINE, _df.HEADER_META, _df.HEADER_RULE
+HEADER_TOP, LOGO_WIDTH, LAB_LEFT, LAB_RIGHT = _df.HEADER_TOP, _df.LOGO_WIDTH, _df.LAB_LEFT, _df.LAB_RIGHT
+HEADER_ROW, LOGO_PLACE, LOGO_BOX = _df.HEADER_ROW, _df.LOGO_PLACE, _df.LOGO_BOX
+CONTENT_TOP = _df.CONTENT_TOP
 # a table row's padding above and below its text (mm) and its line height
 ROW_PAD = 1.7
 ROW_LINE_HEIGHT = 1.15
@@ -854,30 +842,17 @@ def starter(width=210.0, height=297.0):
     every = {"pfasEveryPage": True}
     right = width - 10.0
     wide = width - 20.0
-    # the laboratory block sits beside its logo; with no logo it moves
-    # left into the logo's place (document_templates.BESIDE)
-    lab = dict(every, pfasBeside="lab_logo")
     line, meta = HEADER_LINE, HEADER_META
-    header = [
-        dict(_image("lab_logo", *LOGO_BOX, **every), pfasPlaceLeft=LOGO_PLACE[0]),
-        # two fixed lines: a long name or address prints smaller, never over
-        # the line under it
-        _t("lab_name", LAB_LEFT, 9, LAB_RIGHT - LAB_LEFT, 7, 14, dynamicFontSize={"min": 9, "max": 14, "fit": "horizontal"},
-           fontName=HEAVY, **lab),
-        _t("lab_address", LAB_LEFT, meta, LAB_RIGHT - LAB_LEFT, line, 7.5,
-           dynamicFontSize={"min": 6, "max": 7.5, "fit": "horizontal"}, **lab),
-        _t("lab_phone", LAB_LEFT, meta + line, 30, line, 7.5, **lab),
-        _t("lab_email", LAB_LEFT + 30, meta + line, LAB_RIGHT - LAB_LEFT - 30, line, 7.5, **lab),
+    # the shared header: the laboratory beside its logo at the left (with no
+    # logo it moves left into the logo's place), the report's own column at
+    # the right
+    header = _df.lab_header(smallest=6) + [
         # INTERIM on an interim certificate, on every page above the title
         _t("issue_mark", right - 76, HEADER_TOP, 76, 5, 10, "right", fontName=HEAVY, **every),
-        _fixed("title", "Certificate of Analysis", right - 76, 9.5, 76, 6.5, 14, "right",
-               fontName=HEAVY, fontColor=_P["s-primary-dk"], **every),
-        _fixed("label_report", "Report", right - 76, meta, 25, line, **every),
-        _t("report_id", right - 51, meta, 51, line, 9, "right", fontName=BOLD, **every),
-        _fixed("label_issued", "Issued", right - 76, meta + line, 25, line, **every),
-        _t("issued", right - 51, meta + line, 51, line, 9, "right", fontName=BOLD, **every),
-        _rule("header_rule", 10, HEADER_RULE, wide, _P["s-primary-dk"], 0.8, **every),
-    ]
+        _df.header_title("Certificate of Analysis", width)]
+    header += _df.header_value("label_report", "Report", "report_id", meta, width)
+    header += _df.header_value("label_issued", "Issued", "issued", meta + line, width)
+    header.append(_df.header_rule(width))
     half = wide / 2.0
     quarter = wide / 4.0
     # the two sample IDs, large, on a tint between two rules; the rule under
@@ -1008,14 +983,12 @@ def starter(width=210.0, height=297.0):
     # left, the page number in the centre, the template revision it
     # is drawn from on the right
     third = wide / 3.0
+    foot = height - _df.FOOT_TOP
     footer = [
-        _rule("footer_rule", 10, height - 17, wide, _P["s-input-border"], 0.3, **every),
-        _t("lab_accreditation", 10, height - 15, third, 7, 7, **every),
-        _fixed("pager", "Page {currentPage} of {totalPages}", 10 + third, height - 15, third, 5, 7,
-               "center", **every),
-        dict(_t(FOOT_REVISION, right - third, height - 15, third, 5, 7, "right", **every),
-             type="multiVariableText", text=FOOT_REVISION_TEXT,
-             variables=["template_rev"], content="{}"),
+        _df.footer_rule(width, height),
+        _t("lab_accreditation", 10, foot, third, 7, 7, **every),
+        _df.page_number(10 + third, foot, third, "center"),
+        _df.footer_words(FOOT_REVISION, FOOT_REVISION_TEXT, ["template_rev"], right - third, foot, third),
     ]
     return {"basePdf": {"width": width, "height": height, "padding": [CONTENT_TOP, 10, 20, 10]},
             "schemas": [header + block + [table] + flow + footer, key_page(wide)]}

@@ -169,7 +169,7 @@ def apply_patch(section, base, patch, env=None):
         for tok, vals in sorted(patch.items()):
             if tok not in current:
                 stale.append(u"For %s, %s is no longer listed, so its change isn't applied."
-                             % (section.title, u" / ".join(_untok(tok))))
+                             % (section.title, u" / ".join(u"%s" % x for x in _untok(tok))))
                 continue
             row = dict(current[tok])
             row.update(dict((k, v) for k, v in vals.items() if k in cols))
@@ -279,6 +279,88 @@ def _published(method_id, key, value, matrix=None):
 
 def _fmt(v):
     return u"not set" if v is None else u"%g" % v
+
+
+# ── what a project stores, in words ─────────────────────────────────────────
+
+ALL_MATRICES = u"All matrices"
+
+
+def _labels(section):
+    """{the key a patch names a value by: the field's label}."""
+    try:
+        fields = section.fields()
+    except Exception:                                    # noqa: BLE001 (a table built from a profile)
+        fields = []
+    out = {}
+    for f in fields:
+        out[f.name] = f.label
+        out[f.path[0]] = out.get(f.path[0], f.label)
+    return out
+
+
+def _value_words(labels, vals):
+    parts = []
+    for k, v in sorted((vals or {}).items(), key=lambda kv: kv[0]):
+        name = labels.get(k) or k.split("__")[-1].replace("_", " ")
+        if isinstance(v, dict):
+            v = u"+%s -%s" % (u",".join(v.get("add") or []) or u"0", u",".join(v.get("remove") or []) or u"0")
+        parts.append(u"%s %s" % (name, u"blank" if v in (None, u"") else v))
+    return u"; ".join(parts)
+
+
+def opening_method(asked, ids, specs):
+    """The method the project's page shows: the one asked for; else the
+    first the project stores a difference for, so the page opens on it;
+    else the first method."""
+    if asked in ids:
+        return asked
+    stored = [m for m in ids if any(any(p for p in (patches or {}).values())
+                                    for patches in ((specs or {}).get(m) or {}).values())]
+    return (stored or list(ids) or [u""])[0]
+
+
+def difference_lines(specs, sections=None, method_name=None):
+    """[(method id, scope, line)]: every difference a project stores, in
+    words, method by method, "All matrices" before each matrix, in the
+    sections' order. Each line names the method and the scope, then the
+    section and each value by its own label ("EPA 537.1, All matrices.
+    QC composition: LFSM every N field samples 18; LRB per worksheet 2").
+    A section the method no longer offers is still listed under its stored
+    id: a stored difference is never left out."""
+    sections = list(sections if sections is not None else mps.PROJECT_SECTIONS)
+    order = [s.id for s in sections]
+    by_id = dict((s.id, s) for s in sections)
+    name = method_name or (lambda m: m)
+    out = []
+    for mid in sorted(specs or {}):
+        scopes = specs.get(mid) or {}
+        # ALL ("*") sorts before every matrix name
+        for scope in sorted(scopes):
+            where = u"%s, %s" % (name(mid), ALL_MATRICES if scope == ALL else scope)
+            patches = scopes.get(scope) or {}
+            for sid in sorted(patches, key=lambda x: (order.index(x) if x in order else len(order), x)):
+                patch = patches.get(sid)
+                if not patch:
+                    continue
+                s = by_id.get(sid)
+                title, labels = (s.title, _labels(s)) if s is not None else (sid, {})
+                lines = []
+                rows = isinstance(patch, dict) and set(patch) <= set(("changed", "added", "removed"))
+                if isinstance(s, cf.Collection) or (s is None and rows):
+                    # a retired section's rows are named by what they hold
+                    key = s.key.path[0] if s is not None else u"name"
+                    lines += [u"%s: %s" % (rname, _value_words(labels, vals))
+                              for rname, vals in sorted((patch.get("changed") or {}).items())]
+                    lines += [u"added %s" % row.get(key) for row in patch.get("added") or []]
+                    lines += [u"removed %s" % rname for rname in patch.get("removed") or []]
+                elif isinstance(s, cf.Table):
+                    lines += [u"%s: %s" % (u" / ".join(u"%s" % x for x in _untok(tok)), _value_words(labels, vals))
+                              for tok, vals in sorted(patch.items())]
+                else:
+                    lines.append(_value_words(labels, patch))
+                out += [(mid, scope, u"%s. %s: %s" % (where, title, line)) for line in lines]
+    return out
 
 
 def departures(profile, eff, method_id=None, matrices=None):

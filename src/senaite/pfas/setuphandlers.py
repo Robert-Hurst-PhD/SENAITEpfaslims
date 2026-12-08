@@ -567,21 +567,44 @@ def carry_over_extraction_design(portal):
 INSTALLER = u"installer"
 
 
-def certificate_logo_rule(store, who, when):
-    """(store, ids): the Document Templates store with each certificate
-    design's draft drawn by the header-logo rule
-    (coa_document.header_logo_rule) and stamped as saved by `who` at
-    `when`, and the ids of the designs it changed. Revisions are never
-    touched: a certificate prints the revision it was issued from, and the
-    rule reaches certificates when a Manager issues the next
-    reporting-template revision. The input is not changed."""
+# the designs whose stored draft the install step gives the shared header:
+# (kind, the rule, the Configuration History action)
+def _header_rules():
+    from senaite.pfas import coa_document, custody_documents, report_documents
+    from senaite.pfas import document_templates as dt
+    rules = {"coa": (coa_document.header_logo_rule, u"header-logo rule"),
+             "coc": (custody_documents.coc_header_rule, u"printed header"),
+             "sop_cover": (custody_documents.sop_header_rule, u"printed header")}
+    # the controlled records, each under its own title
+    for kind in RECORD_KINDS:
+        rules[kind] = ((lambda t, title=dt.KINDS[kind]["title"]: report_documents.record_header_rule(t, title)),
+                       u"printed header")
+    return rules
+
+
+# the controlled records drawn from report_documents.starter
+RECORD_KINDS = ("batch_record", "qc_review", "preparation", "settings_report")
+
+
+def design_header_rule(store, who, when):
+    """(store, ids): the Document Templates store with each certificate,
+    CoC, controlled-document cover and controlled record design's draft
+    given the shared header by its kind's rule (coa_document.header_logo_rule,
+    custody_documents.coc_header_rule, sop_header_rule,
+    report_documents.record_header_rule: each only while the draft's header
+    is still where the starting layout put it, so once) and
+    stamped as saved by `who` at `when`, and the ids of the designs it
+    changed. Revisions are never touched: a document prints the revision it
+    was issued from, and the header reaches it when a Manager issues the
+    next one. The input is not changed."""
     import copy
-    from senaite.pfas import coa_document
+    rules = _header_rules()
     out, ids = copy.deepcopy(store or {}), []
     for tid, entry in sorted(out.items()):
-        if (entry or {}).get("kind") != "coa" or not entry.get("draft"):
+        rule = rules.get((entry or {}).get("kind"))
+        if rule is None or not entry.get("draft"):
             continue
-        draft, changed = coa_document.header_logo_rule(entry["draft"])
+        draft, changed = rule[0](entry["draft"])
         if changed:
             entry["draft"] = draft
             entry["draft_by"], entry["draft_at"] = who, when
@@ -589,36 +612,44 @@ def certificate_logo_rule(store, who, when):
     return out, ids
 
 
-def logo_history(entry):
+def header_history(entry):
     """What Configuration History records of a design when the install step
-    redraws its logo: the draft's logo fields and who saved the draft when."""
+    redraws its header: the draft's logo, the box of every field it prints
+    on every page and of the laboratory's fields, its top margin, and who
+    saved the draft when."""
     entry = entry or {}
+    draft = entry.get("draft") or {}
     keys = ("position", "width", "height", "pfasPlaceLeft")
-    logos = [dict((k, f.get(k)) for k in keys)
-             for page in (entry.get("draft") or {}).get("schemas") or []
-             for f in page or [] if f.get("name") == "lab_logo"]
-    return {"draft_logo": logos, "draft_by": entry.get("draft_by"),
-            "draft_at": entry.get("draft_at")}
+    fields = [f for page in draft.get("schemas") or [] for f in page or []]
+    logos = [dict((k, f.get(k)) for k in keys) for f in fields if f.get("name") == "lab_logo"]
+    header = [dict([("name", f.get("name"))] + [(k, f.get(k)) for k in keys[:3]]) for f in fields
+              if f.get("pfasEveryPage") or (f.get("name") or u"").startswith("lab_")]
+    base = draft.get("basePdf") if isinstance(draft.get("basePdf"), dict) else {}
+    return {"draft_logo": logos, "draft_header": header, "padding": base.get("padding"),
+            "draft_by": entry.get("draft_by"), "draft_at": entry.get("draft_at")}
 
 
-def apply_certificate_logo_rule(portal, now=None):
-    """Install step: the certificate design's draft takes the header-logo
-    rule, recorded in Configuration History and stamped as the installer's.
-    Idempotent: an install with nothing to change writes nothing."""
+def apply_design_header_rule(portal, now=None):
+    """Install step: the certificate, CoC, cover and controlled records'
+    drafts take the shared header (design_header_rule), each recorded in
+    Configuration
+    History and stamped as the installer's. Idempotent: an install with
+    nothing to change writes nothing."""
     import datetime
     from senaite.pfas import config_history
     from senaite.pfas import document_templates as dt
     when = now or datetime.datetime.utcnow().replace(microsecond=0).isoformat()
     store = dt.load(portal)
-    out, changed = certificate_logo_rule(store, INSTALLER, when)
+    out, changed = design_header_rule(store, INSTALLER, when)
     if changed:
+        rules = _header_rules()
         for tid in changed:
             config_history.track(
                 portal, "document_template", tid,
-                lambda tid=tid: logo_history(dt.load(portal).get(tid)),
-                label=store[tid].get("title") or tid, action=u"header-logo rule")
+                lambda tid=tid: header_history(dt.load(portal).get(tid)),
+                label=store[tid].get("title") or tid, action=rules[store[tid]["kind"]][1])
         dt.save(portal, out)
-        logger.info("the certificate draft's logo is drawn by the header-logo rule: %s",
+        logger.info("the drafts' shared header is drawn by the header-logo rule: %s",
                     ", ".join(changed))
 
 
@@ -746,11 +777,11 @@ def post_install(context):
     except Exception as exc:
         logger.error("Extraction log design not carried over: %s", exc)
 
-    # ── The certificate's header logo: the one header-logo rule ──────────
+    # ── The shared header: the certificate's, the CoC's and the cover's ──
     try:
-        apply_certificate_logo_rule(portal)
+        apply_design_header_rule(portal)
     except Exception as exc:
-        logger.error("Certificate header logo not updated: %s", exc)
+        logger.error("Printed header not updated: %s", exc)
 
     # ── The sample's Manage Analyses tab: the site manager only ──────────
     try:

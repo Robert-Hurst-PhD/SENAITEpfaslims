@@ -11,7 +11,6 @@ like the project's QAPP criteria. Python 2.7.
 """
 from __future__ import absolute_import, unicode_literals
 
-import json
 import logging
 
 from bika.lims import api
@@ -68,9 +67,10 @@ class PFASProjectSpecsView(ViewHelpers, BrowserView):
         return _method_ids(api.get_portal())
 
     def method_id(self):
-        mid = (self.request.form.get("method_id") or "").strip()
-        ids = self.method_ids()
-        return mid if mid in ids else (ids[0] if ids else u"")
+        """The method asked for, else the first the project stores
+        differences for (project_specs.opening_method)."""
+        return ps.opening_method((self.request.form.get("method_id") or "").strip(), self.method_ids(),
+                                 self.specs())
 
     def method_profile(self):
         if getattr(self, "_profile", None) is None:
@@ -155,26 +155,9 @@ class PFASProjectSpecsView(ViewHelpers, BrowserView):
     # ── what differs ─────────────────────────────────────────────────────
 
     def differences(self):
-        """Readable lines for this scope's stored differences."""
-        patches = (self.specs().get(self.method_id()) or {}).get(self.scope()) or {}
-        out = []
-        for s in self.sections():
-            patch = patches.get(s.id)
-            if not patch:
-                continue
-            if isinstance(s, cf.Collection):
-                for name, vals in sorted((patch.get("changed") or {}).items()):
-                    out.append(u"%s — %s: %s" % (s.title, name, _vals(vals)))
-                for row in patch.get("added") or []:
-                    out.append(u"%s — added %s" % (s.title, row.get(s.key.path[0])))
-                for name in patch.get("removed") or []:
-                    out.append(u"%s — removed %s" % (s.title, name))
-            elif isinstance(s, cf.Table):
-                for tok, vals in sorted(patch.items()):
-                    out.append(u"%s — %s: %s" % (s.title, u" / ".join(json.loads(tok)), _vals(vals)))
-            else:
-                out.append(u"%s — %s" % (s.title, _vals(patch)))
-        return out
+        """Every difference the project stores, in words: each method and
+        scope, each value by its label (project_specs.difference_lines)."""
+        return [line for _m, _s, line in ps.difference_lines(self.specs(), method_name=self.method_name)]
 
     def departures(self):
         mid = self.method_id()
@@ -252,15 +235,3 @@ class PFASProjectSpecsView(ViewHelpers, BrowserView):
 
     def error_msg(self):
         return self.request.form.get("error", "")
-
-
-def _vals(vals):
-    parts = []
-    for k, v in sorted(vals.items()):
-        name = k.split("__")[-1].replace("_", " ")
-        if isinstance(v, dict):
-            v = u"+%s -%s" % (u",".join(v.get("add") or []) or u"0", u",".join(v.get("remove") or []) or u"0")
-        parts.append(u"%s %s" % (name, u"blank" if v in (None, u"") else v))
-    return u"; ".join(parts)
-
-

@@ -44,12 +44,10 @@ CSS = """\
                      font-weight: 600; border-bottom: 1px solid #d9e4df; vertical-align: top; }
 .pd .pd-box { border: 1px solid #d9e4df; border-radius: 6px; padding: 6px 10px; margin: 0 0 10px; }
 .pd .btn-sm, .pd .btn-help, .pd .no-print { display: none; }
-.pd table.pd-lab { border-bottom: 3px solid #2fa88a; margin: 0 0 12px; }
+.pd table.pd-lab { border-bottom: 3px solid #1e7a64; margin: 0 0 12px; }
 .pd table.pd-lab td { padding: 0 0 10px; vertical-align: middle; border: 0; }
-.pd-mark { display: inline-block; width: 36px; height: 36px; line-height: 36px; text-align: center;
-           border-radius: 8px; background: #1e7a64; color: #ffffff;
-           font-family: "Nunito", "Nunito Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-weight: 800; font-size: 16px; }
-.pd-logo { max-height: 40px; }
+.pd table.pd-lab td.pd-lab-logo { width: 40mm; padding-right: 3mm; text-align: center; }
+.pd-logo { max-width: 26.67mm; max-height: 16.73mm; }
 .pd-lab-name { font-family: "Nunito", "Nunito Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-weight: 700; font-size: 16px; line-height: 20px; }
 .pd-lab-sub { color: #66756f; font-size: 11px; line-height: 15px; }
 .pd-id, .pd-status { white-space: nowrap; }

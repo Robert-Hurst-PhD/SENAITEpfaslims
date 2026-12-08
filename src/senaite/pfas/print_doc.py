@@ -226,21 +226,26 @@ def certificate_css(portal_url=None):
 
 
 def lab_block(ps, logo=False, portal_url=u""):
-    """The lab header row: mark or logo, name, address line, accreditation."""
+    """The lab header row, the certificate's (doc_fields.lab_header): the
+    logo in its place, and beside it the laboratory's name, its address line,
+    its phone and e-mail, and its accreditation. `logo`: True draws the
+    Print Settings logo, resolved against `portal_url` (a page the browser
+    prints); text is the picture itself (a data URI, for a document drawn
+    without the site). With no logo the lines start at the margin."""
     ps = ps or {}
     name = _u(ps.get("lab_name")).strip()
-    contact = " · ".join(_u(ps.get(k)).strip()
-                              for k in ("lab_address", "lab_phone", "lab_email")
-                              if _u(ps.get(k)).strip())
-    accred = _u(ps.get("accreditation")).strip()
-    if logo and ps.get("logo_url"):
+    if logo is True:
         from senaite.pfas.print_settings import logo_src
-        mark = '<img class="pd-logo" src="%s" alt="%s"/>' % (esc(logo_src(ps, portal_url)), esc(name))
+        src = logo_src(ps, portal_url) if ps.get("logo_url") else u""
     else:
-        mark = '<span class="pd-mark" aria-hidden="true">%s</span>' % esc(name[:1].upper() or "L")
-    sub = "".join('<div class="pd-lab-sub">%s</div>' % esc(t) for t in (contact, accred) if t)
-    return ('<table class="pd-lab"><tr><td style="width:46px">%s</td>'
-            '<td><div class="pd-lab-name">%s</div>%s</td></tr></table>'
+        src = _u(logo or u"").strip()
+    contact = " \u00b7 ".join(_u(ps.get(k)).strip() for k in ("lab_phone", "lab_email")
+                              if _u(ps.get(k)).strip())
+    lines = (_u(ps.get("lab_address")).strip(), contact, _u(ps.get("accreditation")).strip())
+    sub = "".join('<div class="pd-lab-sub">%s</div>' % esc(t) for t in lines if t)
+    mark = ('<td class="pd-lab-logo"><img class="pd-logo" src="%s" alt="%s"/></td>' % (esc(src), esc(name))
+            if src else "")
+    return ('<table class="pd-lab"><tr>%s<td><div class="pd-lab-name">%s</div>%s</td></tr></table>'
             % (mark, esc(name), sub))
 
 
@@ -287,7 +292,7 @@ def control_block(cells):
 
 
 def head_html(ps, title, cells, subtitle=None, logo=False, portal_url=u""):
-    """Lab header (mint rule), the document title and its control block."""
+    """The lab header (lab_block), the document title and its control block."""
     out = [lab_block(ps, logo=logo, portal_url=portal_url), "<h1>%s</h1>" % esc(title)]
     if subtitle:
         out.append('<p class="muted">%s</p>' % esc(subtitle))

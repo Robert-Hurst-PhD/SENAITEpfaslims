@@ -576,13 +576,12 @@ def value_lists(portal, client):
     return edd_store.section(edd_profile(portal, client), "value_lists") or {}
 
 
-def choices(portal, client):
-    """plan_get.json's choices, plus "points" (the client's own points)."""
+def sample_type_choices(portal, profile):
+    """[{"uid", "title", "needs_source"}]: the active sample types an EDD
+    profile offers (its matrix maps), each saying whether a point of it
+    must name its water source."""
     from bika.lims import api
     from senaite.pfas import edd_store
-    from senaite.pfas.analysis_profiles import generated
-    from senaite.pfas.method_profile_store import get_profile, list_method_ids
-    profile = edd_profile(portal, client)
     matrix = edd_store.section(profile, "matrix_map") or {}
     source = edd_store.section(profile, "source_matrix_map") or {}
     types = []
@@ -591,6 +590,16 @@ def choices(portal, client):
         title = api.get_title(b)
         if title in matrix or title in source:
             types.append({"uid": api.get_uid(b), "title": title, "needs_source": title in source})
+    return types
+
+
+def choices(portal, client):
+    """plan_get.json's choices, plus "points" (the client's own points)."""
+    from senaite.pfas import edd_store
+    from senaite.pfas.analysis_profiles import generated
+    from senaite.pfas.method_profile_store import get_profile, list_method_ids
+    profile = edd_profile(portal, client)
+    types = sample_type_choices(portal, profile)
     offered = set(t["uid"] for t in types)
     methods = []
     for mid in list_method_ids(portal):

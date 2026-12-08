@@ -519,7 +519,12 @@ def paper_html(portal, entry, revision, snapshot, live=None, when=None, who=None
         ps = print_doc.print_settings(portal)
     except Exception:                                       # noqa: BLE001
         ps = {}
-    body = [print_doc.head_html(ps, _t(entry.get("title")) or u"Extraction form", cells)]
+    # WeasyPrint draws it from a string, without the site: the logo is its picture
+    logo = u""
+    if ps.get("logo_url"):
+        from senaite.pfas.browser.coa_document import _logo_uri
+        logo = _logo_uri(ps)
+    body = [print_doc.head_html(ps, _t(entry.get("title")) or u"Extraction form", cells, logo=logo)]
     if not draft:
         body.append(u'<p class="pd-issue">Issued by %s · %s · %s · %s</p>' % (
             esc(revision.get("issued_by")), esc(_when_words(revision.get("issued_at"))),

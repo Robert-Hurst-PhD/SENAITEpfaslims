@@ -190,8 +190,10 @@ class PFASMethodStudiesView(ReaderMixin, BrowserView, GateMixin, MethodNames):
         cells = [(u"Study", rec.get("id", u"")), (u"Kind", self.kind_label(rec.get("kind"))),
                  (u"Method", u"%s / %s" % (self.method_name(rec.get("method")), rec.get("matrix", u""))),
                  (u"Status", rec.get("status", u"")), (u"Approved", approved)]
-        return print_doc.head_html(print_doc.print_settings(self.context),
-                                   u"Method study %s" % rec.get("id", u""), cells)
+        from senaite.pfas.browser.coa_document import _logo_uri
+        ps = print_doc.print_settings(self.context)
+        # WeasyPrint draws it from a string, without the site: the logo is its picture
+        return print_doc.head_html(ps, u"Method study %s" % rec.get("id", u""), cells, logo=_logo_uri(ps))
 
     def record(self):
         return sr.find(self.records(), (self.request.form.get("id") or u"").strip())
