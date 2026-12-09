@@ -1814,7 +1814,9 @@
     var real = Array.prototype.filter.call(document.querySelectorAll('[form="section-qc"][name]'), function (n) {
       return n.name === td.getAttribute("data-spike");
     })[0];
-    var cell = real && real.closest ? real.closest("td") : null;
+    var cell = real && real.closest ? real.closest("td") : null, c = window.PFAS && window.PFAS.components;
+    /* the Table view may not be set up yet (it is set up when first shown) */
+    if (cell && c && c.ready) { c.ready(cell); }
     var btn = cell ? cell.querySelector(".pfas-cell-btn") : null, drawer = drawerOf();
     if (!btn) { return; }
     btn.click();

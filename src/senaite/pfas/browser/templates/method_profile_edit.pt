@@ -25,7 +25,7 @@
   </tal:r>
 
   <tal:ab metal:fill-slot="action-bar">
-    <!-- the one footer: what is unsaved, Cancel (Discard while anything
+    <!--! the one footer: what is unsaved, Cancel (Discard while anything
          is unsaved) and Save, greyed while the tab shown has no change -->
     <div class="pfas-action-bar">
       <span id="profile-unsaved" class="form-note pfas-unsaved" role="status">No unsaved changes</span>
@@ -60,7 +60,7 @@
       <span tal:content="view/error">Error message</span>
     </div>
 
-    <!-- Delete method: what uses it refuses the deletion and is listed;
+    <!--! Delete method: what uses it refuses the deletion and is listed;
          with nothing using it, what goes with it, then the confirm button.
          The define is on an inner element: TAL runs define before condition. -->
     <div id="method-delete" tal:condition="view/delete_requested">
@@ -107,19 +107,19 @@
           tal:attributes="action string:@@pfas-method-profile-edit">
       <input type="hidden" name="config_stamp" tal:attributes="value view/config_stamp" />
       <input type="hidden" name="method_id" tal:attributes="value view/method_id" />
-      <!-- the check switches sit beside their limits, each tab saving its own
+      <!--! the check switches sit beside their limits, each tab saving its own
            (profile_form.apply_loose, R5-91): this form writes none of them -->
 
-      <!-- ── Tab: Analytes: the panel, the surrogate map, the isomers, the
+      <!--! ── Tab: Analytes: the panel, the surrogate map, the isomers, the
            reporting limits and the salt factors as one grid; under it the
            tab's sections, each closed until opened ──────────────────────── -->
       <div class="pfas-pane is-active" id="pane-analytes">
-        <div><!-- a wide grid: the full content width -->
+        <div><!--! a wide grid: the full content width -->
           <p class="pane-intro">One row per analyte, alphabetical, beside its card. Left out of a matrix, an analyte is left out of it everywhere.</p>
-          <!-- each analyte reported in a matrix names what quantifies it:
+          <!--! each analyte reported in a matrix names what quantifies it:
                the tab's Save is refused while one has no Quantified by -->
           <div tal:replace="structure view/analytes_link_warning"></div>
-          <!-- the Engine flag "inclusion is to be confirmed": a banner until
+          <!--! the Engine flag "inclusion is to be confirmed": a banner until
                the lab confirms the analyte set (form#analytes-confirm turns
                it off and the history records who and when); the list's
                Analyte set confirmation card shows the state either way -->
@@ -127,13 +127,13 @@
             <span><tal:m tal:define="ic context/@@pfas-icons" tal:replace="structure python:ic.svg('warn', hidden=True)" /> <strong>Lab confirmation required.</strong> Check this method&#8217;s analyte set against the published method&#8217;s target list, and decide which analytes are reportable in each matrix, before production use.</span>
             <span class="pfas-banner-end"><button type="submit" class="btn btn-sm btn-primary" form="analytes-confirm">Confirm analyte set</button></span>
           </div>
-          <!-- the analytes in two views of the same fields: the list, each
+          <!--! the analytes in two views of the same fields: the list, each
                analyte beside its card, grouped Regulated, Other, then the
                Method settings; or the sheet. The sheet holds every analyte
                input (a card's tile and the row's menu write it through the
                row's drawer), hidden in the list view, never disabled or
                moved. -->
-          <!-- Analytes opens in Table, every other tab in List; a choice
+          <!--! Analytes opens in Table, every other tab in List; a choice
                made is remembered (data-view-store) -->
           <div class="pfas-pill-row">
             <div class="pfas-seg pfas-seg-sm is-fit" role="group" aria-label="View" data-quiet="data-quiet"
@@ -142,12 +142,12 @@
               <button type="button" class="pfas-seg-item" data-value="table" aria-pressed="true">Table</button>
             </div>
           </div>
-          <!-- the list; its Method settings card holds Surrogate recovery in
+          <!--! the list; its Method settings card holds Surrogate recovery in
                a diluted sample with its posted input, drawn once -->
           <div class="mp-an-view" data-view-of="analytes" data-view="list" hidden="hidden">
             <div tal:replace="structure view/analytes_list_html"></div>
           </div>
-          <!-- Saved ON ITS OWN: every control posts to form#section-analytes
+          <!--! Saved ON ITS OWN: every control posts to form#section-analytes
                through the form= attribute, with each section's stamp. -->
           <div class="mp-an-view" data-view-of="analytes" data-view="table">
             <tal:c condition="not:view/analyte_matrix_needs_verification">
@@ -157,7 +157,7 @@
             <div tal:define="sheet view/analytes_sheet">
               <metal:s use-macro="context/@@pfas-grid-macros/macros/sheet" />
             </div>
-            <!-- the List's Method settings, here too: the dilution setting's
+            <!--! the List's Method settings, here too: the dilution setting's
                  tile writes the one input the List's card holds -->
             <div tal:replace="structure view/analytes_table_settings_html"></div>
           </div>
@@ -168,7 +168,7 @@
             <div class="pfas-sec-b">
               <p class="pane-intro">Copy each note where it belongs, then discard it.</p>
               <div class="table-wrap">
-                <!-- Discard (the row's menu) posts the Analytes tab's form with
+                <!--! Discard (the row's menu) posts the Analytes tab's form with
                      discard_note set to the row's analyte -->
                 <table class="pfas-table" data-col-resize="method-profile-edit-1" tal:define="rm context/@@pfas-row-menu">
                   <thead><tr><th>Analyte</th><th>Note</th></tr></thead>
@@ -188,16 +188,16 @@
         </div>
       </div><!-- /pane-analytes -->
 
-      <!-- ── Tab: Isotope standards: each standard the method uses, its
+      <!--! ── Tab: Isotope standards: each standard the method uses, its
            role, its link, what it quantifies and its SUR limits, as a list
            beside each standard's card or as one grid -->
       <div class="pfas-pane" id="pane-standards">
-        <div><!-- a wide grid: the full content width -->
+        <div><!--! a wide grid: the full content width -->
           <p class="pane-intro">Each isotope standard the method uses: SUR for an extracted standard, IS for an injection standard.</p>
-          <!-- each surrogate names the internal standard it is linked to:
+          <!--! each surrogate names the internal standard it is linked to:
                the tab's Save is refused while one has no Linked to -->
           <div tal:replace="structure view/standards_link_warning"></div>
-          <!-- the standards in two views of the same fields: the list, SUR
+          <!--! the standards in two views of the same fields: the list, SUR
                then IS, each standard beside its card, or the grid; the grid
                holds every posted field (a card's tile and the node's menu
                write it through the row's drawer), hidden in the list view,
@@ -212,13 +212,13 @@
           <div class="mp-std-view" data-view-of="standards" data-view="list">
             <div tal:replace="structure view/standards_list_html"></div>
           </div>
-          <!-- Saved ON ITS OWN: every control posts to form#section-standards
+          <!--! Saved ON ITS OWN: every control posts to form#section-standards
                through the form= attribute, with each section's stamp. A
                standard is added (Add, above the grid) or removed (Remove,
                the ticked rows; a row's menu) by its own form. -->
           <div class="mp-std-view" data-view-of="standards" data-view="table" hidden="hidden"
                tal:define="sheet view/standards_sheet">
-            <!-- the rules this tab holds, above the grid: each rule's state
+            <!--! the rules this tab holds, above the grid: each rule's state
                  and the criteria the Engine requires of the IS response
                  windows, posting to form#section-standards (the list's
                  group cards write them); the windows themselves are held in
@@ -231,7 +231,7 @@
             </div>
             <metal:s use-macro="context/@@pfas-grid-macros/macros/sheet" />
           </div>
-          <!-- the tab's other settings, in the Table view alone: each group's
+          <!--! the tab's other settings, in the Table view alone: each group's
                card in the list shows every one of their fields and edits it
                through nameless copies (Edit settings) -->
           <div class="mp-std-view" data-view-of="standards" data-view="table" hidden="hidden">
@@ -268,20 +268,20 @@
           </details>
           </div>
         </div>
-      </div><!-- /pane-standards -->
+      </div><!--! /pane-standards -->
 
-      <!-- ── Tab: QC criteria: the rules in two views of the same fields.
+      <!--! ── Tab: QC criteria: the rules in two views of the same fields.
            List: the rule groups, each group's card holding its limits as
            tiles. Table: one row per rule with its one state, each rule's
            limits in the region its row opens, then the applied window grid
            as the recovery editor and the worksheet size ─────────────────── -->
       <div class="pfas-pane" id="pane-qc">
-        <div tal:define="eds view/rule_editors"><!-- a wide grid: the full content width -->
-          <!-- Saved ON ITS OWN: every control posts to form#section-qc
+        <div tal:define="eds view/rule_editors"><!--! a wide grid: the full content width -->
+          <!--! Saved ON ITS OWN: every control posts to form#section-qc
                through the form= attribute, with each section's stamp. A
                closed region or section still holds, and posts, every field
                it draws. -->
-          <!-- the List | Table switch above the Rules section, as every tab
+          <!--! the List | Table switch above the Rules section, as every tab
                draws it, outside the fold; the section arrives open -->
           <div class="pfas-pill-row">
             <div class="pfas-seg pfas-seg-sm is-fit" role="group" aria-label="View" data-quiet="data-quiet"
@@ -294,27 +294,27 @@
             <summary><span class="pfas-sec-t">Rules</span><span class="pfas-sec-s" tal:content="python:view.section_summary('rules')"></span><tal:h define="hid python:view.section_help('rules')"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></summary>
             <div class="pfas-sec-b">
               <p class="pane-intro">Each limit has its own state. Right-click a limit to change it.</p>
-              <!-- the rules in two views of the same fields: the list, each
+              <!--! the rules in two views of the same fields: the list, each
                    rule beside its card and each QC type of Analyte
                    recoveries opening into its tiers, or the table; the
                    table holds every posted state (the card's segment writes
                    it), hidden in the list view, never disabled or moved. -->
-              <!-- the two ways a state is drawn, true of the list's glyphs and
+              <!--! the two ways a state is drawn, true of the list's glyphs and
                    the table's placards alike: the Enforced glyph outlined and
                    filled (limit_placard.GLYPH_SVG_DEFAULT, GLYPH_SVG) -->
               <p class="pfas-legend"><span class="pfas-legend-g is-inherited"><svg class="pfas-glyph" viewBox="0 0 16 16" focusable="false" aria-hidden="true"><circle cx="8" cy="8" r="5.75" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>outlined: the method&#8217;s default &#183; <span class="pfas-legend-g is-set"><svg class="pfas-glyph" viewBox="0 0 16 16" focusable="false" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="currentColor"/></svg></span>filled: set on this method</p>
               <div class="mp-rules-view" data-view-of="rules" data-view="list">
-                <!-- a tier removed from its card: Undo until Save, as in the grid's bar -->
+                <!--! a tier removed from its card: Undo until Save, as in the grid's bar -->
                 <div class="pfas-pill-row" data-qc-resets="data-qc-resets" hidden="hidden" aria-live="polite"></div>
                 <div tal:replace="structure view/rules_list_html"></div>
               </div>
-              <!-- the Table view holds the rule table and the flags, each
+              <!--! the Table view holds the rule table and the flags, each
                    rule's region (its row's Edit opens it); after this
                    section, in the Table view too, the window grid's fold -->
               <div class="mp-rules-view" data-view-of="rules" data-view="table" hidden="hidden"
                    tal:define="sheet view/rules_table">
                 <metal:s use-macro="context/@@pfas-grid-macros/macros/sheet" />
-                <!-- each rule's flag (its card's Flag tile writes these) -->
+                <!--! each rule's flag (its card's Flag tile writes these) -->
                 <div tal:define="cf_groups python:view.section_groups('flags_qc'); cf_form string:section-qc; cf_id string:flags_qc">
                   <div class="section-group-hdr">Flags</div>
                   <metal:t use-macro="context/@@pfas-config-form-macros/macros/table" />
@@ -343,19 +343,19 @@
           </details>
           </tal:ed>
           </div>
-          <!-- what one region draws: the window grid for the analyte
+          <!--! what one region draws: the window grid for the analyte
                recoveries, then each part (a section, table or collection
                drawn by its config-form macro, Required chips, the spike
                levels recommended from the calibration curve) -->
           <tal:defs condition="nothing">
           <metal:r define-macro="qc-region">
             <div class="section-group-hdr" tal:condition="python:ed['title'] and not ed['sec']" tal:content="ed/title">Calibration r&#178;</div>
-            <!-- the analyte recoveries: the analyte grid, the editor, on the
+            <!--! the analyte recoveries: the analyte grid, the editor, on the
                  QC type its segment shows; each type's tiers, beside their
                  cards, are drawn under the type in the Rules list -->
             <tal:w condition="python:ed['id'] == 'qc-ed-windows'">
               <div tal:replace="structure view/windows_controls"></div>
-              <!-- a tier removed on Save, from the grid or the Rules list: Undo until then -->
+              <!--! a tier removed on Save, from the grid or the Rules list: Undo until then -->
               <div class="pfas-pill-row" id="qc-resets" hidden="hidden" aria-live="polite"></div>
             </tal:w>
             <div class="mp-qc-view" tal:omit-tag="python:ed['id'] != 'qc-ed-windows'">
@@ -363,7 +363,7 @@
               <p class="pane-intro">The window each analyte gets in each matrix, from the tiers. Click a cell to see what sets it, or to set it there.</p>
               <tal:g replace="structure view/windows_box" />
             </tal:w>
-            <!-- the window grid's own editors: its sheet tools and every
+            <!--! the window grid's own editors: its sheet tools and every
                  collection the grid is drawn from -->
             <div class="pfas-sheet-tools" tal:define="others view/copy_tier_methods"
                  tal:condition="python:others and ed['id'] == 'qc-ed-windows'">
@@ -397,14 +397,14 @@
                   <metal:c use-macro="context/@@pfas-config-form-macros/macros/collection" />
                 </div>
               </tal:k>
-              <!-- who each tier applies to: each tier's own matrix list,
+              <!--! who each tier applies to: each tier's own matrix list,
                    one search picker per listed tier, shown with its QC
                    type's tiers; the key analytes follow (part "groups") -->
               <tal:k condition="python:part['kind'] == 'lists'">
                 <div class="section-group-hdr" tal:content="part/title">Who each tier applies to</div>
                 <div class="mp-qc-lists" tal:repeat="l part/lists"
                      tal:attributes="data-qc l/qc; hidden python:'hidden' if l['qc'] != 'LFSM' else None">
-                  <!-- the tier collection's own render (drawn above) carries its pickers -->
+                  <!--! the tier collection's own render (drawn above) carries its pickers -->
                   <tal:x define="cf_pickers python:view.section_groups(l['sid'])[-1].get('pickers')">
                     <metal:p use-macro="context/@@pfas-config-form-macros/macros/coll-pickers" />
                   </tal:x>
@@ -438,16 +438,16 @@
         </div>
       </div><!-- /pane-qc -->
 
-      <!-- ── Tab: Matrices: each matrix the method supports, its unit,
+      <!--! ── Tab: Matrices: each matrix the method supports, its unit,
            factor, nominal amount and clocks as one grid; what every
            matrix shares in its heading row ───────────────────────────── -->
       <div class="pfas-pane" id="pane-matrices">
-        <div><!-- a wide grid: the full content width -->
+        <div><!--! a wide grid: the full content width -->
           <p class="pane-intro">All matrices holds the ranges every matrix shares, and each matrix holds its own values.</p>
           <div class="alert alert-warn" tal:define="sc view/storage_conflicts" tal:condition="sc">
             Storage ranges that clash:
             <ul><li tal:repeat="w sc" tal:content="w">unit</li></ul></div>
-          <!-- the matrices in two views of the same fields: the list, All
+          <!--! the matrices in two views of the same fields: the list, All
                matrices beside each matrix's card, or the grid; the grid
                holds every posted field (a card's tile and the node's menu
                write it through the row's drawer), hidden in the list view,
@@ -462,7 +462,7 @@
           <div class="mp-mtx-view" data-view-of="matrices" data-view="list">
             <div tal:replace="structure view/matrices_list_html"></div>
           </div>
-          <!-- Saved ON ITS OWN: every control posts to form#section-matrices
+          <!--! Saved ON ITS OWN: every control posts to form#section-matrices
                through the form= attribute, with each section's stamp. A
                matrix joins from Add (above the grid, posted with the grid)
                and leaves by Remove (the ticked rows, or a row's menu:
@@ -472,7 +472,7 @@
             <metal:s use-macro="context/@@pfas-grid-macros/macros/sheet" />
             <p class="pfas-legend"><span class="pfas-legend-val">&#8212;</span> none: not judged</p>
           </div>
-          <!-- Sample correction, in the Table view alone: the list's
+          <!--! Sample correction, in the Table view alone: the list's
                Correction group (Sample basis, Method blank) shows and edits
                every one of its fields through nameless copies -->
           <div class="mp-mtx-view" data-view-of="matrices" data-view="table" hidden="hidden">
@@ -484,15 +484,15 @@
           </details>
           </div>
         </div>
-      </div><!-- /pane-matrices -->
+      </div><!--! /pane-matrices -->
 
-      <!-- ── Tab: Run & reporting: the run template, the extraction
+      <!--! ── Tab: Run & reporting: the run template, the extraction
            stages and labels, dilutions, channels, integration and the
            certificate, saved together, each a section ─────────────────── -->
       <script tal:attributes="src string:${view/portal_url}/++resource++senaite.pfas/vendor/Sortable-1.15.6.min.js"></script>
       <div class="pfas-pane" id="pane-run">
         <div class="page-body">
-      <!-- the tab in two views of the same fields: the list, Run,
+      <!--! the tab in two views of the same fields: the list, Run,
            Extraction, Channels and Reporting each row beside its card; or
            the folds, which hold every posted
            field (a card's copies write them), hidden in the list view, never
@@ -508,7 +508,7 @@
         <div tal:replace="structure view/run_list_html"></div>
       </div>
       <div class="mp-run-view" data-view-of="run" data-view="table" hidden="hidden">
-      <!-- ── Run template (per-method, editable) ───────────────────────── -->
+      <!--! ── Run template (per-method, editable) ───────────────────────── -->
       <tal:tpl tal:define="rte view/run_template_editor;
                            tpl python:rte and rte['tpl'];
                            vocab python:rte and rte['vocab']"
@@ -518,7 +518,7 @@
             <div class="pfas-sec-b">
               <p class="pane-intro">The Run Builder builds every run of this method from this one run sequence. Drag to reorder it.</p>
         <div id="rb-tpl-form">
-          <!-- saved with the profile from this tab's own form (profile_form.apply_loose) -->
+          <!--! saved with the profile from this tab's own form (profile_form.apply_loose) -->
           <input type="hidden" name="run_template_present" value="1" form="section-run"/>
           <input type="hidden" name="sequence_codes" id="sequence_codes" form="section-run" data-kind="row"/>
           <input type="hidden" name="run_template_drawn" form="section-run"
@@ -526,13 +526,13 @@
           <input type="hidden" name="bracket_qc" form="section-run" tal:attributes="value python:tpl.get('bracket_qc')"/>
 
           <div class="pfas-form-field is-spaced">
-            <!-- each step's run-order number and the injection positions it
+            <!--! each step's run-order number and the injection positions it
                  takes; numbers follow a drag -->
             <table class="pfas-table rb-seq" data-col-resize="method-profile-edit-rb-seq" tal:define="rm context/@@pfas-row-menu; ti context/@@pfas-type-icons">
               <thead><tr><th class="rb-grip-col"><span class="pfas-sr-hide">Move</span></th><th>#</th><th>Step</th><th>Code</th>
                 <th>Injections</th></tr></thead>
               <tbody id="seq-chips" tal:attributes="data-levels tpl/n_levels">
-                <!-- a removable step's menu: Remove step (seq-remove, below) -->
+                <!--! a removable step's menu: Remove step (seq-remove, below) -->
                 <tr tal:repeat="c tpl/sequence_labelled"
                     tal:attributes="data-code c/code; data-kind c/kind; data-n c/injections;
                                     class python:'pfas-seqrow ' + c['kind'];
@@ -540,7 +540,7 @@
                                         (u'Remove step', 'event', 'seq-remove', {'danger': True}) if c['removable'] else None)">
                   <td><span class="grip" title="Drag to reorder" aria-hidden="true"></span></td>
                   <td class="rb-n">1</td>
-                  <!-- the step's type icon beside its words; the scripts read the words (.lbl) -->
+                  <!--! the step's type icon beside its words; the scripts read the words (.lbl) -->
                   <td class="rb-step"><span class="pfas-type-cell"><tal:i replace="structure python:ti.svg('Sample' if c['kind'] == 'samples' else c['code'], hidden=True)"/><span class="lbl" tal:content="c/label">Method Blank</span></span></td>
                   <td class="code" tal:content="python:c['code'] if c['code'] != 'SAMPLES' else u''">MB</td>
                   <td class="rb-pos">1</td>
@@ -548,7 +548,7 @@
               </tbody>
             </table>
             <div class="pfas-seq-add">
-              <!-- choosing what to add changes nothing until it is added -->
+              <!--! choosing what to add changes nothing until it is added -->
               <label for="seq-add">Add to the run</label>
               <select id="seq-add" form="pfas-no-form">
                 <option value="">&mdash; add QC / calibrators &mdash;</option>
@@ -688,7 +688,7 @@
               <metal:s use-macro="context/@@pfas-config-form-macros/macros/section" />
             </div>
           </details>
-          <!-- what shapes a run: the worksheet size, the run rules and the
+          <!--! what shapes a run: the worksheet size, the run rules and the
                new calibration curve, saved with this tab -->
           <details class="pfas-sec" data-sec="xbatch">
             <summary><span class="pfas-sec-t">Worksheet size</span><span class="pfas-sec-s" tal:content="python:view.section_summary('xbatch')"></span><tal:h define="hid python:view.section_help('xbatch')"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></summary>
@@ -715,7 +715,7 @@
                 <span tal:condition="view/form_issued">The issued extraction form sets the stages.</span>
                 <a class="btn-sm btn-secondary" id="stage-form-edit" tal:condition="view/form_issued"
                    tal:attributes="href view/form_url">Edit in Extraction Forms</a></p>
-              <!-- one row per stage, drawn by method_profile_edit.js from the
+              <!--! one row per stage, drawn by method_profile_edit.js from the
                    list below; the row (or Edit, its menu) opens the stage's drawer -->
               <table class="pfas-table pfas-cf mp-stages" data-sheet="stages">
                 <thead><tr><th class="mp-stage-order">Order</th><th>Stage</th><th>Records per sample</th>
@@ -742,7 +742,7 @@
             <div class="pfas-sec-b" tal:define="cf_groups python:view.section_groups('dil'); cf_form string:section-run; cf_flat python:True; cf_sec python:True">
               <p class="pane-intro">How an over-range sample may be diluted. A project can override these in Project Specs.</p>
               <metal:s use-macro="context/@@pfas-config-form-macros/macros/section" />
-              <!-- the state of each limit box this tab holds (the lowest EIS
+              <!--! the state of each limit box this tab holds (the lowest EIS
                    recovery's): its card's placard writes it -->
               <input type="hidden" form="section-run" data-kind="rule" tal:repeat="h view/run_limit_states"
                      tal:attributes="name python:h[0]; value python:h[1]" />
@@ -755,12 +755,12 @@
               <metal:c use-macro="context/@@pfas-config-form-macros/macros/collection" />
             </div>
           </details>
-          <!-- Reporting: each row of the list opens its card; these folds,
+          <!--! Reporting: each row of the list opens its card; these folds,
                which hold every posted field, are the Table view's -->
           <details class="pfas-sec" data-sec="intg">
             <summary><span class="pfas-sec-t">Integration</span><span class="pfas-sec-s" tal:content="python:view.section_summary('intg')"></span><tal:h define="hid python:view.section_help('intg')"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></summary>
             <div class="pfas-sec-b">
-              <!-- Results come from, then what applies to the raw-data choices
+              <!--! Results come from, then what applies to the raw-data choices
                    only: hidden for Instrument software, never disabled, so a
                    save posts them unchanged. Those in two views of the same
                    fields: the list, the method defaults the parent and each
@@ -768,14 +768,14 @@
                    transitions; or today's form and table, which hold every
                    posted field (the list's Edit writes them), hidden in the
                    list view, never disabled or moved -->
-              <!-- processing changes proposed from a run: each waits for a
+              <!--! processing changes proposed from a run: each waits for a
                    different manager or QA officer to countersign it; the
                    row opens the run, its menu decides. Then those the
                    method holds as its own -->
               <tal:pp tal:define="props view/pending_proposals; own view/method_processing"
                       tal:condition="python:props or own">
                 <div class="section-group-hdr" tal:condition="props">Proposed from a run</div>
-                <!-- live on a view-only page: the QA approver decides here -->
+                <!--! live on a view-only page: the QA approver decides here -->
                 <table class="pfas-table pfas-table-fit" data-col-resize="method-profile-edit-proposals"
                        data-readonly-live="data-readonly-live" tal:condition="props">
                   <thead><tr><th>Trace</th><th>Change</th><th>Run</th><th>Proposed by</th><th>When</th></tr></thead>
@@ -852,7 +852,7 @@
           <details class="pfas-sec" data-sec="rf">
             <summary><span class="pfas-sec-t">Certificate format</span><span class="pfas-sec-s" tal:content="python:view.section_summary('rf')"></span><tal:h define="hid python:view.section_help('rf')"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></summary>
             <div class="pfas-sec-b" tal:define="cf_groups python:view.section_groups('rf'); cf_form string:section-run; cf_id string:rf">
-              <!-- the settings in two views of the same fields: the list, All
+              <!--! the settings in two views of the same fields: the list, All
                    matrices beside each matrix's card (what it sets for
                    itself), or the table, which holds every posted field
                    (a card's Edit writes it), hidden in the list view, never
@@ -880,7 +880,7 @@
                 <a class="btn-sm btn-secondary"
                    tal:attributes="href string:${view/portal_url}/@@pfas-regulatory-limits">Go to Regulatory Limits</a>
               </p>
-              <!-- the table, a row per limit and matrix, holding every
+              <!--! the table, a row per limit and matrix, holding every
                    posted state -->
               <div class="mp-al-full">
                 <metal:t use-macro="context/@@pfas-config-form-macros/macros/table" />
@@ -889,13 +889,13 @@
           </details>
       </div><!-- /the Table view -->
         </div>
-      </div><!-- /pane-run -->
+      </div><!--! /pane-run -->
 
-      <!-- Tab: Engine, how the QC engine judges this method; saved on its
+      <!--! Tab: Engine, how the QC engine judges this method; saved on its
            own (form#section-engine) -->
       <div class="pfas-pane" id="pane-engine">
-        <div><!-- the one frame every tab shares -->
-          <!-- the tab in two views of the same fields: the list, a node and
+        <div><!--! the one frame every tab shares -->
+          <!--! the tab in two views of the same fields: the list, a node and
                a card per group (Names, Matrices, Results, Studies), or the
                folds, which hold every posted field (a card's copies write
                them), hidden in the list view, never disabled or moved -->
@@ -943,7 +943,7 @@
               <metal:s use-macro="context/@@pfas-config-form-macros/macros/section" />
             </div>
           </details>
-          <!-- the labelled compounds' fit is on Isotope standards, with the
+          <!--! the labelled compounds' fit is on Isotope standards, with the
                surrogates' settings (section engine_sur) -->
           <details class="pfas-sec" data-sec="engine_rec">
             <summary><span class="pfas-sec-t">Recoveries</span><span class="pfas-sec-s" tal:content="python:view.section_summary('engine_rec')"></span><tal:h define="hid python:view.section_help('engine_rec')"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></summary>
@@ -959,9 +959,9 @@
           </details>
           </div>
         </div>
-      </div><!-- /pane-engine -->
+      </div><!--! /pane-engine -->
     </form>
-    <!-- Per-tab section forms (R2): each saves only its own section, with its
+    <!--! Per-tab section forms (R2): each saves only its own section, with its
          own stale-save stamp. -->
     <form id="section-analytes" method="POST" class="pfas-section-form"
           data-tab-label="Analytes"
@@ -976,7 +976,7 @@
       <input type="hidden" name="section_stamp__sur" tal:attributes="value python:view.section_stamp('sur')" />
       <input type="hidden" name="section_stamp__dilrec" tal:attributes="value python:view.section_stamp('dilrec')" />
     </form>
-    <!-- Confirmed (the Analytes tab's banner): the Engine flag's one field,
+    <!--! Confirmed (the Analytes tab's banner): the Engine flag's one field,
          posted off through its own section, so a save of the grid never
          touches it -->
     <form id="analytes-confirm" method="POST" data-unsaved-skip="data-unsaved-skip"
@@ -988,7 +988,7 @@
       <input type="hidden" name="section_stamp__engine_ami" tal:attributes="value python:view.section_stamp('engine_ami')" />
       <input type="hidden" name="f__inclusion_needs_verification" value="" />
     </form>
-    <!-- Confirm again (beside the confirmed note): the same field posted on,
+    <!--! Confirm again (beside the confirmed note): the same field posted on,
          so the banner returns and the history records who and when -->
     <form id="analytes-verify" method="POST" data-unsaved-skip="data-unsaved-skip"
           data-tab-label="Analytes"
@@ -1016,7 +1016,7 @@
       <input type="hidden" name="section_stamp__lrr" tal:attributes="value python:view.section_stamp('lrr')" />
       <input type="hidden" name="section_stamp__salt_std" tal:attributes="value python:view.section_stamp('salt_std')" />
     </form>
-    <!-- A proposed change's Countersign, Refuse and Withdraw, each in the
+    <!--! A proposed change's Countersign, Refuse and Withdraw, each in the
          shared dialog, drawn only for the person its right allows -->
     <tal:pm tal:repeat="p view/pending_proposals">
     <div class="pfas-modal" tal:condition="p/may_decide" tal:attributes="id string:prop-cs-${p/id}">
@@ -1082,7 +1082,7 @@
       </div>
     </div>
     </tal:pm>
-    <!-- a saved processing change taken off its compound: a manager's edit -->
+    <!--! a saved processing change taken off its compound: a manager's edit -->
     <form id="processing-remove" method="POST" data-unsaved-skip="data-unsaved-skip"
           data-tab-label="Run &amp; reporting"
           tal:attributes="action string:@@pfas-method-profile-edit">
@@ -1092,7 +1092,7 @@
       <input type="hidden" name="analyte" value="" />
       <input type="hidden" name="transition" value="" />
     </form>
-    <!-- A standard joins or leaves the method by its own action: the
+    <!--! A standard joins or leaves the method by its own action: the
          server refuses to remove one that still quantifies a native. -->
     <form id="standards-add" method="POST" data-unsaved-skip="data-unsaved-skip"
           data-tab-label="Isotope standards"
@@ -1108,7 +1108,7 @@
       <input type="hidden" name="method_id" tal:attributes="value view/method_id" />
       <input type="hidden" name="section_stamp__ls" tal:attributes="value python:view.section_stamp('ls')" />
     </form>
-    <!-- what every rule card's Flag tile offers in its window -->
+    <!--! what every rule card's Flag tile offers in its window -->
     <script type="application/json" id="pfas-flag-choices" tal:content="structure view/flag_choices_json">{}</script>
     <form id="section-qc" method="POST" class="pfas-section-form"
           data-tab-label="QC criteria"
@@ -1135,7 +1135,7 @@
       <input type="hidden" name="section_stamp__nom" tal:attributes="value python:view.section_stamp('nom')" />
       <input type="hidden" name="section_stamp__scorr" tal:attributes="value python:view.section_stamp('scorr')" />
     </form>
-    <!-- A matrix leaves the method by its own action: the server refuses
+    <!--! A matrix leaves the method by its own action: the server refuses
          while anything still points at it or holds data for it. -->
     <form id="matrices-remove" method="POST" data-unsaved-skip="data-unsaved-skip"
           data-tab-label="Matrices"
@@ -1144,7 +1144,7 @@
       <input type="hidden" name="method_id" tal:attributes="value view/method_id" />
       <input type="hidden" name="section_stamp__mtx" tal:attributes="value python:view.section_stamp('mtx')" />
     </form>
-    <!-- Copy tiers from method: the differences are listed first; Replace
+    <!--! Copy tiers from method: the differences are listed first; Replace
          posts this form with the method chosen -->
     <form id="tiers-copy" method="POST" data-unsaved-skip="data-unsaved-skip"
           data-tab-label="QC criteria"
@@ -1478,13 +1478,13 @@
     window.MP_DRAFT_STAGES = <tal:m tal:replace="structure view/draft_stages_json" />;
     window.MP_RENAMES = <tal:m tal:replace="structure view/renames_json" />;
     </script>
-    <!-- the salt factor calculator draws its equation as the value drawer does -->
+    <!--! the salt factor calculator draws its equation as the value drawer does -->
     <link rel="stylesheet" type="text/css"
           tal:attributes="href string:${view/portal_url}/++resource++senaite.pfas/provenance.css?v=${context/@@pfas-macros/asset_version}" />
     <script tal:attributes="src string:${view/portal_url}/++resource++senaite.pfas/provenance.js?v=${context/@@pfas-macros/asset_version}"></script>
     <script tal:attributes="src string:${view/portal_url}/++resource++senaite.pfas/method_profile_edit.js?v=${context/@@pfas-macros/asset_version}"></script>
 
-  </div><!-- /content slot -->
+  </div><!--! /content slot -->
 
 </body>
 </html>

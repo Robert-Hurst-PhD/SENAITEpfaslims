@@ -560,8 +560,8 @@ body:not(.pfas-app) .input-group > .pfas-list-search-label { order: -1; margin: 
 body:not(.pfas-app) .input-group > .pfas-list-search-label > .input-group-text { border-right: 0; border-radius: var(--radius) 0 0 var(--radius); }
 body:not(.pfas-app) .input-group:has(> .pfas-list-search-label) > .form-control { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 
-/* a smaller screen (below 1280 px wide): a core listing's rows take the
+/* a smaller screen (1024 px wide and less): a core listing's rows take the
    stepped-down body size, as PFAS pages do (pfas-tokens.css) */
-@media screen and (max-width: 1279.98px) {
+@media screen and (max-width: 1024px) {
   body:not(.pfas-app) table.contentstable tbody td { font-size: var(--fs-base); }
 }

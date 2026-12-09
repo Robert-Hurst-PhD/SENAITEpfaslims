@@ -2,7 +2,7 @@
       xmlns:tal="http://xml.zope.org/namespaces/tal"
       xmlns:metal="http://xml.zope.org/namespaces/metal">
 <body>
-<!--
+<!--!
   Draws one grid (profile_grids.render_sheet).
 
   Caller defines, ON A WRAPPING ELEMENT:

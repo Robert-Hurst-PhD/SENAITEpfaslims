@@ -14,11 +14,11 @@
    beside the page stays open, and only the top bar's menu button folds it.
 
    How the panel sits by the screen's width (pfas-sidebar.css draws each):
-   - wide, 1280 px and more: the panel beside the rail. The top bar's menu
+   - wide, above 1024 px: the panel beside the rail. The top bar's menu
      button folds it to the rail and back, the choice kept for the session
      (sessionStorage pfas_panel_collapsed). Folded, a rail button opens its
      section over the page.
-   - compact, below 1280 px: the panel is folded. A rail button (or the menu
+   - compact, 1024 px and less: the panel is folded. A rail button (or the menu
      button) opens it over the page, which stays where it is; a press
      outside it, Escape or the same button closes it. Nothing is kept
      but the pill's note for the next page, cleared when it is read.
@@ -38,7 +38,7 @@
   var nav = PFAS.nav = PFAS.nav || {};
   var KEY = 'pfas_panel_collapsed';
   /* pfas-sidebar.css uses the same two queries */
-  var COMPACT = '(max-width: 1279.98px)', PHONE = '(max-width: 768px)';
+  var COMPACT = '(max-width: 1024px)', PHONE = '(max-width: 768px)';
   var FOLDED = 'pfas-panel-folded', HAS_NAV = 'pfas-has-nav';
   function root() { return document.documentElement; }
   var opener = null;

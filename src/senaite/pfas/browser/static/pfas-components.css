@@ -2354,6 +2354,8 @@ td .pfas-inline > input.is-short { width: 9ch; }
   transition: grid-template-rows var(--t-reveal) var(--ease), opacity var(--t-reveal) var(--ease),
     content-visibility var(--t-reveal) allow-discrete; }
 .pfas-sec[open]::details-content { grid-template-rows: 1fr; opacity: 1; }
+/* one column no wider than the section: a wide table scrolls in its own box */
+.pfas-sec::details-content { grid-template-columns: minmax(0, 1fr); }
 .pfas-sec > .pfas-sec-b { min-height: 0; }
 @media (prefers-reduced-motion: reduce) { .pfas-sec::details-content { transition: none; } }
 /* a list inside a section box (Run & reporting's Integration and

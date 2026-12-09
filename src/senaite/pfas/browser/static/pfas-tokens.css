@@ -327,11 +327,11 @@
 @media (prefers-reduced-motion: reduce) {
   :root { --t-quick: 0ms; --t-fast: 0ms; --t-pill: 0ms; --t-reveal: 0ms; --t-step: 0ms; }
 }
-/* A smaller screen: below 1280 px wide (a laptop scaled to 125 % or 150 %)
-   text and spacing step down one size and the panel folds to the rail
-   (pfas-sidebar.css); below 720 px tall the top bar is slimmer. At 1280 px and
-   wider nothing changes; a large screen keeps these sizes and shows more. */
-@media screen and (max-width: 1279.98px) {
+/* A smaller screen: 1024 px wide and less (a tablet) text and spacing step
+   down one size and the panel folds to the rail (pfas-sidebar.css); below
+   720 px tall the top bar is slimmer. Above 1024 px (a laptop, scaled or
+   not) nothing changes; a large screen keeps these sizes and shows more. */
+@media screen and (max-width: 1024px) {
   :root { --fs-sm: 12px; --fs-base: 13px; --fs-md: 14px; --fs-lg: 15px; --fs-xl: 18px; --fs-2xl: 24px;
           --sp-3: 10px; --sp-4: 12px; --sp-5: 20px; --sp-6: 24px;
           --ctl-h: 32px; --ctl-h-sm: 26px; --frame-gutter-x: 16px; }
@@ -357,7 +357,7 @@
 .ef-compact .ef-text-larger, .ef-compact.ef-text-larger {
   --fs-xs: 12px; --fs-sm: 14px; --fs-base: 17px; --fs-md: 18px; --fs-lg: 19px; --fs-xl: 22px; --ctl-h: 40px;
 }
-@media screen and (max-width: 1279.98px) {
+@media screen and (max-width: 1024px) {
   .ef-text-large {
     --fs-xs: 12px; --fs-sm: 13px; --fs-base: 15px; --fs-md: 16px; --fs-lg: 17px; --fs-xl: 20px; --ctl-h: 36px;
   }

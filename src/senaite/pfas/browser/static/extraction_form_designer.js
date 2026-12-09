@@ -16,7 +16,7 @@
   var doc = document;
 
   /* The stage column's width at each preview: the viewport less the rail (72 px),
-     the open panel (230 px, only from 1280 px), the guide's 220 px stage list
+     the open panel (230 px, only above 1024 px), the guide's 220 px stage list
      (only above 1100 px) and the gutters and padding. */
   var CANVAS = { "desktop": 786, "tablet-l": 856, "tablet-p": 652 };
   var COMPACT = { "desktop": false, "tablet-l": true, "tablet-p": true };

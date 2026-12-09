@@ -12,26 +12,26 @@
   <title metal:define-slot="title">LIMS Tool</title>
   <link rel="icon" type="image/x-icon" tal:attributes="href string:${context/portal_url}/++resource++senaite.pfas/favicon.ico" />
   <link rel="apple-touch-icon" tal:attributes="href string:${context/portal_url}/++resource++senaite.pfas/favicon-180.png" />
-  <!-- the icon set core pages already have (Font Awesome 5 Free, served by SENAITE) -->
+  <!--! the icon set core pages already have (Font Awesome 5 Free, served by SENAITE) -->
   <link rel="stylesheet"
         tal:attributes="href string:${context/portal_url}/++plone++senaite.impress.static/modules/fontawesome-free/css/all.min.css" />
   <link rel="stylesheet" type="text/css"
         tal:attributes="href string:${context/portal_url}/++resource++senaite.pfas/pfas-tokens.css?v=${context/@@pfas-macros/asset_version}" />
-  <!-- the shared components (segmented control, switch, filter bar, tree, action menu,
+  <!--! the shared components (segmented control, switch, filter bar, tree, action menu,
        drawer ...): one file for PFAS and core pages alike (decided 2026-10-11) -->
   <link rel="stylesheet" type="text/css"
         tal:attributes="href string:${context/portal_url}/++resource++senaite.pfas/pfas-components.css?v=${context/@@pfas-macros/asset_version}" />
-  <!-- the sample type icons' drawings, once, for a row a script builds (sample_type_icons.py) -->
+  <!--! the sample type icons' drawings, once, for a row a script builds (sample_type_icons.py) -->
   <script type="application/json" id="pfas-type-icons" tal:content="structure context/@@pfas-type-icons/spec"></script>
-  <!-- every other icon's drawing, once, for what a script builds (icons.py) -->
+  <!--! every other icon's drawing, once, for what a script builds (icons.py) -->
   <script type="application/json" id="pfas-icons" tal:content="structure context/@@pfas-icons/spec"></script>
   <script tal:attributes="src string:${context/portal_url}/++resource++senaite.pfas/pfas-components.js?v=${context/@@pfas-macros/asset_version}"></script>
   <script tal:attributes="src string:${context/portal_url}/++resource++senaite.pfas/pfas-browser-check.js?v=${context/@@pfas-macros/asset_version}"></script>
-  <!-- controlled documents on paper: the lab theme, the control block and the footer -->
+  <!--! controlled documents on paper: the lab theme, the control block and the footer -->
   <link rel="stylesheet" type="text/css" media="print"
         tal:attributes="href string:${context/portal_url}/++resource++senaite.pfas/pfas-print.css?v=${context/@@pfas-macros/asset_version}" />
   <script tal:attributes="src string:${context/portal_url}/++resource++senaite.pfas/pfas-print.js?v=${context/@@pfas-macros/asset_version}"></script>
-  <!-- the one top toolbar, shared with core pages -->
+  <!--! the one top toolbar, shared with core pages -->
   <link rel="stylesheet" type="text/css"
         tal:attributes="href string:${context/portal_url}/++resource++senaite.pfas/vendor/adminlte-topbar-3.2.0.css" />
   <link rel="stylesheet" type="text/css"
@@ -45,11 +45,11 @@
 </head>
 <body class="pfas-app">
   <a class="pfas-skip" href="#pfas-content-area">Skip to content</a>
-  <!-- ── Shared print header/footer — settings at Configuration → Print
+  <!--! ── Shared print header/footer — settings at Configuration → Print
        Settings (@@pfas-print-settings). Hidden on screen; renders on EVERY
        print so a standard form and a CoC produce consistent audit copies.
        Standalone templates (receipt.pt) reuse via macros/printhead. ──── -->
-  <!-- "?" for one section: define hid (a help_dictionary id) where used. A
+  <!--! "?" for one section: define hid (a help_dictionary id) where used. A
        button that opens the entry in the Help panel beside the page
        (pfas-components.js), named by the entry's term; the same markup as
        help_dictionary.help_button. Wrapped so the definition itself never
@@ -59,7 +59,7 @@
      tal:define="hterm python:context.restrictedTraverse('@@pfas-macros').help_term(hid)"
      tal:attributes="data-help-entry hid; aria-label string:Help: ${hterm}">?</button></tal:defs>
 
-  <!-- A date range: one field, a From and a To date each under its visible
+  <!--! A date range: one field, a From and a To date each under its visible
        label, on one line joined by an arrow; the pair never splits. Define dr_id (the ids are <dr_id>-from and
        <dr_id>-to), dr_from_name and dr_to_name (the posted names), dr_from
        and dr_to (the values); optional: dr_min, dr_max (the bounds),
@@ -82,7 +82,7 @@
                              onchange python:'this.form.submit()' if dr_submit else None" /></div>
   </div></tal:defs>
 
-  <!-- A long list's paging (list_paging.paging): define pg. Rows first to
+  <!--! A long list's paging (list_paging.paging): define pg. Rows first to
        last of the whole, the page among the pages, Previous and Next. -->
   <tal:defs tal:condition="nothing"><nav class="pfas-paging" aria-label="Pages" metal:define-macro="paging"
      tal:condition="python:pg['total'] > 0">
@@ -92,7 +92,7 @@
     <a class="btn btn-secondary" tal:condition="pg/next" tal:attributes="href pg/next">Next</a>
   </nav></tal:defs>
 
-  <!-- A pass / fail result as a mark (icons.py): define pf_ok (True, False,
+  <!--! A pass / fail result as a mark (icons.py): define pf_ok (True, False,
        or None for not judged). A tick for a pass, the failure diamond for a
        fail; the word is its accessible name and its tooltip on hover, focus
        and a long press. -->
@@ -101,7 +101,7 @@
      tal:replace="structure python:ic.tip('pass', u'Pass') if pf_ok else ic.tip('fail', u'Fail')" /><span
      tal:condition="python:pf_ok is None" class="pfas-muted">&#8212;</span></tal:pf></tal:defs>
 
-  <!-- A check answered Yes / No: the shared segmented control writing a
+  <!--! A check answered Yes / No: the shared segmented control writing a
        hidden input, which is what the form posts ("yes", "no"; "na" for N/A,
        offered only where yn_na is defined true). Define yn_name (the
        input's name and id), yn_value (what it posts until someone answers:
@@ -115,7 +115,7 @@
      tal:attributes="data-value python:c[0]; aria-pressed python:'true' if c[0] == yn_value else 'false'"
      tal:content="python:c[1]">Yes</button></div></tal:yn></tal:defs>
 
-  <!-- A form's Save in the pinned action bar: the form is drawn in the
+  <!--! A form's Save in the pinned action bar: the form is drawn in the
        content, its Save at the foot of the window, always in view. Define
        sb_form (the form's id); optional sb_label (Save), sb_name and
        sb_value (what the button posts where the form reads which button
@@ -130,7 +130,7 @@
      type="submit" tal:attributes="class sb_class; form sb_form; name sb_name; value sb_value"
      tal:content="sb_label">Save</button><tal:more metal:define-slot="more" /></div></tal:defs>
 
-  <!-- A method chosen, the one way on every page: a drop-down of the
+  <!--! A method chosen, the one way on every page: a drop-down of the
        methods by their display names, whatever their number, so a lab that
        adds methods never meets a crowded row of buttons. Define mc_choices,
        a list of {"value", "label"} (the label the method's display name; a
@@ -155,7 +155,7 @@
                      disabled python:'disabled' if c.get('disabled') else None"
      tal:content="c/label">EPA 537.1 Drinking Water</option></select></tal:mc></tal:defs>
 
-  <!-- A status that can need attention: define attn_label (the status),
+  <!--! A status that can need attention: define attn_label (the status),
        attn_cls (its badge class), attn_reasons (a list, empty when nothing
        needs doing) and, for a document, attn_family 'document'. The status
        is a picture (icons.status_mark): nothing when it is fine, the bottle
@@ -168,7 +168,7 @@
      tal:condition="python:attn_pic is None" tal:attributes="class attn_cls" tal:content="attn_label">Active</span><span
      tal:condition="attn_reasons" class="pfas-attn-why" tal:content="python:u'\u003b '.join(attn_reasons)">No CoA on file</span></tal:attn></tal:defs>
 
-  <!-- QC values as judged (qc_cells): one cell, and one table of cells.
+  <!--! QC values as judged (qc_cells): one cell, and one table of cells.
        qc_value: define qv_cell = {text, word, cls, tip, notes, n}
        (cell_display, code_cell): a pass plain, Review and Fail a chip with
        the word after the value. qc_values: define qv_group = {title,
@@ -226,7 +226,7 @@
     </section>
   </tal:defs>
 
-  <!-- The printed header: lab, title and the control block (document, revision,
+  <!--! The printed header: lab, title and the control block (document, revision,
        date, printed), with the footer rule as page margin boxes. A view says what
        document it is through `print_control` (a dict or a method; see
        pfas_macros.print_block); a page that does not prints under its own title. -->
@@ -238,7 +238,7 @@
     <tal:h tal:replace="structure pc/head" />
   </div>
 
-  <!-- ── Shared QA sign-off attestation ────────────────────────────────────
+  <!--! ── Shared QA sign-off attestation ────────────────────────────────────
        Rendered 3-tier attestation (Analyst prepared → QAO verified → Lab
        Director authorized) with signature stamps, for controlled printable
        records (SOP, preparation records, prepared standards). Define-once
@@ -320,7 +320,7 @@
     </div>
   </div>
 
-<!-- ── Top toolbar: the one bar every page draws (templates/pfas_topbar.pt).
+<!--! ── Top toolbar: the one bar every page draws (templates/pfas_topbar.pt).
      header-title names the page; header-context holds a chip saying what the
      page is about (method, batch, state) and nothing clickable. Page actions
      and back buttons go in header-right, drawn in the sub-bar below. -->
@@ -329,22 +329,22 @@
   <tal:c metal:fill-slot="bar-context"><tal:c metal:define-slot="header-context" /></tal:c>
 </metal:topbar>
 
-<!-- ── Shell ───────────────────────────────────────────────────────────────── -->
+<!--! ── Shell ───────────────────────────────────────────────────────────────── -->
 <div class="pfas-shell" id="pfas-shell">
 
-  <!-- Unified sidebar — suppressed for anonymous users (Client Tracker / public pages).
+  <!--! Unified sidebar — suppressed for anonymous users (Client Tracker / public pages).
        Authenticated staff always see the full sidebar regardless of page. -->
   <tal:sb tal:define="is_anon python:context.portal_membership.isAnonymousUser()"
           tal:condition="python:not is_anon"
           tal:replace="structure context/@@pfas-macros/render_sidebar" />
 
-  <!-- Main: tabs + content + action bar. A page whose view says
+  <!--! Main: tabs + content + action bar. A page whose view says
        read_only (a configuration page the read-only inspector reads) is
        drawn view-only: a lock in the sub-bar, no action bar, and its post
        forms locked (data-readonly, pfas-components.js) -->
   <div class="pfas-main" tal:define="pfas_ro view/read_only|nothing">
 
-    <!-- Sub-bar: breadcrumb + page actions, fixed above the tabs so neither
+    <!--! Sub-bar: breadcrumb + page actions, fixed above the tabs so neither
          scrolls away. The crumb is drawn on the server from the navigation
          map (view/crumb_trail), so it names the page's place and can never
          disagree with the nav. -->
@@ -365,14 +365,14 @@
           tal:content="structure python:context.restrictedTraverse('@@pfas-icons').tip('lock', u'Read only. This account can\'t change anything.')">lock</span><tal:r metal:define-slot="header-right" /></div>
     </div>
 
-    <!-- Top tabs: the page's own tabs slot. -->
+    <!--! Top tabs: the page's own tabs slot. -->
     <div class="pfas-tabs-wrap">
       <tal:tabs metal:define-slot="tabs">
-        <!-- Default: no tabs; the wrap is present but takes no visual space -->
+        <!--! Default: no tabs; the wrap is present but takes no visual space -->
       </tal:tabs>
     </div>
 
-    <!-- Stable content area; the Help panel docks at its right edge, beside
+    <!--! Stable content area; the Help panel docks at its right edge, beside
          the page and not over it (a section's "?" opens it, pfas-components.js) -->
     <div class="pfas-content-row">
     <main class="pfas-content-area" id="pfas-content-area" tabindex="-1"
@@ -397,19 +397,19 @@
     </aside>
     </div>
 
-    <!-- Pinned action bar (outside scroll area — always visible) -->
+    <!--! Pinned action bar (outside scroll area — always visible) -->
     <div class="pfas-action-bar-wrap">
       <tal:rw condition="not:pfas_ro"><tal:ab metal:define-slot="action-bar">
-        <!-- Default: empty; forms fill this slot with a .pfas-action-bar div -->
+        <!--! Default: empty; forms fill this slot with a .pfas-action-bar div -->
       </tal:ab></tal:rw>
     </div>
 
-  </div><!-- /pfas-main -->
-</div><!-- /pfas-shell -->
+  </div><!--! /pfas-main -->
+</div><!--! /pfas-shell -->
 
 <script tal:attributes="src string:${context/portal_url}/++resource++senaite.pfas/pfas-shell.js?v=${context/@@pfas-macros/asset_version}"></script>
 
-<!-- Backward-compat JS slots (placed before </body> so scripts can reference DOM) -->
+<!--! Backward-compat JS slots (placed before </body> so scripts can reference DOM) -->
 <tal:body-extra metal:define-slot="body-extra" />
 <tal:scripts metal:define-slot="scripts" />
 

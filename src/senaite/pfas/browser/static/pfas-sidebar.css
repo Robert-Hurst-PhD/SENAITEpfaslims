@@ -273,7 +273,7 @@
 
 /* ── Folded, and open over the page (pfas-sidebar.js PFAS.nav) ─────────
    The widths are pfas-sidebar.js's own queries, so the script and the
-   styles never disagree: compact is (max-width: 1279.98px), the phone
+   styles never disagree: compact is (max-width: 1024px), the phone
    (max-width: 768px), wide everything else. Wide, the menu button folds the
    panel (html.pfas-panel-folded, set from the session by the head script
    before the first paint) and the page takes the width; compact, the panel
@@ -282,10 +282,10 @@
    by a negative margin, so the page does not move. The phone's rules below
    come later at the same weight and replace these. */
 .pfas-nav-scrim { display: none; }
-@media not all and (max-width: 1279.98px) {
+@media not all and (max-width: 1024px) {
   html.pfas-panel-folded #sidebar.pfas-nav:not(.is-open):not(.is-closing) .pfas-panel { display: none; }
 }
-@media (max-width: 1279.98px) {
+@media (max-width: 1024px) {
   #sidebar.pfas-nav:not(.is-open):not(.is-closing) .pfas-panel { display: none; }
 }
 /* open over the page: the panel hangs beside the rail at its own width, so the

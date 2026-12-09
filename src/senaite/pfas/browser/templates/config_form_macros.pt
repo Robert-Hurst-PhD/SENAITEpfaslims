@@ -2,7 +2,7 @@
       xmlns:tal="http://xml.zope.org/namespaces/tal"
       xmlns:metal="http://xml.zope.org/namespaces/metal">
 <body>
-<!--
+<!--!
   Draws one declared configuration section (config_forms.render).
 
   Caller defines, ON A WRAPPING ELEMENT:
@@ -27,9 +27,9 @@
     <summary tal:content="g/title">Calibration</summary>
     <div class="section-body">
       <metal:fields define-macro="section-fields">
-      <!-- a rule every field of the group follows: one line above them -->
+      <!--! a rule every field of the group follows: one line above them -->
       <p class="hint cf-group-help" tal:condition="g/help|nothing" tal:content="g/help"></p>
-      <!-- one settings layout: each field is a label cell (the name in bold,
+      <!--! one settings layout: each field is a label cell (the name in bold,
            its help under it) and a control cell beside it; a switch sits
            left of its state word; a text area spans the block. A field shown
            only for another field's value carries the condition on both
@@ -40,7 +40,7 @@
                              data-show-if python:fld['show_if'] and fld['show_if'][0] or None;
                              data-show-value python:fld['show_if'][1] if fld['show_if'] and not fld.get('show_values') else None;
                              data-show-values python:fld.get('show_values') or None">
-          <!-- a control with its own box is named by this label; a group of
+          <!--! a control with its own box is named by this label; a group of
                chips, a picker or a segment is named by its own aria-label -->
           <label tal:condition="python:fld['kind'] != 'multi' and fld['widget'] != 'seg'"
                  tal:attributes="for fld/name"><span tal:replace="python:fld['pair_label'] if fld['pair'] else fld['label']">Label</span><span tal:condition="fld/unit"
@@ -48,7 +48,7 @@
           <span class="cf-label-t" tal:condition="python:fld['kind'] == 'multi' or fld['widget'] == 'seg'"
                 tal:content="fld/label">Regulated analytes</span>
           <span class="hint" tal:condition="python:fld['help'] and not fld.get('na')" tal:content="fld/help">hint</span>
-          <!-- the help line for the value the field holds, the other drawn hidden -->
+          <!--! the help line for the value the field holds, the other drawn hidden -->
           <span class="hint" tal:repeat="h fld/state_help|nothing"
                 tal:attributes="data-show-if fld/name; data-show-value python:h[0];
                                 hidden python:None if h[0] == fld['value'] else 'hidden'"
@@ -61,7 +61,7 @@
                              data-show-value python:fld['show_if'][1] if fld['show_if'] and not fld.get('show_values') else None;
                              data-show-values python:fld.get('show_values') or None">
           <tal:multi condition="python:fld['kind'] == 'multi'">
-            <!-- the search picker: ONE hidden field posts the chosen list as
+            <!--! the search picker: ONE hidden field posts the chosen list as
                  JSON under the field's own name (pfas-components.js) -->
             <div class="pfas-picker" tal:condition="python:fld['widget'] == 'picker'"
                  tal:attributes="data-name fld/name; data-options fld/options_json; data-noun fld/noun; data-title fld/label">
@@ -84,7 +84,7 @@
                                      checked python:'checked' if fld['checked'] else None" />
               <span class="pfas-switch-track"></span>
             </label>
-            <!-- the switch's state in a word, right of it, drawn here so the
+            <!--! the switch's state in a word, right of it, drawn here so the
                  page reads without the script; pfas-components.js keeps it
                  in step. Hidden from assistive tech: the box says its own
                  state. -->
@@ -107,9 +107,9 @@
             </div>
           </tal:pair>
           <tal:other condition="python:fld['kind'] not in ('bool', 'multi') and not fld['pair']">
-            <!-- data-resolved: the number an empty box resolves to, drawn
+            <!--! data-resolved: the number an empty box resolves to, drawn
                  muted in the box by its stepper and never posted -->
-            <!-- a number that may be a word (auto) is a text box: a number box drops a word -->
+            <!--! a number that may be a word (auto) is a text box: a number box drops a word -->
             <input tal:condition="python:fld['kind'] in ('number', 'int') and not fld.get('words')" type="number"
                    tal:attributes="id fld/name; name fld/name; form cf_form; data-kind fld/counts_as; value fld/value;
                                    placeholder fld/placeholder; data-resolved python:fld.get('resolved') or None;
@@ -134,7 +134,7 @@
                       tal:content="python:c[1]">option</option>
             </select>
             <tal:seg condition="python:fld['kind'] == 'choice' and fld['widget'] == 'seg'">
-              <!-- a choice drawn as a segmented control: the buttons write the
+              <!--! a choice drawn as a segmented control: the buttons write the
                    hidden input, which is what the form posts -->
               <input type="hidden" tal:attributes="id fld/name; name fld/name; form cf_form; data-kind fld/counts_as; value fld/value" />
               <div class="pfas-seg pfas-seg-sm is-fit" role="group" data-field="data-field" data-quiet="data-quiet"
@@ -144,12 +144,12 @@
                                         aria-pressed python:'true' if c[0] == fld['value'] else 'false'"
                         tal:content="python:c[1]">option</button>
               </div>
-              <!-- what each choice means, under the choices it explains -->
+              <!--! what each choice means, under the choices it explains -->
               <span class="hint" tal:repeat="h python:fld.get('choice_help') or ()"
                     tal:content="python:u'%s: %s' % (h[0], h[1])"></span>
             </tal:seg>
           </tal:other>
-          <!-- a field that is a limit box: its mark beside its box, the
+          <!--! a field that is a limit box: its mark beside its box, the
                glyph alone, its right click the State menu -->
           <span tal:condition="fld/placard|nothing" tal:replace="structure fld/placard"></span>
         </div>
@@ -166,7 +166,7 @@
   </tal:g>
 </metal:section>
 
-<!--
+<!--!
   Draws one declared TABLE (config_forms.render_table): a sub-tab per group
   (e.g. matrix) with its set/total count, the group's unit in the column
   headings, one row per key. Same caller contract: cf_groups, cf_form, and
@@ -185,7 +185,7 @@
   <div tal:repeat="grp cf_groups"
        tal:attributes="id string:${cf_pfx}-g${grp/index};
                        class python:'pfas-pane is-active' if repeat['grp'].index == 0 else 'pfas-pane'">
-    <!-- pfas-cf: the shared table rules (spacing, widened columns, the
+    <!--! pfas-cf: the shared table rules (spacing, widened columns, the
          scroll cue); data-sheet names the table for its kept widths;
          is-sticky-first: the row headings (the first column) stay in view
          while the rest scroll sideways -->
@@ -193,7 +193,7 @@
       <thead>
         <tr>
           <th class="rl-name" tal:content="grp/row_heading">Analyte</th>
-          <!-- a column's unit on a second line under its name (a pair's
+          <!--! a column's unit on a second line under its name (a pair's
                unit is in its value); a min / max pair is ONE column named
                for the pair, its upper end's heading and cell hidden and
                still posting -->
@@ -208,7 +208,7 @@
         <tr tal:repeat="row grp/rows">
           <td><span tal:content="row/label"
                     tal:attributes="title python:row['sublabel'] if row['sublabel'] and row['sublabel'] != row['label'] else None">PFOA</span>
-              <!-- the name only: no alias or note beside it; a coral tag only
+              <!--! the name only: no alias or note beside it; a coral tag only
                    for something to act on, a grey one for a status -->
               <span tal:condition="python:row['note'] and row['warn']" class="sur-tag sur-nocore"
                     tal:content="row/note">unlinked</span><span
@@ -222,7 +222,7 @@
                               data-unit python:cell['pair'] and cell['pair']['unit'] or None;
                               data-label python:cell['pair'] and cell['pair']['label'] or None;
                               hidden python:'hidden' if cell['pair'] and cell['pair']['end'] == 'hi' else None">
-            <!-- data-resolved: what an empty cell resolves to (the method
+            <!--! data-resolved: what an empty cell resolves to (the method
                  default), drawn muted and never posted -->
             <input tal:condition="python:cell['kind'] in ('number', 'int') and not cell.get('words')" type="number" class="rl-in"
                    tal:attributes="name cell/name; form cf_form; data-kind cell/counts_as; value cell/value;
@@ -230,7 +230,7 @@
                                    min cell/min; max cell/max; placeholder cell/placeholder;
                                    data-resolved python:cell.get('resolved') or None;
                                    aria-label python:'%s %s' % (row['label'], cell['label'])" />
-            <!-- a number that may be a word: a text box, its blank showing what it resolves to;
+            <!--! a number that may be a word: a text box, its blank showing what it resolves to;
                  free text (cf-text) takes its cell's width, so a note reads in full -->
             <input tal:condition="python:cell['kind'] == 'text' or cell.get('words')" type="text" class="rl-in"
                    tal:attributes="class python:'rl-in' if cell.get('words') else 'rl-in cf-text';
@@ -241,7 +241,7 @@
             <label class="pfas-switch" tal:condition="python:cell['kind'] == 'bool'"><input type="checkbox" value="on"
                    tal:attributes="name cell/name; form cf_form; data-kind cell/counts_as;
                                    checked python:'checked' if cell['checked'] else None" /><span class="pfas-switch-track"></span></label>
-            <!-- a choice drawn as a segmented control: its buttons write the
+            <!--! a choice drawn as a segmented control: its buttons write the
                  hidden input, which is what the form posts; every state is
                  a word, the chosen one pressed -->
             <tal:seg condition="python:cell['kind'] == 'choice' and cell.get('widget') == 'seg'">
@@ -254,13 +254,13 @@
                         tal:content="python:c[1]">option</button>
               </div>
             </tal:seg>
-            <!-- a choice of states drawn as a placard: a right click on it
+            <!--! a choice of states drawn as a placard: a right click on it
                  writes the hidden input, which is what the form posts -->
             <tal:pl condition="python:cell['kind'] == 'choice' and cell.get('widget') == 'placard'">
               <input type="hidden" tal:attributes="id cell/name; name cell/name; form cf_form; data-kind cell/counts_as; value cell/value" />
               <span tal:replace="structure cell/placard"></span>
             </tal:pl>
-            <!-- a cell that inherits the row above (Certificate format): its
+            <!--! a cell that inherits the row above (Certificate format): its
                  blank option reads a muted "·" (is-inherited while chosen,
                  data-inherits for the script); a row that is the default
                  shows the default selected and has no blank option. A cell
@@ -279,7 +279,7 @@
                       tal:content="python:c[1]">Std &#8212; lot 123</option>
             </select>
           </td>
-          <!-- read-only: what another owner holds (config_forms.Table info) -->
+          <!--! read-only: what another owner holds (config_forms.Table info) -->
           <td tal:repeat="entries row/info|nothing" class="cf-info">
             <div tal:repeat="e entries"
                  tal:attributes="class python:'cf-info-off' if e.get('off') else ('cf-info-warn' if e.get('warn') else None)"
@@ -289,13 +289,13 @@
         </tr>
       </tbody>
     </table>
-    <!-- what a blank cell of a column means, one line each -->
+    <!--! what a blank cell of a column means, one line each -->
     <span class="hint cf-col-help" tal:repeat="h grp/helps|nothing" tal:content="h"></span>
   </div>
   </tal:t>
 </metal:table>
 
-<!--
+<!--!
   Draws one declared COLLECTION (config_forms.render_collection): a row per
   stored item and a "+ Add" button that clones the template row (the last
   entry of cf_rows) with the next index; clearing a row's name removes it.
@@ -377,7 +377,7 @@
                           hidden python:'hidden' if cell.get('widget') == 'picker' or (cell['pair'] and cell['pair']['end'] == 'hi') else None"><metal:c use-macro="context/@@pfas-config-form-macros/macros/coll-cell" /></td>
     </tr>
   </template>
-  <!-- what a blank cell of a column means, one line each -->
+  <!--! what a blank cell of a column means, one line each -->
   <span class="hint cf-col-help" tal:repeat="h tpl/helps|nothing" tal:content="h"></span>
   <button type="button" class="btn btn-sm btn-secondary cf-add-row"
           tal:attributes="data-next tpl/next"
@@ -388,7 +388,7 @@
   </div>
 </metal:collection>
 
-<!--
+<!--!
   A collection's search pickers (config_forms.collection_pickers): one per
   row, labelled "<row> <column>", hidden while the row's show_if column does
   not hold its value; each drives the hidden field in its row. The page

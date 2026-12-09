@@ -569,29 +569,37 @@
     for (var i = 0; i < cards.length; i++) { if (!cards[i].parentNode.closest("[hidden]")) { return true; } }
     return false;
   }
+  /* the strip's pane named shown, its other panes not: {pane, was} (was it
+     shown already), or null */
+  function showPane(seg, items, pane) {
+    var root = seg.closest("[data-tabs]");
+    if (!root || root === seg) { root = doc; }   /* data-tabs on the strip itself: its panes are elsewhere on the page */
+    /* only this strip's own panes: a strip nested in a pane (a table's group tabs) must not close its parent's */
+    var mine = {}, hit = null;
+    for (var m = 0; m < items.length; m++) { mine[items[m].getAttribute("data-pane")] = true; }
+    var panes = root.querySelectorAll(".pfas-pane");
+    for (var p = 0; p < panes.length; p++) {
+      if (mine[panes[p].id]) {
+        var was = panes[p].classList.contains("is-active");
+        panes[p].classList.toggle("is-active", panes[p].id === pane);
+        if (panes[p].id === pane) { hit = { pane: panes[p], was: was }; }
+      }
+    }
+    return hit;
+  }
   function activate(seg, item) {
     var items = press(seg, item);
     placePill(seg);
     var pane = item.getAttribute("data-pane");
     if (pane) {
-      var root = seg.closest("[data-tabs]");
-      if (!root || root === seg) { root = doc; }   /* data-tabs on the strip itself: its panes are elsewhere on the page */
-      /* only this strip's own panes: a strip nested in a pane (a table's group tabs) must not close its parent's */
-      var mine = {};
-      for (var m = 0; m < items.length; m++) { mine[items[m].getAttribute("data-pane")] = true; }
-      var panes = root.querySelectorAll(".pfas-pane");
-      for (var p = 0; p < panes.length; p++) {
-        if (mine[panes[p].id]) {
-          var was = panes[p].classList.contains("is-active");
-          panes[p].classList.toggle("is-active", panes[p].id === pane);
-          if (panes[p].id === pane) {
-            placeAll(panes[p]);   /* a strip in a pane hidden until now */
-            /* a tab the person chose rises (a deep link's, on load, is
-               drawn); a pane of cards leaves the rise to its cards */
-            if (!was && seg.__pfasReady && !drawnCard(panes[p])) { arrive(panes[p], "is-arriving"); }
-          }
-        }
+      var hit = showPane(seg, items, pane);
+      if (hit) {
+        placeAll(hit.pane);   /* a strip in a pane hidden until now */
+        /* a tab the person chose rises (a deep link's, on load, is
+           drawn); a pane of cards leaves the rise to its cards */
+        if (!hit.was && seg.__pfasReady && !drawnCard(hit.pane)) { arrive(hit.pane, "is-arriving"); }
       }
+      wakeNow();   /* what the pane holds is set up before anyone hears of it */
       if (seg.hasAttribute("data-hash")) { try { history.replaceState(null, "", "#" + pane); } catch (e) {} }
     }
     if (seg.hasAttribute("data-quiet")) { return; }   /* a nested strip: it does not tell the page's own listeners */
@@ -1047,7 +1055,17 @@
      opens locked and without its footer, and the menus offer what reads:
      links, Copy value, a row's card. The server refuses every post
      regardless: this is presentation. */
-  function readOnlyPage() { return !!doc.querySelector("main[data-readonly]"); }
+  /* While one pass sets up a page the answer cannot change, so it is read
+     once for the pass (a failed search walks the whole page, once per
+     control otherwise). */
+  var roHeld = null, passLabels = null;
+  function readOnlyPage() { return roHeld !== null ? roHeld : !!doc.querySelector("main[data-readonly]"); }
+  function holdReadOnly(fn) {
+    var was = roHeld, labels = passLabels;
+    roHeld = !!doc.querySelector("main[data-readonly]");
+    passLabels = labels || {};
+    try { return fn(); } finally { roHeld = was; passLabels = labels; }
+  }
   function postForm(f) { return !!(f && String(f.getAttribute("method") || "").toLowerCase() === "post"); }
   /* a form or a table marked data-readonly-live holds the one act the
      reader has a right to on a view-only page (a QA approver's countersign
@@ -1434,7 +1452,7 @@
   function wrapTables(root) {
     var area = doc.querySelector(".pfas-content-area");
     if (!area) { return; }
-    var tables = (root && root.querySelectorAll ? root : area).querySelectorAll("table");
+    var tables = shown((root && root.querySelectorAll ? root : area).querySelectorAll("table"));
     for (var i = 0; i < tables.length; i++) {
       var t = tables[i];
       if (t.__pfasWrapped || !area.contains(t) || t.closest(".no-scroll-wrap")) { continue; }
@@ -1478,7 +1496,7 @@
     new MutationObserver(function () {
       if (pending) { return; }
       pending = true;
-      window.setTimeout(function () { pending = false; wrapTables(); enhance(); initTables(); initTiles(area); }, 50);
+      window.setTimeout(function () { pending = false; holdReadOnly(function () { wrapTables(); enhance(); initTables(); initTiles(area); }); }, 50);
     }).observe(area, { childList: true, subtree: true });
   }
 
@@ -1974,12 +1992,12 @@
   }
   function initTables(root) {
     root = root || doc;
-    var typed = root.querySelectorAll(".pfas-content-area table, .pfas-drawer table, table.pfas-sheet, table.pfas-cf");
+    var typed = shown(root.querySelectorAll(".pfas-content-area table, .pfas-drawer table, table.pfas-sheet, table.pfas-cf"));
     for (var b = 0; b < typed.length; b++) { alignBoxColumns(typed[b]); }
     /* the grids and the tables the config forms draw (pfas-cf); a page's own
        table that borrows cf-coll keeps its own look */
     var all = doc.querySelectorAll("table.pfas-sheet, table.pfas-cf");
-    var tables = root.querySelectorAll("table.pfas-sheet, table.pfas-cf, table[data-col-resize]");
+    var tables = shown(root.querySelectorAll("table.pfas-sheet, table.pfas-cf, table[data-col-resize]"));
     for (var i = 0; i < tables.length; i++) {
       var t = tables[i], at = Array.prototype.indexOf.call(all, t);
       var name = t.getAttribute("data-sheet") || t.getAttribute("data-col-resize") || t.id || String(at < 0 ? i : at);
@@ -1990,13 +2008,13 @@
       if (wrap && wrap.classList.contains("pfas-scroll-x")) { wrap.classList.add("is-cf"); }   /* its drawn scrollbar */
       if (wrap) { initScrollCue(wrap); }
     }
-    var words = root.querySelectorAll(".pfas-switch-word");
+    var words = shown(root.querySelectorAll(".pfas-switch-word"));
     for (var w = 0; w < words.length; w++) {
       var lab = words[w].closest("label") || words[w].previousElementSibling;
       var box = lab && lab.querySelector("input[type=checkbox]");
       if (box) { switchWord(box); }
     }
-    var inherits = root.querySelectorAll("select[data-inherits]");
+    var inherits = shown(root.querySelectorAll("select[data-inherits]"));
     for (var h = 0; h < inherits.length; h++) { inheritMark(inherits[h]); }
   }
 
@@ -2197,7 +2215,7 @@
     return model;
   }
   function initNums(root) {
-    var all = root.querySelectorAll("input[type=number]");
+    var all = shown(root.querySelectorAll("input[type=number]"));
     for (var i = 0; i < all.length; i++) { if (numEligible(all[i])) { makeNum(all[i]); } }
   }
 
@@ -2351,7 +2369,7 @@
     render();
   }
   function initRanges(root) {
-    var all = root.querySelectorAll("[data-range]");
+    var all = shown(root.querySelectorAll("[data-range]"));
     for (var i = 0; i < all.length; i++) { initRange(all[i]); }
   }
 
@@ -2417,8 +2435,12 @@
   function groupLabel(td) {
     var pane = td.closest(".pfas-pane");
     if (!pane || !pane.id) { return ""; }
+    /* one search per group for a pass that sets up the page, not one per cell */
+    if (passLabels && Object.prototype.hasOwnProperty.call(passLabels, pane.id)) { return passLabels[pane.id]; }
     var item = doc.querySelector('.pfas-seg[data-quiet] .pfas-seg-item[data-pane="' + pane.id + '"]');   /* a nested group strip, not the page's own tabs */
-    return item ? squash(item.firstChild && item.firstChild.nodeType === 3 ? item.firstChild.textContent : item.textContent).replace(/\s*\(\d+\/\d+\)$/, "") : "";
+    var v = item ? squash(item.firstChild && item.firstChild.nodeType === 3 ? item.firstChild.textContent : item.textContent).replace(/\s*\(\d+\/\d+\)$/, "") : "";
+    if (passLabels) { passLabels[pane.id] = v; }
+    return v;
   }
   function cellTitle(td) {
     var what = td.getAttribute("data-label") || headerOf(td);   /* a declared label, else the column heading */
@@ -2471,7 +2493,9 @@
       if (model.none) {
         td.classList.toggle("is-none", none);
         if (none) { td.setAttribute("title", said); } else if (td.getAttribute("title") === said) { td.removeAttribute("title"); }
-        if (!p) { inp.disabled = none; }                         /* the box posts "none" in its place */
+        /* the box posts "none" in its place; a view-only page keeps it locked
+           from the first frame, for a cell set up when its block first shows */
+        if (!p) { inp.disabled = none || locked(inp); }
       }
       /* data-set-none="1": the cell's none is a value, a chosen state drawn
          as a dash (with its meaning on hover), not a blank. A cell with a
@@ -2540,11 +2564,29 @@
     if (field && field.value !== inp.value) { field.value = inp.value; fire(field, ["change"]); }
   }
   function initCells(root) {
-    var all = root.querySelectorAll("td input[type=number]");
+    var all = root.querySelectorAll("td input[type=number]"), memo = window.Map ? new window.Map() : null;
     for (var i = 0; i < all.length; i++) {
-      var td = all[i].closest("td"), inp = td && cellInput(td);
-      if (inp) { initCell(td, inp); }
+      var td = all[i].closest("td");
+      if (!td) { continue; }
+      var v = shownWatch ? veil(td, memo) : null, inp;
+      if (!v) { inp = cellInput(td); if (inp) { initCell(td, inp); } continue; }
+      if (td.__pfasCell) { continue; }   /* set up already, hidden since */
+      keepFor(v);
+      if (td.querySelector("input.pfas-none-in") && (inp = cellInput(td))) { holdNone(td, inp); }
     }
+  }
+  /* a cell out of sight posts as one set up: a number its None box holds
+     off is disabled now, as initCell's refresh does (a pair's ends are
+     left as they are); a view-only page keeps it locked, as the next
+     pass of lockReadOnly leaves a cell set up */
+  function holdNone(td, inp) {
+    var end = td.getAttribute("data-pair-end");
+    if (td.getAttribute("data-pair") && (end === "lo" || end === "hi")) {
+      var pt = pairPartner(td, end);
+      if (pt && (pt.__pfasCell ? pt.__pfasCell.inp : cellInput(pt))) { return; }
+    }
+    var none = td.querySelector("input.pfas-none-in");
+    if (none) { inp.disabled = none.checked || locked(inp); }
   }
   function copyNum(real, name) {
     var c = el("input", "");
@@ -2764,7 +2806,7 @@
     draw();
   }
   function initAllChips(root) {
-    var all = root.querySelectorAll("input[data-chips]");
+    var all = shown(root.querySelectorAll("input[data-chips]"));
     for (var i = 0; i < all.length; i++) { initChips(all[i]); }
   }
 
@@ -2800,6 +2842,13 @@
     inp.parentNode.insertBefore(wrap, inp);
     wrap.appendChild(text); wrap.appendChild(btn); wrap.appendChild(inp);
     inp.classList.add("pfas-date-native"); inp.tabIndex = -1;
+    /* a label tied to the field names the box a person types in, never the
+       hidden native one (a label may be tied before the box is built) */
+    Array.prototype.forEach.call(inp.id ? doc.querySelectorAll("label") : [], function (lab) {
+      if (lab.htmlFor !== inp.id) { return; }
+      if (!text.id) { text.id = "pfas-date-" + (++idSeq); }
+      lab.htmlFor = text.id;
+    });
     function show() { text.value = (nativeValue.get.call(inp) || "").replace("T", " ").slice(0, inp.type === "date" ? 10 : 16); }
     function take() {
       var v = text.value.replace(/^\s+|\s+$/g, "");
@@ -2824,7 +2873,7 @@
      wrapped in .pfas-unit, which is never uppercased. */
   var UNIT_PART = /\([^()]{1,24}\)/g;
   function initUnits(root) {
-    var heads = root.querySelectorAll("th, .pfas-form-field > label, .pfas-form-field > span:not([class]), .stat-label, .cf-label");
+    var heads = shown(root.querySelectorAll("th, .pfas-form-field > label, .pfas-form-field > span:not([class]), .stat-label, .cf-label"));
     for (var i = 0; i < heads.length; i++) {
       var h = heads[i];
       if (h.__pfasUnit) { continue; }
@@ -2868,20 +2917,43 @@
     if (inp.form) { inp.form.addEventListener("reset", function () { window.setTimeout(show, 0); }); }
   }
   function initFiles(root) {
-    var all = root.querySelectorAll('input[type="file"]');
+    var all = shown(root.querySelectorAll('input[type="file"]'));
     for (var i = 0; i < all.length; i++) { initFile(all[i]); }
   }
   /* A config-form field shown only while another field holds a value
      (config_forms Field.show_if): hidden, never disabled, so its value still
      posts and a save never clears it. */
+  /* one pass over the page reads each field once: nothing the pass changes
+     (a block hidden, a box disabled) changes what a field holds */
+  var ifValues = null, ifNamed = null;
   function showIfValue(name) {
-    var els = doc.getElementsByName(name);
+    if (!ifValues) { return fieldValue(doc.getElementsByName(name)); }
+    if (!Object.prototype.hasOwnProperty.call(ifValues, name)) {
+      if (!ifNamed) {   /* every named element, once for the pass, in the page's order */
+        ifNamed = {};
+        var all = doc.querySelectorAll("[name]");
+        for (var i = 0; i < all.length; i++) {
+          var k = all[i].getAttribute("name");
+          if (!Object.prototype.hasOwnProperty.call(ifNamed, k)) { ifNamed[k] = []; }
+          ifNamed[k].push(all[i]);
+        }
+      }
+      ifValues[name] = fieldValue(Object.prototype.hasOwnProperty.call(ifNamed, name) ? ifNamed[name] : []);
+    }
+    return ifValues[name];
+  }
+  function fieldValue(els) {
     for (var i = 0; i < els.length; i++) {
       var e = els[i];
       if (e.type === "checkbox" || e.type === "radio") { if (e.checked) { return e.value; } continue; }
       return e.value;
     }
     return "";
+  }
+  function onePass(fn) {
+    if (ifValues) { fn(); return; }
+    ifValues = {};
+    try { fn(); } finally { ifValues = null; ifNamed = null; }
   }
   /* data-show-value: the one value it is shown for; data-show-values: the
      values, space-separated (a block shown for some choices of a segment) */
@@ -3002,16 +3074,14 @@
   }
   function initShowIf(root) {
     if (!root.querySelector("[data-show-if], [data-enable-if], [data-mute-if]")) { return; }
-    applyShowIf(doc);
-    applyEnableIf(doc);
-    applyMuteIf(doc);
+    onePass(function () { applyShowIf(doc); applyEnableIf(doc); applyMuteIf(doc); });
     if (doc.__pfasShowIf) { return; }
     doc.__pfasShowIf = true;
-    doc.addEventListener("change", function () { applyShowIf(doc); applyEnableIf(doc); applyMuteIf(doc); });
-    doc.addEventListener("input", function () { applyShowIf(doc); });
+    doc.addEventListener("change", function () { onePass(function () { applyShowIf(doc); applyEnableIf(doc); applyMuteIf(doc); }); });
+    doc.addEventListener("input", function () { onePass(function () { applyShowIf(doc); }); });
   }
   function initDates(root) {
-    var all = root.querySelectorAll('input[type="date"], input[type="datetime-local"], input[type="time"]');
+    var all = shown(root.querySelectorAll('input[type="date"], input[type="datetime-local"], input[type="time"]'));
     for (var i = 0; i < all.length; i++) { initDate(all[i]); }
   }
 
@@ -4512,11 +4582,21 @@
      measured again whenever the table's size changes (a fold opened, a
      resize). */
   function boxCells(table, id) { return byAttr(table.querySelectorAll("td[data-box]"), "data-box", id); }
+  /* every box's cells by its id, in the table's order: one pass for a
+     whole table instead of one per box */
+  function boxIndex(table) {
+    var out = {}, all = table.querySelectorAll("td[data-box]");
+    for (var i = 0; i < all.length; i++) {
+      var id = all[i].getAttribute("data-box");
+      (out[id] = out[id] || []).push(all[i]);
+    }
+    return { cells: function (id) { return (out[id] || []).slice(); } };
+  }
   /* a box's first cell hidden (the column picker): the first cell shown in
      its row leads, its words with it */
-  function boxLead(table, lead) {
+  function boxLead(table, lead, index) {
     if (lead.getBoundingClientRect().width) { return lead; }
-    var tr = lead.parentNode, next = boxCells(table, lead.getAttribute("data-box")).filter(function (td) {
+    var tr = lead.parentNode, next = (index ? index.cells(lead.getAttribute("data-box")) : boxCells(table, lead.getAttribute("data-box"))).filter(function (td) {
       return td.parentNode === tr && td.getBoundingClientRect().width;
     })[0];
     if (!next) { return lead; }
@@ -4554,24 +4634,32 @@
   /* a live box stands only while every cell says what its words say (a value
      the browser restored on reload fires no event) */
   function checkBoxes(table) {
+    var index = boxIndex(table);
     Array.prototype.forEach.call(table.querySelectorAll("td[data-box-lead][data-box-live]"), function (lead) {
-      var id = lead.getAttribute("data-box"), w = boxCells(table, id).map(function (td) {
+      var id = lead.getAttribute("data-box"), cells = index.cells(id), w = cells.map(function (td) {
         var words = td.querySelector(".pfas-box-words");
         return words ? String(words.textContent || "").trim() : null;
       }).filter(function (x) { return x !== null; })[0];
-      if (boxCells(table, id).some(function (td) { return cellWords(td) !== w; })) { unbox(table, id); }
+      if (cells.some(function (td) { return cellWords(td) !== w; })) { unbox(table, id); }
     });
   }
+  /* every box measured first, then every width written: a width written
+     between two measures would lay the page out again for the next */
   function placeBoxes(table) {
     checkBoxes(table);
-    Array.prototype.forEach.call(table.querySelectorAll("td[data-box-lead]"), function (first) {
-      var lead = boxLead(table, first), r0 = lead.getBoundingClientRect(), right = r0.right;
-      if (!r0.width) { return; }             /* folded or hidden: placed when it shows */
-      boxCells(table, lead.getAttribute("data-box")).forEach(function (td) {
+    var index = boxIndex(table);
+    var leads = Array.prototype.map.call(table.querySelectorAll("td[data-box-lead]"), function (first) { return boxLead(table, first, index); });
+    var widths = leads.map(function (lead) {
+      var r0 = lead.getBoundingClientRect(), right = r0.right;
+      if (!r0.width) { return null; }        /* folded or hidden: placed when it shows */
+      index.cells(lead.getAttribute("data-box")).forEach(function (td) {
         var r = td.getBoundingClientRect();
         if (r.width && Math.abs(r.top - r0.top) < 1) { right = Math.max(right, r.right); }
       });
-      lead.style.setProperty("--box-w", (right - r0.left) + "px");
+      return right - r0.left;
+    });
+    leads.forEach(function (lead, i) {
+      if (widths[i] !== null) { lead.style.setProperty("--box-w", widths[i] + "px"); }
     });
   }
   function initBoxes(table) {
@@ -4750,7 +4838,7 @@
     w.classList.toggle("is-inherited", !v && !!ph);
   }
   function initSheets(root) {
-    var boxes = root.querySelectorAll(".pfas-sheet-box");
+    var boxes = shown(root.querySelectorAll(".pfas-sheet-box"));
     for (var i = 0; i < boxes.length; i++) { initSheet(boxes[i]); }
   }
   var sheet = { init: initSheets, boxes: placeBoxes, selection: sheetSelection, openRow: openSheetRow, openGroup: openSheetGroup, openSelected: openSheetSelected,
@@ -6097,6 +6185,7 @@
       cards[i].hidden = cards[i].getAttribute("data-hier-card") !== key;
       if (was && cards[i].hidden) { cardLeaves(cards[i]); }
     }
+    wakeNow();
     if (remember && hier.getAttribute("data-hier")) { hierSet("sessionStorage", "pfas.hier." + hier.getAttribute("data-hier"), key); }
     initTiles(hier);   /* a card drawn again since: its tiles Tab stops too */
     return found;
@@ -6188,6 +6277,7 @@
       if (remember && was && !blocks[i].hidden && !blocks[i].querySelector(".pfas-hier-card")) { arrive(blocks[i], "is-arriving"); }
       any = any || !blocks[i].hidden;
     }
+    wakeNow();
     var segs = doc.querySelectorAll("[data-view-switch]");
     for (var j = 0; j < segs.length; j++) {
       if (segs[j].getAttribute("data-view-switch") !== name) { continue; }
@@ -6218,7 +6308,9 @@
   function initHierAll(root) {
     var hs = root.querySelectorAll(".pfas-hier"); for (var i = 0; i < hs.length; i++) { initHier(hs[i]); }
     initBands(root);
-    var vs = root.querySelectorAll("[data-view-switch]"); for (var v = 0; v < vs.length; v++) { initViewSwitch(vs[v]); }
+    /* a view switch listens after its segment's own click (initSeg), so the
+       two are set up together */
+    var vs = shown(root.querySelectorAll("[data-view-switch]")); for (var v = 0; v < vs.length; v++) { initViewSwitch(vs[v]); }
     if (!doc.__pfasReveal) {
       doc.__pfasReveal = true;
       doc.addEventListener("invalid", revealHidden, true);
@@ -6349,17 +6441,146 @@
     });
   }
 
+  /* ── Set up what shows ────────────────────────────────────────────────────
+     A page sets up the controls a person can see when it opens. A block out
+     of sight (a tab's pane not chosen, a closed section's body, a block with
+     the hidden attribute) is set up the first time it shows, once, before it
+     is drawn: a watcher sees the tab, the section or the block change and
+     sets it up in the same turn. What decides what is posted, enabled or
+     shown (the read-only lock, show-if and enable-if, a cell's None box,
+     the stored folds and views) is still applied to the whole page at load,
+     so the page posts what it posted when everything was set up at once.
+     An event that reaches a block not set up yet (a script clicking or
+     writing into a hidden table) sets that block up first, and ready(node)
+     does so for a script that reaches in by a query. A browser without
+     MutationObserver sets up everything at load. */
+  var unseen = [], shownWatch = null;
+  /* the block that keeps n out of sight, or null when n shows */
+  function veils(p) {
+    return (p.hasAttribute("hidden") && !p.__pfasDrawn) || (p.classList.contains("pfas-pane") && !p.classList.contains("is-active"));
+  }
+  /* a block with the hidden attribute that the stylesheet draws all the same
+     (a class that sets its display wins over the attribute) is in sight: the
+     computed display of each such block is read once, at load, before
+     anything is written, so the page is styled once for all of them */
+  function drawnHidden() {
+    if (!window.getComputedStyle) { return; }
+    var hs = doc.querySelectorAll(".pfas-content-area [hidden]");
+    for (var i = 0; i < hs.length; i++) {
+      var d = window.getComputedStyle(hs[i]).display;
+      if (d && d !== "none") { hs[i].__pfasDrawn = true; }
+    }
+  }
+  /* memo (a Map) keeps each element's answer for one list: its ancestors
+     are asked once, not once per control */
+  function veil(n, memo) {
+    if (!n || n.nodeType !== 1) { return null; }
+    if (memo && memo.has(n)) { return memo.get(n); }
+    var v, p = n.parentNode;
+    if (n.__pfasShown) { v = null; }
+    else if (veils(n)) { v = n; }
+    /* a closed section shows its summary, not the rest */
+    else if (p && p.nodeType === 1 && p.localName === "details" && !p.hasAttribute("open") && !p.__pfasShown && n.localName !== "summary") { v = n; }
+    else { v = veil(p, memo); }
+    if (memo) { memo.set(n, v); }
+    return v;
+  }
+  function keepFor(v) {
+    if (v.__pfasLater) { return; }
+    v.__pfasLater = true;
+    unseen.push(v);
+  }
+  /* the nodes of a list that show; the block of one out of sight is kept
+     for when it shows, unless the node was set up already (shown once, then
+     hidden again: nothing is left to do when it shows again). peek: only
+     the nodes that show, nothing kept or marked (a pass that sets up
+     nothing, as placing the markers). Only the page's content area waits:
+     a window's content, and a page without the area, are set up at once,
+     as they always were. */
+  function shown(list, peek) {
+    if (!shownWatch) { return Array.prototype.slice.call(list); }
+    var out = [], memo = window.Map ? new window.Map() : null, area = doc.querySelector(".pfas-content-area");
+    for (var i = 0; i < list.length; i++) {
+      var n = list[i];
+      if (!area || !area.contains(n)) { out.push(n); continue; }
+      var v = veil(n, memo);
+      if (!v) { out.push(n); if (!peek) { n.__pfasSeen = true; } }
+      else if (!peek && !n.__pfasSeen) { keepFor(v); }
+    }
+    return out;
+  }
+  /* a script that shows a block (a tab, a view, a card) has it set up at once */
+  function wakeNow() { if (shownWatch && unseen.length) { wakeShown(); } }
+  /* a block that is itself one of the controls set up (a table, a heading,
+     a segment) is set up from its parent: each step looks inside the root */
+  var SELF = "table, th, td, input, select, textarea, label, .pfas-seg, .pfas-multi, .pfas-picker, .pfas-picker-lists, " +
+             ".pfas-sheet-box, [data-range], [data-view-switch], .pfas-switch-word, .stat-label, .cf-label, .pfas-form-field > span";
+  function rootOf(r) { return r.parentNode && r.parentNode.nodeType === 1 && r.matches && r.matches(SELF) ? r.parentNode : r; }
+  function connected(n) { return !!(doc.documentElement && doc.documentElement.contains(n)); }
+  function wakeShown() {
+    var keep = [], due = [];
+    for (var i = 0; i < unseen.length; i++) {
+      var r = unseen[i];
+      /* a block taken off the page is let go: content put back is set up
+         by the next pass over the page, as any content added */
+      if (!connected(r)) { r.__pfasLater = false; continue; }
+      if (veil(r)) { keep.push(r); } else { r.__pfasLater = false; due.push(r); }
+    }
+    unseen = keep;
+    for (var d = 0; d < due.length; d++) { init(rootOf(due[d])); }
+  }
+  /* every block not set up yet that holds n is set up now, as if shown */
+  function ready(n) {
+    while (n && n.nodeType === 1 && unseen.length) {
+      var at = -1;
+      for (var i = 0; i < unseen.length; i++) { if (unseen[i] === n || unseen[i].contains(n)) { at = i; break; } }
+      if (at < 0) { break; }
+      var r = unseen.splice(at, 1)[0];
+      r.__pfasLater = false;
+      r.__pfasShown = true;
+      init(rootOf(r));
+    }
+    return n;
+  }
+  function watchShown() {
+    if (shownWatch || !window.MutationObserver || !doc.documentElement) { return; }
+    shownWatch = new window.MutationObserver(function (records) {
+      if (!unseen.length) { return; }
+      for (var i = 0; i < records.length; i++) {
+        var m = records[i], t = m.target;
+        if (m.type === "childList" || m.attributeName !== "class" || (t.classList && t.classList.contains("pfas-pane"))) { wakeShown(); return; }
+      }
+    });
+    shownWatch.observe(doc.documentElement, { attributes: true, attributeFilter: ["hidden", "open", "class"], childList: true, subtree: true });
+    ["click", "input", "change", "keydown", "focusin"].forEach(function (type) {
+      doc.addEventListener(type, function (e) { if (unseen.length && e.target && e.target.nodeType === 1) { ready(e.target); } }, true);
+    });
+  }
+  /* a tab named in the address (#pane) is the one shown before the page is
+     set up, so it is the one set up; the strip itself is drawn by initSeg */
+  function hashPane() {
+    if (!location.hash) { return; }
+    var strips = doc.querySelectorAll(".pfas-seg[data-hash]");
+    for (var i = 0; i < strips.length; i++) {
+      var want = strips[i].querySelector('.pfas-seg-item[data-pane="' + location.hash.slice(1) + '"]');
+      if (want) { showPane(strips[i], strips[i].querySelectorAll(".pfas-seg-item"), want.getAttribute("data-pane")); }
+    }
+  }
+
   function init(root) {
     root = root || doc;
+    /* one pass: the read-only answer is read once for it */
+    if (roHeld === null) { return holdReadOnly(function () { init(root); }); }
+    if (root === doc) { watchShown(); if (shownWatch) { drawnHidden(); } hashPane(); }
     picks(root);
     initTourNotes(root);
     initStepKeys(root);
     pins(root);
     lockReadOnly(root);
     initUnsaved();
-    var multis = root.querySelectorAll(".pfas-multi"); for (var mi = 0; mi < multis.length; mi++) { initMulti(multis[mi]); }
-    var pickers = root.querySelectorAll(".pfas-picker"); for (var pi = 0; pi < pickers.length; pi++) { initPicker(pickers[pi]); }
-    var plists = root.querySelectorAll(".pfas-picker-lists"); for (var pl = 0; pl < plists.length; pl++) { initPickerLists(plists[pl]); }
+    var multis = shown(root.querySelectorAll(".pfas-multi")); for (var mi = 0; mi < multis.length; mi++) { initMulti(multis[mi]); }
+    var pickers = shown(root.querySelectorAll(".pfas-picker")); for (var pi = 0; pi < pickers.length; pi++) { initPicker(pickers[pi]); }
+    var plists = shown(root.querySelectorAll(".pfas-picker-lists")); for (var pl = 0; pl < plists.length; pl++) { initPickerLists(plists[pl]); }
     wrapTables(root === doc ? null : root);
     enhance(root);
     initTables(root);
@@ -6377,7 +6598,7 @@
     initGlyphs(root);
     initTips();
     alertMarks(root);
-    var segs = root.querySelectorAll(".pfas-seg"); for (var i = 0; i < segs.length; i++) { initSeg(segs[i]); }
+    var segs = shown(root.querySelectorAll(".pfas-seg")); for (var i = 0; i < segs.length; i++) { initSeg(segs[i]); }
     var secs = root.querySelectorAll("details.pfas-sec"); for (var si = 0; si < secs.length; si++) { initSection(secs[si]); }
     var fabs = root.querySelectorAll(".pfas-fab"); for (var f = 0; f < fabs.length; f++) { initFab(fabs[f]); }
     var trees = root.querySelectorAll(".pfas-tree"); for (var t = 0; t < trees.length; t++) { initTree(trees[t]); }
@@ -6420,7 +6641,7 @@
   }
   if (doc.readyState === "loading") { doc.addEventListener("DOMContentLoaded", function () { init(); }); } else { init(); }
   function placeAll(root) {
-    var segs = (root || doc).querySelectorAll(".pfas-seg"); for (var i = 0; i < segs.length; i++) { placePill(segs[i]); initStripCue(segs[i]); stripCue(segs[i]); }
+    var segs = shown((root || doc).querySelectorAll(".pfas-seg"), true); for (var i = 0; i < segs.length; i++) { placePill(segs[i]); initStripCue(segs[i]); stripCue(segs[i]); }
   }
   window.addEventListener("resize", function () { placeAll(); });
   watchGlyphs();
@@ -6584,7 +6805,7 @@
   }
   window.PFAS = window.PFAS || {};
   /* range, picker, num: one control drawn where init() does not reach (a drawer, outside the content area) */
-  window.PFAS.components = { stepKeyAction: stepKeyAction, readOnly: { page: readOnlyPage, lock: lockReadOnly, rowActions: rowActions, tile: tileSpec }, muteIf: applyMuteIf, esc: esc, labToday: labToday, labelListSearch: labelListSearch, stripCue: stripCue, init: init, enhance: enhance, theme: theme, drawer: drawer, placePill: placePill, seg: initSeg, wrapTables: wrapTables, sheet: sheet,
+  window.PFAS.components = { stepKeyAction: stepKeyAction, readOnly: { page: readOnlyPage, lock: lockReadOnly, rowActions: rowActions, tile: tileSpec }, muteIf: applyMuteIf, esc: esc, labToday: labToday, labelListSearch: labelListSearch, stripCue: stripCue, init: init, enhance: enhance, theme: theme, drawer: drawer, ready: ready, waiting: function () { return unseen.slice(); }, placePill: placePill, seg: initSeg, wrapTables: wrapTables, sheet: sheet,
                              range: initRange, picker: initPicker, num: makeNum, fields: houseFields, initNavTiles: initNavTiles, resetNavTiles: resetNavTiles,
                              tables: initTables, alignBoxes: alignBoxes, initColResize: initColResize, initScrollCue: initScrollCue, switchWord: switchWord,
                              hscroll: { init: initHScroll, railBox: railBox, autoSpeed: autoSpeed, scroller: scroller,
