@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html metal:use-macro="context/@@pfas-macros/macros/page"
+      xmlns:tal="http://xml.zope.org/namespaces/tal"
+      xmlns:metal="http://xml.zope.org/namespaces/metal">
+
+  <title metal:fill-slot="title">Home</title>
+
+  <metal:fill fill-slot="header-title">Home</metal:fill>
+
+  <metal:fill fill-slot="content">
+    <div class="pfas-tiles">
+      <div class="pfas-tile is-static is-left" tal:repeat="f view/figures">
+        <span class="pfas-tile-stat" tal:content="f/n">0</span>
+        <span class="pfas-tile-desc" tal:content="f/label">Samples outstanding</span>
+      </div>
+    </div>
+    <div class="pfas-btn-row is-spaced">
+      <a class="btn btn-primary" tal:attributes="href view/tracker_url">Open sample tracker</a>
+      <a class="btn btn-secondary" tal:attributes="href view/submit_url">Submit a new sample</a>
+    </div>
+  </metal:fill>
+</html>

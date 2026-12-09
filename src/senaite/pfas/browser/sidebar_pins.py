@@ -92,7 +92,10 @@ def set_pin(context, path, pinned, user_id=None):
     if pins is None:
         pins = store[uid] = PersistentList()
     if pinned and path not in pins:
-        if len(pins) >= MAX_PINS:
+        # a stored pin that is no page of the map any more (a page taken out
+        # of the navigation) is not shown, so it does not count either
+        from senaite.pfas import page_groups as pg
+        if len([p for p in pins if pg.node_for(p, "") is not None]) >= MAX_PINS:
             raise ValueError("At most {0} pins.".format(MAX_PINS))
         pins.append(path)
     elif not pinned and path in pins:

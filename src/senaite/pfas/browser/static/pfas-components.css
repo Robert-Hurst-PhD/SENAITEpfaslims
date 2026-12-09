@@ -976,6 +976,8 @@ summary .badge { margin-left: var(--sp-2); }
   border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); }
 .pfas-note-sm { margin-bottom: var(--sp-2); font-size: var(--fs-sm); color: var(--text-muted); }
 .pfas-btn-row { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }
+/* a row of a page's main buttons under its figures: more room, and it wraps on a phone */
+.pfas-btn-row.is-spaced { flex-wrap: wrap; gap: var(--sp-3); margin-top: var(--sp-5); }
 
 .pfas-modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--sp-3); }
 .pfas-modal-head strong { font-size: var(--fs-md); }

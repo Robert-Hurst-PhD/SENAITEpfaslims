@@ -25,6 +25,8 @@
 
     <section class="login-card" tal:attributes="class python:'login-card has-tiles' if tiles else 'login-card'">
       <h1 class="login-title" tal:content="python:view.lab_name or 'Sign in'">Lab</h1>
+      <img class="login-logo" tal:define="logo view/logo_url" tal:condition="logo"
+           alt="" aria-hidden="true" tal:attributes="src logo" />
       <div class="login-terminal" tal:condition="term" tal:content="string:Lab terminal: ${term/name}">Lab terminal</div>
 
       <div class="login-msg" tal:repeat="m view/messages"

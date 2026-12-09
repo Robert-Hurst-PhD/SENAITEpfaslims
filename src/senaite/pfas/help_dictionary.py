@@ -101,7 +101,7 @@ _TAB = {
     "Signatures and access": ("sign-rights", "lab-director", "laboratory-page", "people-roles",
                               "time-language", "system-page", "badges", "backups",
                               "signatures", "signature-ledger", "read-only-accounts"),
-    "Pages and grids": ("navigation", "column-chips", "folded-groups", "help-panel", "system-tour", "extraction-form"),
+    "Pages and grids": ("navigation", "column-chips", "folded-groups", "help-panel", "extraction-form"),
 }
 TAB_OF = dict((eid, tab) for tab, ids in _TAB.items() for eid in ids)
 
@@ -1847,26 +1847,6 @@ ENTRIES = [
          ("The panel, drawn once by the page frame", P + "browser/templates/pfas_macros.pt",
           "<aside class=\"pfas-help-panel\""),
          ("The button every section's header ends in", P + "help_dictionary.py", "def help_button(entry_id)"),
-     ]},
-    {"id": "system-tour", "term": "The system tour",
-     "text": "The tour walks a visitor through the client's side of the lab's work in eleven steps. "
-             "It starts with the project and its field plan, then covers bottle kits, the phone in "
-             "the field, a sample that wasn't planned, the chain of custody and receipt. It ends "
-             "with the client portal, the release checks, the certificate and the client's own EDD "
-             "codes. Each step is a picture of a real page of this site with numbered boxes over "
-             "what the client fills in or reads, and one sentence for each box. The Left and Right "
-             "keys move between steps. A step whose picture hasn't been taken yet says so. Where "
-             "your role may open the page itself, the step offers Open the real page. The pictures "
-             "are taken by the lab's capture script, which can't save anything on the site. The "
-             "tour is for laboratory staff and the read-only inspector, never for clients. Taking "
-             "it doesn't change anything.",
-     "where": [("System tour", "@@pfas-tour")],
-     "who": "bench",
-     "effects": [
-         ("Who is shown the tour", P + "client_tour.py", "def visible_to(roles)"),
-         ("A picture is drawn only when it matches its step", P + "client_tour.py", "def capture(key, folder=None, steps=None)"),
-         ("Only a known step's picture is read from the disk", P + "client_tour.py", "def image_path(key, folder=None, steps=None)"),
-         ("Open the real page only where you may open it", P + "client_tour.py", "def shown(step, index, total, cap, base, may_open)"),
      ]},
     # ── Review: the warnings ──────────────────────────────────────────────
     {"id": "warnings-strip", "term": "The warnings strip",

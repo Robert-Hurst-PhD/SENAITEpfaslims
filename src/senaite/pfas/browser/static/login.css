@@ -1,28 +1,27 @@
-/* The sign-in page: a lock screen over the in-house pixel-art lab
-   (tools/make_login_art.py). Colours from pfas-tokens.css; the translucent
-   panel is the tokens' dark over the picture. */
+/* The sign-in page: a lock screen on a plain ground (--signin-ground), the
+   clock over it in --signin-clock. Colours from pfas-tokens.css. */
 html, body.pfas-login { height: 100%; margin: 0; }
 body.pfas-login {
   font-family: var(--s-font, "Nunito", system-ui, sans-serif);
   color: var(--s-text);
-  background: var(--s-dark) url("login/background.png") center bottom / cover no-repeat;
-  image-rendering: pixelated;
+  background: var(--signin-ground-3) var(--signin-ground) no-repeat fixed;
 }
 .login-shell {
   min-height: 100%; box-sizing: border-box; padding: 24px 16px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
 }
-.login-clock { display: flex; flex-direction: column; align-items: center; color: var(--s-light);
-  text-shadow: 0 2px 6px rgba(0, 0, 0, .6); }
+.login-clock { display: flex; flex-direction: column; align-items: center; color: var(--signin-clock); }
 .login-time { font-size: 3.5rem; font-weight: 300; line-height: 1; letter-spacing: .02em; }
 .login-date { font-size: 1.05rem; margin-top: 6px; }
 .login-card {
   width: 100%; max-width: 380px; box-sizing: border-box; padding: 24px;
   background: var(--s-bg); border: 1px solid var(--s-border); border-radius: 12px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, .45); image-rendering: auto;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .45);
 }
 .login-card.has-tiles { max-width: 560px; }
 .login-title { margin: 0 0 16px; font-size: 1.25rem; font-weight: 700; text-align: center; }
+/* the laboratory's logo under its name, drawn only when one is set */
+.login-logo { display: block; height: 72px; width: auto; max-width: 100%; margin: -4px auto 16px; object-fit: contain; }
 .login-terminal { text-align: center; font-size: .85rem; color: var(--s-secondary); margin-bottom: 12px; }
 .login-msg { margin: 10px 0; padding: 8px 12px; border-radius: 6px; font-size: .9rem;
   background: var(--s-info-lt); border: 1px solid var(--s-info-bd); color: var(--s-info-text); }

@@ -9,8 +9,6 @@
 <body>
   <tal:t metal:fill-slot="header-title">System tour</tal:t>
 
-  <tal:r metal:fill-slot="header-right"><tal:h define="hid string:system-tour"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h></tal:r>
-
   <div metal:fill-slot="content">
   <div class="page-body pfas-tour" data-step-keys="data-step-keys" tal:define="nb view/neighbours; step view/current">
 

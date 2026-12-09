@@ -176,9 +176,9 @@ def is_row_page(path):
 
 
 def is_dashboard(path):
-    """True when `path` (under the site) is the Dashboard, which is no page
-    of the map."""
-    return _norm(path) in _DASHBOARD
+    """True when `path` (under the site) is the Dashboard or a person's Home
+    (HOME_PAGES), which are no pages of the map."""
+    return _norm(path) in _DASHBOARD or _norm(path) in HOME_PAGES
 
 
 def same_page(a, b):
@@ -377,7 +377,6 @@ ITEMS = {
                  "also": ["pfas-client-project", "pfas-field-map"]},
     "field-kit": {"label": "Bottle kits", "who": STAFF, "path": "@@pfas-field-kit",
                   "also": ["pfas-field-kit-labels"]},
-    "system-tour": {"label": "System tour", "who": STAFF, "path": "@@pfas-tour"},
     "batch-records": {"label": "Batch records", "who": STAFF, "path": "@@pfas-batch-records"},
     "controlled-documents": {"label": "Documents", "who": STAFF, "path": "@@pfas-sop"},
     "deviations": {"label": "CARs", "who": STAFF, "path": "@@pfas-deviations"},
@@ -607,7 +606,7 @@ ICONS = {
     # Operations
     "clients": "ico-clients", "samples": "ico-samples", "pfas-track": "ico-tracker",
     "batches": "ico-batch", "worksheets": "ico-worksheets", "chain-of-custody": "ico-chain",
-    "projects": "ico-project", "system-tour": "ico-tour",
+    "projects": "ico-project",
     # QC and methods
     "pfas-data-review": "ico-data-review", "pfas-control-chart": "ico-control-charts",
     "pfas-method-profiles": "ico-method-profiles", "pfas-method-studies": "ico-method-setup",
@@ -663,6 +662,10 @@ HOME = {"id": "home", "label": "Home", "short": "Home", "icon": "ico-home",
         "dashboard": {"key": "dashboard", "label": "Dashboard", "url_path": "@@pfas-home", "icon": "ico-home"},
         "pins_label": "Pinned"}
 _DASHBOARD = ("", "pfas-home")      # the site root and the launcher, under the site
+# Pages that are a person's Home, the launcher's landing for them: on one,
+# Home is the section shown and here, and the Dashboard row is marked. The
+# guest's Home is the one: a shared guest account lands there.
+HOME_PAGES = ("pfas-guest-home",)
 
 
 def _drawn(node, row, section_id, above, leaves, labels):
@@ -757,14 +760,14 @@ def nav_model(roles, path, query, landing=None, pins=()):
     once.
 
     The section shown is the page's own when the person may open it; Home on
-    the dashboard; else `landing` (the role's section, workspace_home
-    LANDINGS) when it is theirs; else Home. `here` marks the section of the
+    the dashboard and a Home page (HOME_PAGES); else `landing` (the role's
+    section, workspace_home LANDINGS) when it is theirs; else Home. `here` marks the section of the
     current page; a page in none of theirs marks none."""
     path, params = _params(path, query)
     secs = sections(roles)
     ids = [s["id"] for s in secs]
     where = node_for(path, params)
-    on_dashboard = _norm(path) in _DASHBOARD
+    on_dashboard = is_dashboard(path)
     page_section = "home" if on_dashboard else (where[0] if where and where[0] in ids else None)
     shown = page_section or (landing if landing in ids else "home")
 

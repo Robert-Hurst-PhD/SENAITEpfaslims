@@ -1212,6 +1212,14 @@
       permission="zope2.View"
       />
 
+  <!-- The guest's Home: three figures counted across the lab and two buttons -->
+  <browser:page
+      name="pfas-guest-home"
+      for="*"
+      class=".guest_home.PFASGuestHomeView"
+      permission="zope2.View"
+      />
+
   <!-- QC Management workspace landing page (LabManager/QAO default) -->
   <browser:page
       name="pfas-qc-management"

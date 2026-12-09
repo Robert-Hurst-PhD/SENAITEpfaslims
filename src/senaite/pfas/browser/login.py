@@ -97,6 +97,15 @@ def tile_accounts(terminal):
     return out
 
 
+def sign_in_logo(logo_raw, portal_url):
+    """The <img src> of the laboratory's logo on the sign-in card: core's
+    public site-logo route, which serves the logo the certificate header
+    uses; "" when no logo is set, so nothing is drawn."""
+    if not logo_raw:
+        return u""
+    return u"%s/@@site-logo" % (portal_url or u"").rstrip("/")
+
+
 def sign_in_flash_left(messages):
     """The status messages left queued once the sign-in's own "Welcome" (an
     info message) is dropped. The pages a person lands on do not draw status
@@ -204,6 +213,16 @@ class PFASLoginForm(CoreLoginForm):
 
     def portal_url(self):
         return api.get_portal().absolute_url()
+
+    def logo_url(self):
+        """The laboratory's logo under its name, or "" (none set, or the
+        setting unreadable: the card is drawn without it)."""
+        try:
+            from senaite.pfas import lab_identity
+            return sign_in_logo(lab_identity._logo_raw(), self.portal_url())
+        except Exception:                                   # noqa: BLE001
+            logger.warning("sign-in: the site logo could not be read", exc_info=True)
+            return u""
 
     def field_widgets(self):
         return [w for w in self.widgets.values() if w.mode != "hidden"]

@@ -80,11 +80,13 @@ def front_page_for(roles, staff_roles, field_flags=None):
 
 
 def guest_landing(roles, guest):
-    """Where a shared guest account starts: the client tour, when its roles
-    may see the tour (a guest client may not, and keeps the tracker). None
-    for every other account, which keeps its role's landing."""
-    from senaite.pfas import client_tour
-    return u"@@pfas-tour" if guest and client_tour.visible_to(roles) else None
+    """Where a shared guest account starts: the guest's Home, three figures
+    and two buttons, when it holds a staff role (the inspector's) and not a
+    client's. None for every other account, which keeps its role's landing:
+    a guest client, or a guest left with neither role, the tracker."""
+    from senaite.pfas.browser.perms import STAFF_ROLES
+    roles = set(roles or ())
+    return u"@@pfas-guest-home" if guest and roles & STAFF_ROLES and "Client" not in roles else None
 
 
 def client_landing(roles, field_flags):
@@ -122,6 +124,11 @@ class PFASFrontPage(object):
             roles = list(user.getRolesInContext(portal))
         except Exception:                                   # noqa: BLE001
             return ""
+        # a shared guest account opening the site root goes to its Home too
+        from senaite.pfas.browser.perms import is_guest_account
+        home = guest_landing(roles, is_guest_account())
+        if home:
+            return "/" + home
         return front_page_for(roles, STAFF_ROLES, _field_flags())
 
 class PFASWorkspaceHomeView(BrowserView):
@@ -295,7 +302,7 @@ class PFASQCManagementView(ViewHelpers, BrowserView):
                 "title": u"Controlled Documents",
                 "desc":  u"QAM, SOPs, job aids and supplemental documents, with their revisions and sign-off",
             },
-        ] + [tour_tile(base)]
+        ]
 
 
 class PFASBenchHomeView(QueueList, ViewHelpers, BrowserView):
@@ -437,13 +444,7 @@ class PFASBenchHomeView(QueueList, ViewHelpers, BrowserView):
                 "title": u"CARs",
                 "desc":  u"Deviations, root cause and corrective actions",
             },
-        ] + [tour_tile(base)]
-
-
-def tour_tile(base):
-    """The System tour tile every landing ends with."""
-    return {"url": u"{0}/@@pfas-tour".format(base), "icon": u"ico-tour", "title": u"System tour",
-            "desc": u"Ten stops through the lab\u2019s work, from sample intake to the client portal"}
+        ]
 
 
 def waiting_for_review(rows, store):
@@ -514,4 +515,4 @@ class PFASDataReviewHomeView(ViewHelpers, BrowserView):
                 "title": u"Calibration Archive",
                 "desc":  u"Every run's curves, each approved in Data Review",
             },
-        ] + [tour_tile(base)]
+        ]

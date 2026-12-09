@@ -285,6 +285,14 @@
   --glass-light-tint:  rgba(255,255,255,.85);
   --glass-wash:        radial-gradient(60% 80% at 0% 0%, rgba(47,168,138,.16), rgba(47,168,138,0) 70%),
                        radial-gradient(50% 60% at 0% 0%, rgba(44,122,114,.12), rgba(44,122,114,0) 70%);
+  /* The sign-in page's ground: a plain navy gradient, the same in both themes,
+     and the clock's text over it (4.5:1 on every stop, tests/test_login_page.py).
+     A neutral ground, not a flag. Change the stops and the clock here only. */
+  --signin-ground-1:   #1d4f86;
+  --signin-ground-2:   #0d3a6c;
+  --signin-ground-3:   #002b5c;
+  --signin-ground:     radial-gradient(120% 90% at 50% 15%, var(--signin-ground-1) 0%, var(--signin-ground-2) 50%, var(--signin-ground-3) 100%);
+  --signin-clock:      #f5f9f7;
   /* what a frame part or a floating menu paints with: solid by default. A frame
      paint is a background shorthand value (gradient plus colour), so it goes in
      `background:` and never in `background-color:` */
