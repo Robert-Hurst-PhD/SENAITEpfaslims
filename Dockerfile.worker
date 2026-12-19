@@ -4,6 +4,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY pfas_pipeline/ ./pfas_pipeline/
 COPY run_worker.py ./
-# the raw-data run area: a new named volume takes this owner (the worker runs as 500)
-RUN mkdir -p /data/raw_runs && chown 500:500 /data/raw_runs
+# the raw-data run area and the reports folder: a new named volume takes
+# this owner (the worker runs as 500 and writes to both)
+RUN mkdir -p /data/raw_runs /data/reports && chown 500:500 /data/raw_runs /data/reports
 CMD ["python", "run_worker.py"]

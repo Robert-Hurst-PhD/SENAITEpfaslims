@@ -38,3 +38,13 @@ RUN sed -i \
 RUN sed -i \
   's|https://zopefoundation.github.io/Zope/releases/4.8.10/versions.cfg|/home/senaite/senaitelims/zope-versions.cfg|' \
   /home/senaite/senaitelims/plone-versions.cfg
+
+# Run the start-up buildout as the senaite user, not root. With shared blobs
+# the client writes blob folders straight into /data/blobstorage; when the
+# plonesite step creates the site as root, those folders belong to root and
+# the ZEO server (uid 500) is refused writing into them, so a fresh site's
+# first commit fails with "Permission denied". The build stops if the line
+# is no longer found.
+RUN grep -q '^  buildout -c custom.cfg$' /docker-entrypoint.sh \
+  && sed -i 's|^  buildout -c custom.cfg$|  gosu senaite buildout -c custom.cfg|' /docker-entrypoint.sh \
+  && grep -q '^  gosu senaite buildout -c custom.cfg$' /docker-entrypoint.sh

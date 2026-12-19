@@ -115,8 +115,13 @@ TERMS = {
     # the value reported with its qualifier, c (<qualifier>)
     "q_BLoQ": ("c (BLoQ)", "below the limit of quantitation, reported as BLoQ: the rounded result is under "
                            "the LOQ it was compared with, {loq}"),
+    "q_BLoQ_row": ("c (BLoQ)", "below the limit of quantitation, reported as BLoQ: the result is under the "
+                               "instrument row's own limit it was compared with, {loq}, the method having no RL "
+                               "for it"),
     "q_BLoQ_instrument": ("c (BLoQ)", "below the limit of quantitation, reported as BLoQ: the instrument wrote "
                                       "BLoQ and gave no number"),
+    "q_BLoQ_as_written": ("c (BLoQ)", "below the limit of quantitation, reported as BLoQ as the instrument wrote "
+                                      "it: the method has no RL for it to compare with"),
     "q_ALoQ": ("c (ALoQ)", "above the top calibrator, reported as ALoQ: no number within the calibration range"),
     "q_N.D.": ("c (N.D.)", "not detected, reported as N.D.: no number for it"),
     "q_< LOD": ("c (< LOD)", "reported as < LOD: the method blank reads at or above the sample"),
@@ -965,25 +970,31 @@ def _blank_of(batch, analyte):
 
 def _qualifier_term(batch, profile, s, src, unit):
     """The term of the value reported with its qualifier, c (<qualifier>):
-    what the qualifier says, and for BLoQ the limit of quantitation the
-    rounded result was compared with (pipeline.quantitation_limit, the limit
-    the qualifier was decided by)."""
+    the value reported and what the qualifier says; for BLoQ, the limit of
+    quantitation the result was compared with, as the qualifier was decided
+    (pipeline.quantitation_limit: the method's RL times a dilution's fold;
+    the instrument row's own limit only for a neat reading the method has
+    no RL for, and never against a BLoQ the instrument wrote itself)."""
     q = s.qualifier
     if q == "BLoQ":
         if s.result_ppt is None:
-            return defined("q_BLoQ_instrument", None, "", src_row(src, "calc_conc"))
+            return defined("q_BLoQ_instrument", None, unit, src_row(src, "calc_conc"))
         from .pipeline import quantitation_limit
-        diluted = s.source_injection and s.source_injection != s.sample_injection
+        diluted = bool(s.source_injection and s.source_injection != s.sample_injection)
+        own = getattr(src, "conc_qualifier", "") == "BLoQ" if src is not None else False
         loq, where = quantitation_limit(profile, s.analyte, getattr(batch, "matrix", "") or "",
                                         getattr(batch, "acid_basis", None),
                                         s.dilution_factor if diluted else None,
-                                        getattr(src, "reporting_limit", None) if src is not None else None)
-        source = (src_profile(getattr(batch, "method_id", "") or "", "reporting_limits",
-                              "times the dilution's fold %g" % s.dilution_factor
-                              if diluted and s.dilution_factor else "")
-                  if where == "method" else src_row(src, "reporting_limit") if where == "row" else {})
-        return defined("q_BLoQ", loq, unit, source,
-                       loq=("%g %s" % (loq, unit)).strip() if loq is not None else "not recorded")
+                                        None if diluted or own or src is None else getattr(src, "reporting_limit", None))
+        if where == "method":
+            return defined("q_BLoQ", s.result_ppt, unit, src_profile(
+                getattr(batch, "method_id", "") or "", "reporting_limits",
+                "times the dilution's fold %g" % s.dilution_factor if diluted and s.dilution_factor else ""),
+                loq=("%g %s" % (loq, unit)).strip())
+        if where == "row":
+            return defined("q_BLoQ_row", s.result_ppt, unit, src_row(src, "reporting_limit"),
+                           loq=("%g %s" % (loq, unit)).strip())
+        return defined("q_BLoQ_as_written", s.result_ppt, unit, src_row(src, "calc_conc"))
     if "q_" + q in TERMS:
         return defined("q_" + q, s.result_ppt, unit, {"computed": True})
     return defined("q_other", s.result_ppt, unit, {"computed": True}, q=q)
