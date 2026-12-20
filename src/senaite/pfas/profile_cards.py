@@ -970,7 +970,16 @@ def _blank_tile(r, mute_of, profile=None):
                       ("data-off-words", AT_LIMIT_WORDS[False])])
     tile = _tag("div", tile_attrs, _span("pfas-hier-tile-l", s["label"]) + _span("pfas-hier-tile-v", s["words"]) +
                 at_limit)
-    return limit_placard.boxed(tile, profile, box) if box else tile
+    tile = limit_placard.boxed(tile, profile, box) if box else tile
+    # a method or reagent blank's limit against the batch's samples: its %
+    # and what it is compared with, each a setting the drawer edits
+    from senaite.pfas import method_profile_sections as mps
+    if code in mps.SAMPLE_PCT_TYPES and len(r["cells"]) > 3:
+        label = _text(r["label"])
+        for cell, words in ((r["cells"][2], u"% of sample"), (r["cells"][3], u"Compared with")):
+            tile += pg._setting_tile(pg._setting(u"{0}: {1}".format(label, words), cell), form=QC_FORM,
+                                     cls=cls)
+    return tile
 
 
 def _region_body(region, profile, drawn, mute_of):

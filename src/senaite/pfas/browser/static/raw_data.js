@@ -18,9 +18,15 @@
  * the method's limits on a manual change said before anything is posted
  * (an edit the server refused opens again as it was posted); and a Details
  * disclosure with the rest. The server judges again and is the authority.
+ * The card's Integration Guide (where the tab gives a guide_url): the card
+ * closes and the guide for its analyte, method and sample opens in the side
+ * panel, its walk kept per card; at its end, for an analyst who may edit the
+ * card, "Open the change with this reason" opens the card with the reason
+ * and the comment filled (guidePreset). The guide saves nothing: the analyst
+ * sees both and may change them before applying.
  * Data: #raw-data-json (data_review.raw_tab_json); one card from its card_url
- * (raw_card=1); edits post the hidden form#raw-edit. Chart.js and its
- * annotation plugin. Plain ES5. */
+ * (raw_card=1); the guide's chart from guide_url (&analyte=); edits post the
+ * hidden form#raw-edit. Chart.js and its annotation plugin. Plain ES5. */
 (function () {
   "use strict";
   var doc = typeof document !== "undefined" ? document : null;   /* node: the pure helpers only */
@@ -577,6 +583,36 @@
   function commentProblem(reasonId, comment) {
     if (!reasonId) { return REASON_TEXT; }
     return String(comment == null ? "" : comment).replace(/^\s+|\s+$/g, "") ? "" : COMMENT_TEXT;
+  }
+
+  /* the Integration Guide's problems (codes, in the order chosen; options: the chart's
+     {code, reason, text}) as the change's reason and comment: the reason of the first one
+     chosen whose reason is on the lab's list (reasonIds), the others named in the comment.
+     With none on the list no reason is filled, and the comment names every problem. */
+  function guidePreset(picks, options, reasonIds) {
+    var by = {}, chosen = [], first = null;
+    (options || []).forEach(function (o) { by[o.code] = o; });
+    (picks || []).forEach(function (code) { if (by[code]) { chosen.push(by[code]); } });
+    for (var i = 0; i < chosen.length && !first; i++) {
+      if ((reasonIds || []).indexOf(chosen[i].reason) >= 0) { first = chosen[i]; }
+    }
+    function named(list) { return list.map(function (o) { return o.text + " (" + o.code + ")"; }).join("; ") + "."; }
+    if (!first) { return { reason_id: "", detail: chosen.length ? "Problems: " + named(chosen) : "" }; }
+    var rest = chosen.filter(function (o) { return o !== first; });
+    return { reason_id: first.reason, detail: rest.length ? "Also: " + named(rest) : "" };
+  }
+  /* the card's note on what the guide filled (reasons: the lab's list, {id, text}) */
+  function guideNoteText(preset, reasons) {
+    var text = "";
+    (reasons || []).forEach(function (r) { if (r.id === preset.reason_id) { text = r.text; } });
+    /* a quoted comment that ends its own sentence takes no second full stop after the quote */
+    function quoted(detail) { return "\"" + detail + "\"" + (/[.!?]$/.test(detail) ? " " : ". "); }
+    if (!preset.reason_id) {
+      return "The Integration Guide found no reason on the lab's list that fits. Its problems are in the comment: " +
+             quoted(preset.detail) + "Choose a reason when you apply.";
+    }
+    return "From the Integration Guide: reason \"" + text + "\"" + (preset.detail ? ", comment " + quoted(preset.detail) : ". ") +
+           "Draw the change, then Apply to this injection. You can change both before you apply.";
   }
   function editPayload(st) {
     var out = { injection: st.injection, analyte: st.analyte, transition: field(st.transition),
@@ -2693,8 +2729,11 @@
      them; step (-1, +1) when Previous or Next opened it, its button keeping
      the focus. The edit is made on the chart: the baseline drawn with a
      handle at each end, the right-click menu (or the Actions button, or
-     the menu key on the chart) carrying every action, and the keys. */
-  function dialog(data, a, flash, last, step) {
+     the menu key on the chart) carrying every action, and the keys.
+     preset ({picks, options}) only when the Integration Guide's outcome
+     opened it: the reason and the comment filled from the problems chosen,
+     for this analyst to see and change before applying. */
+  function dialog(data, a, flash, last, step, preset) {
     var C = components();
     dispose();
     var traces = [a.quant].concat(a.quals || []);
@@ -2776,6 +2815,25 @@
       ionWarn.hidden = true;
       [rl, dl, commentHint, ionWarn, commentGo].forEach(function (n) { commentBox.appendChild(n); });
       foot.appendChild(commentBox);
+    }
+    /* the Integration Guide for this card, read-only or not, where the tab gives one: before Actions */
+    if (data.guide_url) {
+      var guideBtn = el("button", "btn btn-secondary", "Integration Guide");
+      guideBtn.type = "button";
+      guideBtn.setAttribute("data-role", "guide");
+      foot.insertBefore(guideBtn, actionsBtn);
+      guideBtn.addEventListener("click", function () { openGuide(data, a.injection, a.analyte, editable); });
+    }
+    /* the guide's outcome fills the reason and the comment; the note says what, since the
+       reason box stays hidden until Apply to this injection */
+    if (editable && preset) {
+      var pre = guidePreset(preset.picks, preset.options, (a.reasons || []).map(function (r) { return r.id; }));
+      reasonSel.value = pre.reason_id;
+      detailBox.value = pre.detail;
+      var guideNote = el("p", "raw-note");
+      guideNote.setAttribute("data-role", "guide-note");
+      guideNote.textContent = guideNoteText(pre, a.reasons);
+      body.insertBefore(guideNote, body.firstChild);
     }
     var head = navHead(step);
     C.drawer.open(shown(a) + " in " + a.injection, body, { cls: "is-dialog raw-dialog-wide", footer: foot,
@@ -4933,8 +4991,10 @@
   }
 
   /* one card fetched and opened in the dialog; step (-1, +1) when Previous
-     or Next opened it */
-  function openCard(data, injection, analyte, flash, last, step) {
+     or Next opened it; preset only when the Integration Guide's outcome
+     opened it (Previous, Next, a grid click and the card made again after a
+     save pass none, so nothing the guide filled is carried on) */
+  function openCard(data, injection, analyte, flash, last, step, preset) {
     var C = components();
     if (!C || !C.drawer) { return; }
     dispose();
@@ -4953,13 +5013,66 @@
           C.drawer.open(title, '<p class="raw-refusal">' + esc(a.error) + "</p>", { cls: "is-dialog", head: navHead().nodes });
           return;
         }
-        dialog(data, a, flash, last, step);
+        dialog(data, a, flash, last, step, preset);
       })
       .catch(function () {
         if (mine !== asked) { return; }
         C.drawer.open(title, '<p class="raw-refusal">The card could not be loaded.</p>',
                       { cls: "is-dialog", head: navHead().nodes });
       });
+  }
+
+  /* the Integration Guide of one card in the side panel. The card is modal, so it closes first
+     (a change drawn and not posted is asked about), its thumbnail made the drawer's opener. The
+     panel's opener is the card's Guide button; in the closed card it is not visible, so the
+     panel's Close puts the focus on the content area. The walk is kept per card;
+     the change is offered at its end only where the card may be edited (editable). */
+  var guideWalks = {};
+  var GUIDE_LOADING = "Loading the Integration Guide\u2026", GUIDE_FAILED = "The Integration Guide could not be loaded.";
+  function openGuide(data, injection, analyte, editable) {
+    var C = components();
+    if (!C || !C.drawer || !C.help || !C.flow) { return; }
+    var btn = C.drawer.el && C.drawer.el.querySelector('.pfas-drawer-foot [data-role="guide"]');
+    var key = injection + "|" + analyte;
+    function note(host, text) {
+      host.textContent = "";
+      host.appendChild(el("p", "raw-note", esc(text)));
+    }
+    function go() {
+      followThumb(gridRoot, injection, analyte, C.drawer);
+      C.drawer.close();
+      var host = el("div");
+      note(host, GUIDE_LOADING);
+      var token = C.help.show(btn, "Integration Guide", host);
+      if (!token) { return; }                 /* a page without the side panel */
+      fetch(data.guide_url + "&analyte=" + encodeURIComponent(analyte),
+            { credentials: "same-origin", headers: { "Accept": "application/json" } })
+        .then(function (r) { return r.json(); })
+        .then(function (graph) {
+          if (!C.help.live(token)) { return; }        /* closed, or another entry shown since */
+          if (!graph || graph.error || !graph.steps) { note(host, GUIDE_FAILED); return; }
+          var options = [];
+          graph.steps.forEach(function (s) { options = options.concat(s.options || []); });
+          var handoffs = {};
+          if (editable) {
+            /* the panel is reached with a card open (Shift+Tab from it, or the phone's panel above
+               the scrim): a change drawn there and not posted is asked about first */
+            handoffs.change = { label: "Open the change with this reason", run: function (step, picks) {
+              var open = function () {
+                openCard(data, injection, analyte, "", null, undefined, { picks: picks, options: options });
+              };
+              if (current && current.dirty && current.dirty()) { askLeave(open); } else { open(); }
+            } };
+          }
+          host.textContent = "";
+          C.flow.mount(host, graph, {
+            context: [["Analyte", labelIn(data, analyte)], ["Method", graph.method_label], ["Sample", injection]],
+            answers: guideWalks[key], handoffs: handoffs,
+            onChange: function (answers) { guideWalks[key] = answers; } });
+        })
+        .catch(function () { if (C.help.live(token)) { note(host, GUIDE_FAILED); } });
+    }
+    if (current && current.dirty && current.dirty()) { askLeave(go); } else { go(); }
   }
 
   /* a card's status as one icon (icons.py), ranked once here: failed, flagged, edited,
@@ -5552,7 +5665,7 @@
               refusedEdit: refusedEdit, neighbour: neighbour, pageStep: pageStep, edgeLevel: edgeLevel, classicBase: classicBase, adaptiveBase: adaptiveBase,
               previewPeak: previewPeak, apexPreview: apexPreview, snOf: snOf, snapIndex: snapIndex, dragTarget: dragTarget,
               editPayload: editPayload, thumbSvg: thumbSvg, thumbStatus: thumbStatus, filterThumbs: filterThumbs, orderThumbs: orderThumbs, filterButtonHtml: filterButtonHtml, filterLabel: filterLabel, filterMenuItems: filterMenuItems, filterRead: filterRead, FILTER_KEY: FILTER_KEY, moreBelow: moreBelow, scrollHost: scrollHost, hostView: hostView, sectionCounts: sectionCounts, sectionsOf: sectionsOf, sectionsHtml: sectionsHtml, withSection: withSection, listHref: listHref, modeHref: modeHref, chosenSection: chosenSection, displayedThumbs: displayedThumbs, stepFrom: stepFrom, jumpHtml: jumpHtml, injectionStatus: injectionStatus, listHtml: listHtml, worstStatus: worstStatus, chartView: chartView, areaChangePct: areaChangePct, editProblem: editProblem,
-              commentProblem: commentProblem, edgeTolerance: edgeTolerance, judge: judge, pyFixed: pyFixed, pyG: pyG, shortError: shortError,
+              commentProblem: commentProblem, guidePreset: guidePreset, guideNoteText: guideNoteText, edgeTolerance: edgeTolerance, judge: judge, pyFixed: pyFixed, pyG: pyG, shortError: shortError,
               banner: banner, failedRun: failedRun, processingBand: processingBand, ghostSectionsHtml: ghostSectionsHtml, busyKeysOf: busyKeysOf,
               thumbButton: thumbButton, lineStep: lineStep, PAGE_POLL_MS: PAGE_POLL_MS, openTarget: openTarget, withoutOpen: withoutOpen, postedEdit: postedEdit, dragIndex: dragIndex,
               typedEdge: typedEdge, edgeStep: edgeStep, injectionType: injectionType, deleteWarning: deleteWarning, confirmsDelete: confirmsDelete,

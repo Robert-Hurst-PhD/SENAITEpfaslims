@@ -103,6 +103,11 @@ def may_run_worker_tasks(context):
 # Narrower role sets for views that name their own.
 MANAGER_ROLES = frozenset(("Manager", "LabManager"))
 ANALYST_ROLES = frozenset(("Analyst", "Verifier"))
+# who opens the method profile editor by GET, drawn view-only, beside the
+# managers, the inspector and the QA approver: the analyst and the verifier,
+# whom the Integration Guide's limits and Data Review's links send to a
+# rule. That editor alone; every write on it still asks require_manager.
+PROFILE_READER_ROLES = ANALYST_ROLES
 
 
 def has_role_at_portal(context, roles):

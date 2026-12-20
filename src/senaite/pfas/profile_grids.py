@@ -5239,10 +5239,22 @@ def _rule_limits(mps, profile):
 
 
 def _blank_words(vals):
-    v = (vals or {}).get("max_conc_x_rl")
-    if v is None:
+    vals = vals or {}
+    parts = []
+    v = vals.get("max_conc_x_rl")
+    if v is not None:
+        parts.append("{0} {1:.3g} \u00d7 RL".format("<" if vals.get("fails_at_limit") else "\u2264", float(v)))
+    parts.append(_pct_of_sample_words(vals))
+    return ", ".join(p for p in parts if p)
+
+
+def _pct_of_sample_words(vals):
+    """A blank's limit against the batch's samples, in words; "" when unset."""
+    p = (vals or {}).get("max_pct_of_sample")
+    if p in (None, ""):
         return ""
-    return "{0} {1:.3g} \u00d7 RL".format("<" if vals.get("fails_at_limit") else "\u2264", float(v))
+    return "\u2264 {0:g} % of {1}".format(float(p), "each sample" if vals.get("sample_basis") == "each"
+                                         else "the lowest sample")
 
 
 NO_LIMIT_WORDS = "no limit set"

@@ -484,13 +484,35 @@ def persist_provenance(batch, db_path: str = None, reprocess: bool = True) -> in
     return len(rows)
 
 
+def _blank_basis(role, lim):
+    """The rules a blank row was judged by: its x RL limit and, where the
+    method sets one, its % of the batch's samples."""
+    if not lim:
+        return "%s not judged: the method sets it no limit" % role
+    parts = []
+    if lim.get("x_rl") is not None:
+        parts.append("%s %s %g x RL" % (role, "<" if lim.get("at_limit") else "\u2264", lim.get("x_rl")))
+    if lim.get("pct_of_sample") is not None:
+        if lim.get("pct_limit") is None:
+            parts.append("%s %% of sample not judged: no sample detected" % role)
+        else:
+            parts.append("%s \u2264 %g %% of %s" % (
+                role, lim["pct_of_sample"],
+                "each detected sample" if lim.get("sample_basis") == "each"
+                else "the lowest detected sample (%g)" % lim["pct_limit"]))
+        if lim.get("affects"):
+            parts.append("affects " + ", ".join(lim["affects"]))
+    return "; ".join(parts) + " (Blank limits)"
+
+
 def _blank_row(common, role, injection, analyte, conc, unit, lim, over):
+    limit = (lim or {}).get("limit")
+    if limit is None:
+        limit = (lim or {}).get("pct_limit")
     return dict(common, analyte=analyte, qc_type=role, qc_level=injection, value=conc, units=unit,
                 # the rule that set this row's verdict
-                limit_low=None, limit_high=(lim or {}).get("limit"),
-                limit_basis=(("%s %s %g x RL (Blank limits)" % (
-                    role, "<" if lim.get("at_limit") else "\u2264", lim.get("x_rl"))) if lim else
-                    "%s not judged: the method sets it no limit" % role),
+                limit_low=None, limit_high=limit,
+                limit_basis=_blank_basis(role, lim),
                 flag=("above the blank limit" if over else ""),
                 passed=0 if over else 1)
 

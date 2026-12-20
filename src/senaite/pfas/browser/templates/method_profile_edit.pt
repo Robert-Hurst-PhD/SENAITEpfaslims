@@ -20,8 +20,9 @@
       <button type="submit" class="btn-sm btn-danger" id="method-delete-check">Delete method</button>
     </form>
     <a class="btn-sm btn-secondary" id="method-effective-qc"
-       tal:condition="view/method_id" tal:attributes="href string:${view/portal_url}/@@pfas-effective-qc?method=${view/method_id}">Effective QC</a>
-    <a href="@@pfas-method-profiles" class="btn-sm btn-secondary btn-back">All Methods</a>
+       tal:condition="python: view.method_id() and view.may_open_effective_qc()" tal:attributes="href string:${view/portal_url}/@@pfas-effective-qc?method=${view/method_id}">Effective QC</a>
+    <a href="@@pfas-method-profiles" class="btn-sm btn-secondary btn-back" id="method-all-methods"
+       tal:condition="view/may_open_all_methods">All Methods</a>
   </tal:r>
 
   <tal:ab metal:fill-slot="action-bar">

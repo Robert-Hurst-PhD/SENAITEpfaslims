@@ -19,10 +19,14 @@ class PFASEffectiveQCView(ViewHelpers, BrowserView):
     template = ViewPageTemplateFile("templates/effective_qc.pt")
 
     def __call__(self):
-        # a manager, or the read-only inspector by GET: the page posts nothing
-        if not may_read_config(self.context, self.request):
+        if not self.may_open():
             return refuse(self.request, "Forbidden: Manager, LabManager, or Owner role required")
         return self.template()
+
+    def may_open(self):
+        """Who opens the page: a manager, or the read-only inspector by GET
+        (the page posts nothing). A link to it is drawn only when this holds."""
+        return may_read_config(self.context, self.request)
 
     def method_ids(self):
         return list(method_profile_store.list_method_ids(api.get_portal()))

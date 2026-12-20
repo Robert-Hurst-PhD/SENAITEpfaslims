@@ -234,9 +234,9 @@ DEFAULT_PROFILES = {
             "LC-MS/MS isotope dilution"),
         "instrument_verification": {
             "calibration": {
-                # the lab's value (C-010.04)
+                # the lab's values (C-010.04): each point within 70-130 % of nominal
                 "r2_min": 0.990,
-                "point_pct_dev_max": 20.0,
+                "point_pct_dev_max": 30.0,
                 "low_point_pct_dev_max": None,
                 "level_unit": "ng/mL",
                 "levels": [
@@ -1015,8 +1015,9 @@ DEFAULT_PROFILES = {
                 "rrt_tol_pct": None,
                 "rt_tol_abs_min": None,
                 "ion_ratio_tol_pct": 50.0,
+                # EPA 1633A §15.1.1: quantitation and confirmation ions S/N >= 3:1
                 "sn_quan_min": 3.0,
-                "sn_confirm_min": 1.0,
+                "sn_confirm_min": 3.0,
                 "require_confirm_ion_check": True,
             },
             "icv": {"criteria": "ccv"},
@@ -1321,9 +1322,16 @@ DEFAULT_PROFILES = {
             "surrogate_fallback": None,
             "surrogate_guidance_only": False,
         },
+        # EPA 1633A §7.3.3: linear and branched quantitative standards for
+        # these eleven analytes, each reported as one summed result
         "isomers": {
+            "FOSA": {"branched": ["br-FOSA"], "linear": "lr-FOSA", "reported": ""},
+            "NEtFOSA": {"branched": ["br-NEtFOSA"], "linear": "lr-NEtFOSA", "reported": ""},
             "NEtFOSAA": {"branched": ["br-NEtFOSAA"], "linear": "lr-NEtFOSAA", "reported": ""},
+            "NEtFOSE": {"branched": ["br-NEtFOSE"], "linear": "lr-NEtFOSE", "reported": ""},
+            "NMeFOSA": {"branched": ["br-NMeFOSA"], "linear": "lr-NMeFOSA", "reported": ""},
             "NMeFOSAA": {"branched": ["br-NMeFOSAA"], "linear": "lr-NMeFOSAA", "reported": ""},
+            "NMeFOSE": {"branched": ["br-NMeFOSE"], "linear": "lr-NMeFOSE", "reported": ""},
             "PFHxS": {"branched": ["br-PFHxS"], "linear": "lr-PFHxS", "reported": ""},
             "PFNA": {"branched": ["br-PFNA"], "linear": "lr-PFNA", "reported": ""},
             "PFOA": {"branched": ["br-PFOA"], "linear": "lr-PFOA", "reported": ""},

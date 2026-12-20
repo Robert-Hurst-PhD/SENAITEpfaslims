@@ -7,10 +7,15 @@
  *   - .pfas-fab: open / close, scrim and Escape
  *   - .pfas-drawer: open(html) / close, scrim and Escape, #hash deep link hook
  *   - .btn-help[data-help-entry]: opens that Help entry in .pfas-help-panel beside the page
- *     (not modal); Close or Escape in the panel hides it and focuses the button again
+ *     (not modal); Close or Escape in the panel hides it and focuses the button again;
+ *     help.show(opener, title, host) shows any host there instead (help.live says while it does)
+ *   - PFAS.components.flow: a guide's graph walked, laid out and drawn as a flowchart, the path
+ *     taken lit; [data-flow-json] names the script holding a page's graph (drawn once)
  *   - .pfas-tree[data-view]: "path" hides rows marked is-off-path
  *   - .pfas-hier (PFAS.components.hier): a node shows its card; .pfas-band bars; a view
  *     switch ([data-view-switch]); a card's tiles open its windows (PFAS.components.tiles)
+ *   - PFAS.components.deep: ?go_sec=&go_row=&go_name= beside #pane opens that section and
+ *     row of the tab, in the view last used, and marks it (.is-deep-target); once, on load
  *   - .pfas-tree.pfas-nav-tree: the navigation tree (ARIA tree, keys, row menu, pfas:pin event)
  *   - form[data-autosubmit]: a filter bar that submits when any field changes
  *   - [data-unsaved-for]: the pinned bar's line says when the form it names holds
@@ -4881,6 +4886,30 @@
     p.appendChild(a);
     body.appendChild(p);
   }
+  /* show(): the panel takes a host the caller keeps (a div) as its body's
+     one child, under a title, and focuses the title. It marks the opener as
+     a Help button is marked; a null opener is allowed. It bumps the panel's
+     sequence, so a Help reply still on its way is dropped; live(token) holds
+     while the panel still shows that host. Help's own entries open this way. */
+  function helpShow(opener, title, host) {
+    var panel = helpPanel();
+    if (!panel) { return null; }
+    var head = panel.querySelector(".pfas-help-title"), body = panel.querySelector(".pfas-help-body");
+    if (help.opener && help.opener !== opener) { help.opener.setAttribute("aria-expanded", "false"); }
+    help.opener = opener || null;
+    if (opener) { opener.setAttribute("aria-expanded", "true"); }
+    head.textContent = title;
+    body.textContent = "";
+    body.appendChild(host);
+    stay(panel, "is-leaving");
+    panel.hidden = false;
+    head.focus();
+    return ++help.seq;
+  }
+  function helpLive(token) {
+    var panel = helpPanel();
+    return !!(panel && token && token === help.seq && !panel.hidden && !panel.__pfasLeave);
+  }
   function openHelp(btn) {
     var id = btn.getAttribute("data-help-entry") || "";
     var panel = helpPanel(), base = panel ? panel.getAttribute("data-help-url") : "";
@@ -4888,44 +4917,47 @@
       location.href = helpUrl(base || "@@pfas-help", id, false);
       return;
     }
-    var title = panel.querySelector(".pfas-help-title"), body = panel.querySelector(".pfas-help-body");
-    if (!panel.contains(btn)) {               /* a Related button keeps the page's opener */
-      if (help.opener && help.opener !== btn) { help.opener.setAttribute("aria-expanded", "false"); }
-      help.opener = btn;
-      btn.setAttribute("aria-expanded", "true");
-    }
-    title.textContent = helpTerm(btn);
-    body.textContent = HELP_LOADING;
+    var title = panel.querySelector(".pfas-help-title"), host = el("div", null, HELP_LOADING);
+    /* a Related button keeps the page's opener */
+    var seq = helpShow(panel.contains(btn) ? help.opener : btn, helpTerm(btn), host);
     panel.setAttribute("data-entry", id);
-    stay(panel, "is-leaving");
-    panel.hidden = false;
-    title.focus();
-    var seq = ++help.seq;
     window.fetch(helpUrl(base, id, true), { credentials: "same-origin" })
       .then(function (r) { return r.text(); })
       .then(function (html) {
-        if (seq !== help.seq) { return; }   /* another entry was asked for since, or the panel closed */
+        if (!helpLive(seq)) { return; }   /* another entry or a show since, or the panel closed */
         var sec = helpSection(html);
-        if (!sec) { helpFailed(body, base, id); return; }
+        if (!sec) { helpFailed(host, base, id); return; }
         var h = sec.querySelector("h3");
         if (h) { title.textContent = squash(h.textContent); h.parentNode.removeChild(h); }
-        body.textContent = "";
-        body.appendChild(sec);
+        host.textContent = "";
+        host.appendChild(sec);
       }, function () {
-        if (seq === help.seq) { helpFailed(body, base, id); }
+        if (helpLive(seq)) { helpFailed(host, base, id); }
       });
   }
+  /* an element that can take the focus back: in the page, drawing a box,
+     and not hidden by visibility (a closed window keeps its boxes but is
+     visibility: hidden, and focus() on what is inside it is lost) */
+  function helpDrawn(node) {
+    if (!node || !doc.documentElement.contains(node) || !node.getClientRects().length) { return false; }
+    var cs = null;
+    try { cs = window.getComputedStyle ? window.getComputedStyle(node) : null; } catch (e) { cs = null; }
+    return !(cs && cs.visibility === "hidden");
+  }
+  /* Close: the focus goes back to the opener while it is on the page and
+     drawn; otherwise to the content area, so it is never lost */
   function closeHelp() {
     var panel = helpPanel();
     if (!panel || panel.hidden || panel.__pfasLeave) { return; }
     /* it slides out as it came, then hides */
     leave(panel, "is-leaving", function () { panel.hidden = true; });
     help.seq++;                             /* a reply still on its way is dropped */
-    var opener = help.opener;
+    var opener = help.opener, to;
     help.opener = null;
-    if (opener) {
-      opener.setAttribute("aria-expanded", "false");
-      try { opener.focus(); } catch (e) { /* gone from the page */ }
+    if (opener) { opener.setAttribute("aria-expanded", "false"); }
+    to = helpDrawn(opener) ? opener : doc.getElementById("pfas-content-area");
+    if (to) {
+      try { to.focus(); } catch (e) { /* nothing to focus */ }
     }
   }
   function initHelp() {
@@ -4980,6 +5012,366 @@
       KEYPAD_WORDS.del + '">Delete</button>' + (o.side || "") + "</div></div>";
   }
   later.keypad = { press: keypadPress, valid: keypadValid, markup: keypadMarkup, KEYS: KEYPAD_KEYS };
+
+  /* ── flow: a guide drawn as a flowchart (PFAS.components.flow) ───────────
+     its controls go here, under this line, exported as later.flow.
+     Any guide is drawn by giving it a graph: {start, phases [[id, label]],
+     steps [{id, phase, kind (decision, select, action, outcome), text, skip,
+     yes, no, next, down, lane (spine, arm, outcome), tone, icon, handoff,
+     link, options [{code, text, do, link}]}], method_label, analyte}.
+     The drawing rules are F1 to F8 (docs/plans/DESIGN_REFERENCES.md,
+     Flowcharts): a decision is a rounded box, never a diamond; the spine
+     runs down in list order and a decision's other answer goes right, its
+     word on the connector; the path taken is lit, the current box holds its
+     Yes and No, a skipped box says why; a limit is a small link that opens
+     its page in a new tab; Back takes one step and Start over all of them;
+     one polite region says each new question or outcome and the focus
+     follows the answer. Nothing is saved: a hand-off only runs what its
+     host names. */
+  var FLOW_WORD = { yes: "Yes", no: "No" };
+  function flowIndex(graph) {
+    var by = {}, steps = (graph && graph.steps) || [];
+    for (var i = 0; i < steps.length; i++) { by[steps[i].id] = steps[i]; }
+    return by;
+  }
+  /* a skipped step is passed over to what its yes leads to; a name the
+     graph does not hold, or a loop of skipped steps, leads nowhere */
+  function flowPast(by, id) {
+    var seen = {};
+    while (id && by[id] && by[id].skip && !seen[id]) { seen[id] = true; id = by[id].yes; }
+    return id && by[id] && !by[id].skip ? id : null;
+  }
+  /* a select step's answer: the codes it offers, in the order given, once */
+  function flowPicks(step, value) {
+    var offered = {}, out = [], opts = step.options || [], i;
+    if (!value || typeof value === "string" || typeof value.length !== "number") { return null; }
+    for (i = 0; i < opts.length; i++) { offered[opts[i].code] = true; }
+    for (i = 0; i < value.length; i++) {
+      if (offered[value[i]] === true && out.indexOf(value[i]) < 0) { out.push(value[i]); }
+    }
+    return out.length ? out : null;
+  }
+  /* the walk, and the answers it used: an answer that is not the current
+     step's, or no answer to it, is passed over */
+  function flowRun(graph, answers) {
+    var by = flowIndex(graph), id = flowPast(by, graph && graph.start), list = answers || [];
+    var res = { path: [], current: null, outcome: null, picks: [] }, used = [], i = 0, guard = 0;
+    var step, a, took, next, p;
+    while (id && guard++ < 1000) {
+      step = by[id];
+      res.path.push(id);
+      if (step.kind === "outcome") { res.outcome = step; break; }
+      if (step.kind === "action") { id = flowPast(by, step.next); continue; }
+      took = false;
+      while (!took && i < list.length) {
+        a = list[i++];
+        if (!a || a.id !== id) { continue; }
+        if (step.kind === "select") {
+          p = flowPicks(step, a.value);
+          if (p) { took = true; next = step.next; res.picks = p; used.push({ id: id, value: p.slice() }); }
+        } else if (a.value === "yes" || a.value === "no") {
+          took = true; next = step[a.value]; used.push({ id: id, value: a.value });
+        }
+      }
+      if (!took) { res.current = id; break; }
+      id = flowPast(by, next);
+    }
+    return { walk: res, used: used };
+  }
+  function flowWalk(graph, answers) { return flowRun(graph, answers).walk; }
+  /* the spine in list order; each decision's other answer, the one that
+     leaves the spine (or the arm) to its side */
+  function flowLayout(graph) {
+    var steps = (graph && graph.steps) || [], spine = [], side = {}, s, other;
+    for (var i = 0; i < steps.length; i++) {
+      s = steps[i];
+      if (s.lane === "spine") { spine.push(s.id); }
+      if (s.kind === "decision" && (s.lane === "spine" || s.lane === "arm") && (s.down === "yes" || s.down === "no")) {
+        other = s.down === "yes" ? "no" : "yes";
+        if (s[other]) { side[s.id] = s[other]; }
+      }
+    }
+    return { spine: spine, side: side };
+  }
+  function flowCopy(answers) {
+    return answers.map(function (a) { return { id: a.id, value: typeof a.value === "string" ? a.value : a.value.slice() }; });
+  }
+  /* an icon beside words: hidden from assistive technology, the words name it */
+  function flowIcon(parent, name) {
+    var t = el("span");
+    t.innerHTML = icon(name, { hidden: true });
+    while (t.firstChild) { parent.appendChild(t.firstChild); }
+  }
+  /* a limit: a small secondary link holding the value (or the check's name)
+     with the opens-elsewhere mark; its name says where it opens */
+  function flowLimit(link) {
+    var a = el("a", "btn-sm btn-secondary pfas-flow-limit");
+    a.setAttribute("href", link.href);
+    a.setAttribute("target", "_blank");
+    a.setAttribute("rel", "noopener");
+    a.setAttribute("aria-label", link.label);
+    a.appendChild(el("span", null, link.text));
+    flowIcon(a, "external");
+    return a;
+  }
+  function flowMount(host, graph, opts) {
+    var o = opts || {}, handoffs = o.handoffs || {}, by = flowIndex(graph), lay = flowLayout(graph);
+    var answers = flowRun(graph, o.answers).used, run = null, chosen = [];
+    var root = el("div", "pfas-flow"), chart = el("div", "pfas-flow-chart"), rows = el("ol", "pfas-flow-rows");
+    var result = el("div", "pfas-flow-result"), foot = el("div", "pfas-flow-foot");
+    var said = el("p", "pfas-flow-said pfas-sr-hide");
+    var back = el("button", "btn-sm btn-secondary", "Back"), restart = el("button", "btn-sm btn-secondary", "Start over");
+    var context = o.context || [["Method", graph.method_label || graph.method || ""], ["Analyte", graph.analyte || "Any analyte"]];
+    var ctx = el("dl", "pfas-flow-context"), i, pair;
+    for (i = 0; i < context.length; i++) {
+      pair = el("div");
+      pair.appendChild(el("dt", null, String(context[i][0] == null ? "" : context[i][0])));
+      pair.appendChild(el("dd", null, String(context[i][1] == null ? "" : context[i][1])));
+      ctx.appendChild(pair);
+    }
+    root.appendChild(ctx);
+    if (graph.analyte_note) { root.appendChild(el("p", "pfas-flow-note", graph.analyte_note)); }
+    chart.appendChild(rows);
+    root.appendChild(chart);
+    root.appendChild(result);
+    back.setAttribute("type", "button"); back.setAttribute("data-flow", "back");
+    restart.setAttribute("type", "button"); restart.setAttribute("data-flow", "restart");
+    foot.appendChild(back); foot.appendChild(restart);
+    root.appendChild(foot);
+    said.setAttribute("aria-live", "polite");
+    root.appendChild(said);
+
+    function given(id) {
+      for (var k = 0; k < answers.length; k++) { if (answers[k].id === id) { return answers[k].value; } }
+      return null;
+    }
+    function onPath(id) { return run.path.indexOf(id) >= 0; }
+    function optionOf(code) {
+      for (var k = 0; k < graph.steps.length; k++) {
+        var opts = graph.steps[k].options || [];
+        for (var j = 0; j < opts.length; j++) { if (opts[j].code === code) { return opts[j]; } }
+      }
+      return null;
+    }
+    function button(cls, text, attr, value) {
+      var b = el("button", cls, text);
+      b.setAttribute("type", "button");
+      b.setAttribute(attr, value);
+      return b;
+    }
+    /* an outcome: a pill coloured by its tone, its icon beside its words;
+       lit where the walk arrived through `from` */
+    function pill(step, from) {
+      var p = el("div", "pfas-flow-out is-" + (step.tone || "neutral"));
+      if (step.icon) { flowIcon(p, step.icon); }
+      p.appendChild(el("span", null, step.text));
+      if (from !== undefined) {
+        p.setAttribute("data-flow-step", step.id);
+        if (from) { p.setAttribute("data-flow-from", from); }
+        if (run.outcome && run.outcome.id === step.id &&
+            (!from || run.path[run.path.length - 2] === from)) { p.classList.add("is-taken"); }
+      }
+      return p;
+    }
+    function options(step) {
+      var group = el("div", "pfas-flow-options"), opts = step.options || [], row, label, box, k;
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", step.text);
+      for (k = 0; k < opts.length; k++) {
+        row = el("div", "pfas-flow-option");
+        row.setAttribute("data-flow-option", opts[k].code);
+        label = el("label");
+        box = el("input");
+        box.setAttribute("type", "checkbox");
+        box.setAttribute("data-flow-pick", opts[k].code);
+        label.appendChild(box);
+        label.appendChild(el("span", null, opts[k].text));
+        row.appendChild(label);
+        if (opts[k].link) { row.appendChild(flowLimit(opts[k].link)); }
+        group.appendChild(row);
+      }
+      return group;
+    }
+    /* a question or an action: plain, taken (its answer in words), current
+       (its answers inside) or skipped (its reason) */
+    function stepBox(step, arm) {
+      var b = el("div", "pfas-flow-box is-" + step.kind), cur = run.current === step.id;
+      var taken = !cur && !step.skip && onPath(step.id), g = given(step.id), ask, picks, k;
+      b.setAttribute("data-flow-step", step.id);
+      if (step.skip) { b.classList.add("is-skipped"); }
+      if (cur) { b.classList.add("is-current"); }
+      if (taken) { b.classList.add("is-taken"); }
+      b.appendChild(el("p", "pfas-flow-q", step.text));
+      if (step.skip) { b.appendChild(el("p", "pfas-flow-skip", step.skip)); }
+      if (step.link) { b.appendChild(flowLimit(step.link)); }
+      if (arm && step.down && !step.skip) {
+        b.appendChild(el("p", "pfas-flow-rejoin", FLOW_WORD[step.down] + ": continue below"));
+      }
+      if (taken && g !== null) {
+        if (typeof g === "string") { b.appendChild(el("p", "pfas-flow-given", "Answered: " + FLOW_WORD[g])); }
+        else {
+          picks = [];
+          for (k = 0; k < g.length; k++) { picks.push((optionOf(g[k]) || { text: g[k] }).text); }
+          b.appendChild(el("p", "pfas-flow-given", "Chosen: " + picks.join("; ")));
+        }
+      }
+      if (cur && step.kind === "select") {
+        b.appendChild(options(step));
+        ask = el("div", "pfas-flow-ask");
+        k = button("btn-sm btn-secondary", "Continue", "data-flow-answer", "picks");
+        k.disabled = true;
+        ask.appendChild(k);
+        b.appendChild(ask);
+      } else if (cur) {
+        ask = el("div", "pfas-flow-ask");
+        ask.appendChild(button("btn-sm btn-secondary", FLOW_WORD.yes, "data-flow-answer", "yes"));
+        ask.appendChild(button("btn-sm btn-secondary", FLOW_WORD.no, "data-flow-answer", "no"));
+        b.appendChild(ask);
+      }
+      return b;
+    }
+    /* the connector to a decision's side: its answer's word, lit when taken */
+    function sideOf(step, target) {
+      var other = step.down === "yes" ? "no" : "yes", wrap = el("div", "pfas-flow-arm"), t = by[target];
+      var c = el("span", "pfas-flow-side", FLOW_WORD[other]);
+      c.setAttribute("data-flow-from", step.id);
+      if (given(step.id) === other && onPath(step.id)) { c.classList.add("is-taken"); }
+      wrap.appendChild(c);
+      if (!t) { return wrap; }
+      if (t.kind === "outcome") { wrap.appendChild(pill(t, step.id)); return wrap; }
+      wrap.appendChild(stepBox(t, true));
+      if (lay.side[t.id] && !t.skip) { wrap.appendChild(sideOf(t, lay.side[t.id])); }
+      return wrap;
+    }
+    /* the line below a row is lit when the walk went on down the spine
+       past it: through its down answer, an arm that rejoins, a skipped step */
+    function row(step, last, phase, below) {
+      var li = el("li", "pfas-flow-row"), line = el("div", "pfas-flow-line"), down, word;
+      if (phase) { li.appendChild(el("h3", "pfas-flow-phase", phase)); }
+      line.appendChild(step.kind === "outcome" ? pill(step, null) : stepBox(step, false));
+      if (lay.side[step.id] && !step.skip) { line.appendChild(sideOf(step, lay.side[step.id])); }
+      li.appendChild(line);
+      if (!last) {
+        down = el("div", "pfas-flow-down");
+        down.setAttribute("aria-hidden", "true");
+        word = step.kind === "decision" && !step.skip ? step.down : null;
+        if (word) { down.appendChild(el("span", null, FLOW_WORD[word])); }
+        if (below) { down.classList.add("is-taken"); }
+        li.appendChild(down);
+      }
+      return li;
+    }
+    function phaseLabel(id) {
+      var ph = (graph && graph.phases) || [];
+      for (var k = 0; k < ph.length; k++) { if (ph[k][0] === id) { return ph[k][1]; } }
+      return "";
+    }
+    function outcomeBlock(step) {
+      var box = el("div", "pfas-flow-end"), list, k, opt, tag = step.handoff, h;
+      box.setAttribute("tabindex", "-1");
+      box.appendChild(pill(step));
+      /* the path that ends on the spine makes the change: each problem
+         chosen, in the order chosen, with what to do about it */
+      if (step.lane === "spine" && run.picks.length) {
+        list = el("ul", "pfas-flow-do");
+        for (k = 0; k < run.picks.length; k++) {
+          opt = optionOf(run.picks[k]);
+          if (opt) { list.appendChild(el("li", null, opt.text + ": " + opt["do"])); }
+        }
+        box.appendChild(list);
+      }
+      h = tag && handoffs[tag];
+      if (h && h.label && typeof h.run === "function") {
+        box.appendChild(button("btn btn-primary", h.label, "data-flow-handoff", tag));
+      }
+      return box;
+    }
+    function draw() {
+      var spine = lay.spine, last = null, reach = -1, k, step;
+      run = flowRun(graph, answers).walk;
+      chosen = [];
+      rows.textContent = "";
+      for (k = 0; k < spine.length; k++) { if (onPath(spine[k])) { reach = k; } }
+      for (k = 0; k < spine.length; k++) {
+        step = by[spine[k]];
+        rows.appendChild(row(step, k === spine.length - 1, step.phase !== last ? phaseLabel(step.phase) : "", k < reach));
+        last = step.phase;
+      }
+      result.textContent = "";
+      if (run.outcome) { result.appendChild(outcomeBlock(run.outcome)); }
+      back.disabled = !answers.length;
+    }
+    /* after a person's answer: say the new question or the outcome, and
+       move the focus to its first control or to the outcome */
+    function settle() {
+      var cur = run.current ? root.querySelector('.pfas-flow-box.is-current[data-flow-step="' + run.current + '"]') : null;
+      var target = cur ? cur.querySelector("[data-flow-answer], [data-flow-pick]") : result.querySelector(".pfas-flow-end");
+      said.textContent = "";
+      said.textContent = run.outcome ? run.outcome.text : (run.current ? by[run.current].text : "");
+      if (target) { target.focus(); }
+    }
+    function changed() {
+      draw();
+      settle();
+      if (typeof o.onChange === "function") { o.onChange(flowCopy(answers)); }
+    }
+    function answer(value) {
+      if (!run.current) { return; }
+      var before = answers.length;
+      answers = flowRun(graph, answers.concat([{ id: run.current, value: value }])).used;
+      if (answers.length === before) { return; }
+      changed();
+    }
+    function stepBack() {
+      if (!answers.length) { return; }
+      answers = answers.slice(0, -1);
+      changed();
+    }
+    function startOver() {
+      answers = [];
+      changed();
+    }
+    root.addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("button") : null, v, tag;
+      if (!b || !root.contains(b) || b.disabled) { return; }
+      v = b.getAttribute("data-flow-answer");
+      tag = b.getAttribute("data-flow-handoff");
+      if (v === "yes" || v === "no") { answer(v); }
+      else if (v === "picks") { answer(chosen.slice()); }
+      else if (b.getAttribute("data-flow") === "back") { stepBack(); }
+      else if (b.getAttribute("data-flow") === "restart") { startOver(); }
+      else if (tag && handoffs[tag] && run.outcome) { handoffs[tag].run(run.outcome, run.picks.slice()); }
+    });
+    /* the problems are kept in the order they are ticked */
+    root.addEventListener("change", function (e) {
+      var t = e.target, code = t && t.getAttribute ? t.getAttribute("data-flow-pick") : null, at, go;
+      if (code === null) { return; }
+      at = chosen.indexOf(code);
+      if (t.checked && at < 0) { chosen.push(code); }
+      if (!t.checked && at >= 0) { chosen.splice(at, 1); }
+      go = root.querySelector('.pfas-flow-box.is-current [data-flow-answer="picks"]');
+      if (go) { go.disabled = !chosen.length; }
+    });
+    draw();
+    host.textContent = "";
+    host.appendChild(root);
+    host.__pfasFlow = true;
+    return { answer: answer, back: stepBack, restart: startOver, el: root,
+             answers: function () { return flowCopy(answers); } };
+  }
+  /* a page's chart: a host naming the script that holds its graph as JSON,
+     drawn once with the default context and no hand-off */
+  function initFlows(root) {
+    var hosts = (root || doc).querySelectorAll("[data-flow-json]"), src, g;
+    for (var k = 0; k < hosts.length; k++) {
+      if (hosts[k].__pfasFlow) { continue; }
+      src = doc.getElementById(hosts[k].getAttribute("data-flow-json"));
+      if (!src) { continue; }
+      try { g = JSON.parse(src.textContent || ""); } catch (e) { continue; }
+      flowMount(hosts[k], g, {});
+    }
+  }
+  later.flow = { walk: flowWalk, layout: flowLayout, mount: flowMount };
 
   /* ── .pfas-menu: a context menu, or an Actions button's list ─────────────
      menu.open(items, opts) draws one menu at a time, fixed to the viewport
@@ -6556,6 +6948,112 @@
       doc.addEventListener(type, function (e) { if (unseen.length && e.target && e.target.nodeType === 1) { ready(e.target); } }, true);
     });
   }
+  /* ── deep: a link that opens a section or row inside a tab ────────────────
+     The address names them beside its #pane: go_sec a section
+     (details.pfas-sec[data-sec]), go_row a row (a list node's
+     data-hier-target or a table row's data-row), go_name the words for the
+     row. The row is the one in the view the person last used; one drawn
+     hidden is not there. What the pane does not draw is said in a note.
+     Nothing is focused: the mark goes at the first key or pointer press. */
+  var DEEP_KEYS = { go_sec: "sec", go_row: "row", go_name: "name" };
+  function deepParse(search) {
+    var out = { sec: "", row: "", name: "" };
+    String(search || "").replace(/^\?/, "").split("&").forEach(function (pair) {
+      var at = pair.indexOf("="), k = at < 0 ? pair : pair.slice(0, at);
+      if (!Object.prototype.hasOwnProperty.call(DEEP_KEYS, k) || out[DEEP_KEYS[k]]) { return; }
+      var v = at < 0 ? "" : pair.slice(at + 1).replace(/\+/g, " ");
+      try { v = decodeURIComponent(v); } catch (e) { /* a malformed escape: kept as written */ }
+      out[DEEP_KEYS[k]] = v;
+    });
+    return out;
+  }
+  /* in the view shown: no hidden [data-view-of] block holds it (a folded
+     nest or a closed section is opened, so neither counts) */
+  function deepInView(n) {
+    for (var e = n; e && e.nodeType === 1; e = e.parentNode) {
+      if (e.hidden && e.hasAttribute("data-view-of")) { return false; }
+    }
+    return true;
+  }
+  var deepArmed = false;
+  function deepUnmark() {
+    var on = doc.querySelectorAll(".is-deep-target");
+    for (var i = 0; i < on.length; i++) { on[i].classList.remove("is-deep-target"); }
+    doc.removeEventListener("pointerdown", deepUnmark, true);
+    doc.removeEventListener("keydown", deepUnmark, true);
+    deepArmed = false;
+  }
+  function deepMark(el) {
+    ready(el);   /* what holds it is set up before it is scrolled to */
+    if (el.scrollIntoView) { el.scrollIntoView({ block: "center" }); }
+    el.classList.add("is-deep-target");
+    if (deepArmed) { return; }
+    deepArmed = true;
+    doc.addEventListener("pointerdown", deepUnmark, true);
+    doc.addEventListener("keydown", deepUnmark, true);
+  }
+  function deepNote(name) {
+    var p = doc.createElement("p");
+    p.className = "pfas-deep-note";
+    p.setAttribute("role", "status");
+    p.textContent = (name || "What the link points to") + " is not used here, so it is not shown.";
+    return p;
+  }
+  /* the go_* parameters are one instruction, followed once: they leave the
+     address (every other parameter kept, in its order, with the #pane), so a
+     reload or a tab switch says nothing stale */
+  function deepForget() {
+    var kept = String(location.search || "").replace(/^\?/, "").split("&").filter(function (pair) {
+      var k = pair.indexOf("=") < 0 ? pair : pair.slice(0, pair.indexOf("="));
+      return pair && !Object.prototype.hasOwnProperty.call(DEEP_KEYS, k);
+    });
+    try { history.replaceState(history.state, "", (location.pathname || "") + (kept.length ? "?" + kept.join("&") : "") + (location.hash || "")); }
+    catch (e) { /* no history to rewrite: the address stays as it came */ }
+  }
+  /* "row", "section", "missing" (neither is in the view shown), or "none"
+     (the address names nothing, and is left as it is) */
+  function deepGo() {
+    var found = deepFind();
+    if (found !== "none") { deepForget(); }
+    return found;
+  }
+  function deepFind() {
+    var want = deepParse(location.search);
+    if (!want.sec && !want.row && !want.name) { return "none"; }
+    var id = (location.hash || "").slice(1), pane = id ? doc.getElementById(id) : null;
+    if (!pane || !pane.classList.contains("pfas-pane")) { pane = doc.body; }
+    ready(pane);
+    var sec = null, secs = want.sec ? pane.querySelectorAll("details.pfas-sec[data-sec]") : [];
+    for (var s = 0; s < secs.length && !sec; s++) { if (secs[s].getAttribute("data-sec") === want.sec) { sec = secs[s]; } }
+    if (sec) { sec.open = true; }   /* opened even in the view not shown: it is there when that view is chosen */
+    var rows = !want.row ? [] : Array.prototype.filter.call(pane.querySelectorAll(".pfas-hier-node[data-hier-target], tr[data-row]"), function (n) {
+      return !n.hidden && n.getAttribute(n.localName === "tr" ? "data-row" : "data-hier-target") === want.row;
+    });
+    var row = rows.filter(deepInView)[0];
+    if (row) {
+      /* a list node is chosen, as a click chooses it: its folded nests open */
+      var hier = row.classList.contains("pfas-hier-node") ? row.closest(".pfas-hier") : null;
+      if (hier) { row = hierSelect(hier, want.row, false) || row; }
+      /* a closed section around the row is opened, so the row is seen */
+      for (var e = row.parentNode; e && e.nodeType === 1; e = e.parentNode) { if (e.localName === "details" && !e.open) { e.open = true; } }
+      deepMark(row);
+      return "row";
+    }
+    var note = want.row && !rows.length ? deepNote(want.name) : null;
+    if (sec && deepInView(sec)) {
+      if (note) {
+        var body = null, kids = sec.children;
+        for (var k = 0; k < kids.length && !body; k++) { if (kids[k].classList.contains("pfas-sec-b")) { body = kids[k]; } }
+        var sum = sec.querySelector("summary");
+        if (body) { body.insertBefore(note, body.firstChild); } else { sec.insertBefore(note, sum ? sum.nextSibling : sec.firstChild); }
+      }
+      deepMark(sec.querySelector("summary") || sec);
+      return "section";
+    }
+    if (note) { pane.insertBefore(note, pane.firstChild); }
+    return "missing";
+  }
+
   /* a tab named in the address (#pane) is the one shown before the page is
      set up, so it is the one set up; the strip itself is drawn by initSeg */
   function hashPane() {
@@ -6592,6 +7090,7 @@
     initRows(root);
     initSheets(root);
     initHelp();
+    initFlows(root);
     initContextMenu();
     initRowLinks(root);
     initTiles(root);
@@ -6603,6 +7102,9 @@
     var fabs = root.querySelectorAll(".pfas-fab"); for (var f = 0; f < fabs.length; f++) { initFab(fabs[f]); }
     var trees = root.querySelectorAll(".pfas-tree"); for (var t = 0; t < trees.length; t++) { initTree(trees[t]); }
     initHierAll(root);
+    /* a link to a section or row of the tab (?go_sec=&go_row=): opened once,
+       after the views the person last used are drawn */
+    if (root === doc && !doc.__pfasDeep) { doc.__pfasDeep = true; deepGo(); }
     initNavTiles(root);
     var forms = root.querySelectorAll("form[data-autosubmit]");   /* a filter bar: applies on change */
     for (var a = 0; a < forms.length; a++) {
@@ -6810,7 +7312,7 @@
                              tables: initTables, alignBoxes: alignBoxes, initColResize: initColResize, initScrollCue: initScrollCue, switchWord: switchWord,
                              hscroll: { init: initHScroll, railBox: railBox, autoSpeed: autoSpeed, scroller: scroller,
                                         place: function () { if (hplace) { hplace(); } }, rail: function () { return hrail; } },
-                             inheritMark: inheritMark, help: { open: openHelp, close: closeHelp }, menu: menu,
+                             inheritMark: inheritMark, help: { open: openHelp, close: closeHelp, show: helpShow, live: helpLive }, menu: menu,
                              limit: { items: limitItems, set: setLimit, line: stateLine, glyphs: drawGlyphs, groups: groupStates,
                                       svg: { set: LIMIT_SVG, "default": LIMIT_SVG_DEFAULT } },
                              motion: { leave: leave, stay: stay, arrive: arrive, settleList: settleList, nameTabs: nameTabs, unnameTabs: unnameTabs,
@@ -6822,7 +7324,8 @@
                              rows: { init: initRowLinks, items: rowItems, dotsWidth: dotsWidth }, picks: picks, pins: pins,
                              tiles: { init: initTiles, open: openTile, spec: tileSpec, act: actOf, press: pressAct },
                              hier: { init: initHierAll, band: band, drawBand: bandOf, select: hierSelect, view: showView },
-                             equation: { init: initEquations, draw: drawEquations, open: openEquation } };
+                             equation: { init: initEquations, draw: drawEquations, open: openEquation },
+                             deep: { parse: deepParse, go: deepGo } };
   for (var laterName in later) {
     if (Object.prototype.hasOwnProperty.call(later, laterName)) { window.PFAS.components[laterName] = later[laterName]; }
   }

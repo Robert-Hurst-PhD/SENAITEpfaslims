@@ -46,6 +46,7 @@ GROUPS = [
     {"id": "data-review", "label": "Data Review", "tabs": [
         ("pfas-data-review", "Data Review", MGR_ANA),
         ("pfas-control-chart", "Control Charts", MGR_ANA),
+        ("pfas-mi-guide", "Integration Guide", MGR_ANA),
     ]},
     {"id": "method-profiles", "label": "Method Profiles & QC", "tabs": [
         ("pfas-method-profiles", "Method Profiles & QC", MGR),

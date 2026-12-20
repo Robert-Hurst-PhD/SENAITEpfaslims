@@ -38,6 +38,12 @@ PROFILES_PATH = os.environ.get("PFAS_PROFILES_PATH", "/data/qc/method_profiles.j
 # Rule containers
 # ─────────────────────────────────────────────────────────────────────────────
 
+# how a blank's "% of sample" limit reads the batch's samples: against the
+# lowest detected result (the analyte fails for every sample), or against
+# each one (only the samples it exceeds are affected)
+SAMPLE_BASES = ("lowest", "each")
+
+
 @dataclass(frozen=True)
 class QCRule:
     """Resolved limits for one (method, analyte, matrix, qc_type) lookup."""
@@ -50,6 +56,10 @@ class QCRule:
     verify_against_method: bool = False        # 1633A per-analyte tables
     max_conc_x_rl:    Optional[float] = None   # blanks: at most N x RL
     fails_at_limit:   bool = False             # blanks: a result AT the limit fails
+    # blanks: at most N % of the batch's detected sample results for the
+    # analyte, judged against the lowest of them ("lowest") or each ("each")
+    max_pct_of_sample: Optional[float] = None
+    sample_basis:     str = "lowest"
     # the tier's own state (limit_states): enforced, evaluate or off
     state:            str = "enforced"
 
@@ -792,6 +802,8 @@ _TIER_STRUCTURAL_KEYS = frozenset([
     "name", "analyte_group", "matrix_scope", "description",
     "verify_against_method", "tier", "key_analytes", "no_std_analytes",
     "tight_matrices", "matrices", "low_level_x_rl", "citation", "fails_at_limit",
+    # how a blank's % of sample is read (lowest or each), never a criterion
+    "sample_basis",
     # the tier's flag (rule_flags): its code, place and note, never a criterion
     "flag",
     # the tier's own state (limit_states), never a criterion
@@ -906,6 +918,9 @@ def _tier_rule(tier, notes, method_id, analyte, matrix, qc_type):
         notes=notes,
         max_conc_x_rl=None if blank is None else float(blank),
         fails_at_limit=bool(tier.get("fails_at_limit")),
+        max_pct_of_sample=None if tier.get("max_pct_of_sample") in (None, "")
+        else float(tier["max_pct_of_sample"]),
+        sample_basis=SAMPLE_BASES[1] if tier.get("sample_basis") == SAMPLE_BASES[1] else SAMPLE_BASES[0],
     )
 
 

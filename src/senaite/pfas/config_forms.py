@@ -781,6 +781,10 @@ def render_table(table, stored, env=None):
         vals = _cells(table, stored, r["key"])
         cells = []
         for c in table.columns:
+            if not _row_has(r, c):
+                # a column this row does not take: no cell (a row's skipped
+                # columns are its table's last, so it simply ends sooner)
+                continue
             v = vals[c.name]
             choices = _choices(c, stored, env)
             if c.kind == CHOICE and v not in (None, u"", "") and v not in [x[0] for x in choices]:
@@ -858,6 +862,13 @@ def column_helps(columns):
     return [u"%s \u00b7 %s" % (c.range_label or c.label, c.help) for c in columns if c.help]
 
 
+def _row_has(row, column):
+    """A row may name the columns it takes (`columns`: their first path
+    keys); a row that names none takes every column."""
+    only = row.get("columns")
+    return only is None or column.path[0] in only
+
+
 def parse_table(table, form, stored, env=None):
     """(updates {row key: {column path: value}}, errors) for the listed rows."""
     table = _bound(table, stored)
@@ -867,6 +878,8 @@ def parse_table(table, form, stored, env=None):
         saved = _cells(table, stored, r["key"])
         vals, ok = {}, True
         for c in table.columns:
+            if not _row_has(r, c):
+                continue                # not drawn for this row: nothing to read
             if c.kept_if_absent and form.get(cell_name(table, r["key"], c)) is None:
                 continue                # not drawn: the stored value stays
             value, error = _value(c, form.get(cell_name(table, r["key"], c)),

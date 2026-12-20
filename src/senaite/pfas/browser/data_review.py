@@ -1394,7 +1394,10 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         "cal_dropped" (by compound: the calibrators a deleted peak took
         off the selected analyte's curve, when this worksheet's worker failed
         the curve for them: read from its Calibration QC rows), "can_edit", "card_url"
-        (one card: add &injection=&analyte=), "injections"}. Only the traces
+        (one card: add &injection=&analyte=), "guide_url" (the Integration Guide's
+        chart for the batch's method, add &analyte=: mi_guide_links.guide_url, "" for
+        a batch with no method or a method with no profile, whose cards offer no
+        guide), "injections"}. Only the traces
         the mode shows are read. A card is not here: raw_data.js fetches the
         one opened (raw_card=1), so the cards of a whole injection never
         ride in the page."""
@@ -1403,7 +1406,7 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
         mode = f.get("mode") if f.get("mode") in self.RAW_MODES else u"injection"
         results = self._raw_rows()
         # the method's labelled standards decide a compound's section
-        from senaite.pfas import labelled_standards
+        from senaite.pfas import labelled_standards, mi_guide_links
         roles = labelled_standards.roles(self._method_profile())
         record = self._raw_record().get("injections") or []
         injections = raw_review.injections(results, record, roles)
@@ -1416,7 +1419,9 @@ class PFASDataReviewView(ViewHelpers, BrowserView):
                 "edited_in": raw_review.edited_injections(overrides),
                 "analytes": [a["name"] for a in raw_review.analytes(results, roles)],
                 "sections": [list(pair) for pair in raw_review.SECTIONS],
-                "card_url": self.ws_url() + u"/@@pfas-data-review?raw_card=1"}
+                "card_url": self.ws_url() + u"/@@pfas-data-review?raw_card=1",
+                "guide_url": mi_guide_links.guide_url(self.portal_url(), self.batch_method(),
+                                                      self._method_profile())}
         if mode == u"injection":
             listed = injections
             chosen = f.get("injection") or u""

@@ -1141,20 +1141,19 @@ class PFASControlChartView(ReaderMixin, StoreListsMixin, BrowserView, LabTime, M
         offset = max(0, len(series) - limit)
         points = series[offset:]
 
-        if is_threshold:
-            limits = drawn = None
-            all_warnings = []
-        else:
-            drawn = cc.drawn_limits([p["value"] for p in series])
-            # limits stand on BASELINE_N in-control results of the series; on
-            # fewer the lines drawn are provisional and no point is judged
-            # against them. The Westgard set is always evaluated, over the
-            # whole series; its findings are notes
-            limits = drawn if cc.ready(drawn) else None
-            all_warnings = []
-            for w in cc.westgard(series, limits):
+        # limits stand on BASELINE_N in-control results of the series; on
+        # fewer the lines drawn are provisional and no point is judged
+        # against them. A blank is judged against its own trend (upper
+        # lines only); the Westgard set is always evaluated, over the whole
+        # series. Either finding is a note, never a gate
+        drawn = cc.drawn_limits([p["value"] for p in series])
+        limits = drawn if cc.ready(drawn) else None
+        all_warnings = []
+        if limits or not is_threshold:
+            rules = cc.blank_trend(series, limits) if is_threshold else cc.westgard(series, limits)
+            for w in rules:
                 if w["indices"][-1] < offset:
-                    continue                        # ends before the first point drawn
+                    continue                    # ends before the first point drawn
                 w["indices"] = [i - offset for i in w["indices"] if i >= offset]
                 all_warnings.append(w)
         for w in all_warnings:
@@ -1171,7 +1170,7 @@ class PFASControlChartView(ReaderMixin, StoreListsMixin, BrowserView, LabTime, M
         # chart judges a point above its threshold
         threshold = self._r(threshold_val)
         if is_threshold:
-            severity, rule_lines = cc.threshold_marks(points, threshold)
+            severity, rule_lines = cc.blank_marks(points, threshold, violations, limits)
         else:
             severity, rule_lines = cc.point_marks(points, violations, limits)
         # a point whose finding was dismissed says so, never "in control"

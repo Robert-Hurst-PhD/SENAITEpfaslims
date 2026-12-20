@@ -197,6 +197,10 @@ def _tier_text(t):
                        ("max_conc_x_rl", u"< %g × RL" if t.get("fails_at_limit") else u"≤ %g × RL")):
         if t.get(key) is not None:
             parts.append(label % t[key])
+    if t.get("max_pct_of_sample") not in (None, u""):
+        parts.append(u"≤ %g %% of %s" % (float(t["max_pct_of_sample"]),
+                                         u"each sample" if t.get("sample_basis") == u"each"
+                                         else u"the lowest sample"))
     return u", ".join(parts) or u"no criterion"
 
 

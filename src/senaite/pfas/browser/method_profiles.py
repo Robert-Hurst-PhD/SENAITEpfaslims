@@ -12,7 +12,9 @@ PFAS Method Profile browser views.
     when nothing does, offers to delete it (POST action=delete_method).
 
 A manager reads and writes both; the read-only inspector reads both by
-GET, drawn view-only (read_only), and posts nothing.
+GET, drawn view-only (read_only), and posts nothing. The analyst and the
+verifier read the editor alone the same way (_may_read_editor); the list
+stays closed to them.
 Python 2.7 compatible.
 """
 from __future__ import absolute_import, print_function, unicode_literals
@@ -75,6 +77,19 @@ def _may_read(context, request):
     getter = getattr(request, "get", None)
     method = ((getter("REQUEST_METHOD") if getter else None) or "GET").upper()
     return method in ("GET", "HEAD") and _qa_approver(context)
+
+
+def _may_read_editor(context, request):
+    """Who opens the editor: whoever opens the list (_may_read), and by GET
+    or HEAD, drawn view-only, the analyst and the verifier
+    (perms.PROFILE_READER_ROLES), whom a limit's link sends to its rule.
+    No POST passes here: a write still asks the manager's gate."""
+    if _may_read(context, request):
+        return True
+    from senaite.pfas.browser.perms import PROFILE_READER_ROLES, has_role_at_portal
+    getter = getattr(request, "get", None)
+    method = ((getter("REQUEST_METHOD") if getter else None) or "GET").upper()
+    return method in ("GET", "HEAD") and has_role_at_portal(context, PROFILE_READER_ROLES)
 
 
 def _portal(context):
@@ -380,9 +395,21 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
     template = ViewPageTemplateFile("templates/method_profile_edit.pt")
 
     def read_only(self):
-        """The editor drawn view-only (the inspector reading it): no Save,
-        no Delete, no edit window; every write is refused below."""
+        """The editor drawn view-only (the inspector, an analyst or a
+        verifier reading it): no Save, no Delete, no edit window; every
+        write is refused below."""
         return not _require_manager(self.context, self.request)
+
+    def may_open_all_methods(self):
+        """The header's All Methods button: drawn only for whoever the list's
+        own view opens to (its may_open)."""
+        return bool(PFASMethodProfilesView(self.context, self.request).may_open())
+
+    def may_open_effective_qc(self):
+        """The header's Effective QC button: drawn only for whoever that
+        page's own view opens to (its may_open)."""
+        from senaite.pfas.browser.effective_qc import PFASEffectiveQCView
+        return bool(PFASEffectiveQCView(self.context, self.request).may_open())
 
     # a proposed change's countersign and refusal: a manager, or the QA
     # approver sign right without a manager's role (the handler asks)
@@ -402,10 +429,11 @@ class PFASMethodProfileEditView(ViewHelpers, BrowserView):
             if not (rights["manager"] or rights["qa"]):
                 return refuse(self.request, mp.NO_RIGHT)
             return getattr(self, self.PROPOSAL_ACTIONS[self.request.form["action"]])()
-        # a manager reads and writes; the read-only inspector reads by GET
-        # (the JSON reads below included) and posts nothing
+        # a manager reads and writes; the read-only inspector, the analyst
+        # and the verifier read by GET (the JSON reads below included) and
+        # post nothing
         if not _require_manager(self.context, self.request):
-            if not _may_read(self.context, self.request):
+            if not _may_read_editor(self.context, self.request):
                 return refuse(self.request, "Forbidden: Manager, LabManager, or Owner role required")
             if self.request.form.get("delete"):
                 return refuse(self.request, "Forbidden: Manager, LabManager, or Owner role required")

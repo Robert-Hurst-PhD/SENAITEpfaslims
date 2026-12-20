@@ -1375,6 +1375,39 @@ def blank_check(analyte: str, injection_name: str, conc: Optional[float],
                   issue=f"(BLK) {word} {max_x_rl:g} x RL = {limit:g} {unit}".strip())
 
 
+def blank_sample_check(analyte: str, injection_name: str, conc: Optional[float],
+                       samples: dict, max_pct: float, basis: str = "lowest",
+                       unit: str = "", role: str = "MB"):
+    """A blank against the batch's samples (AOAC SMPR 2023.003 section 6:
+    procedural blank levels at most 30 % of the levels in the samples of the
+    batch). `samples`: {sample injection: its result for the analyte}; a
+    sample not detected (None or not above zero) is not judged against the
+    blank. Returns (flag or None, the limit applied or None, the samples the
+    failure affects).
+
+    basis "lowest": the limit is max_pct of the lowest detected result; a
+    failure affects every detected sample. basis "each": each detected sample
+    is its own limit; only the samples the blank exceeds are affected."""
+    detected = dict((s, v) for s, v in (samples or {}).items() if v is not None and v > 0)
+    if conc is None or conc <= 0 or not detected:
+        return None, None, []
+    lowest = min(detected.values())
+    limit = max_pct / 100.0 * lowest
+    if basis == "each":
+        hit = sorted(s for s, v in detected.items() if conc > max_pct / 100.0 * v)
+    else:
+        hit = sorted(detected) if conc > limit else []
+    if not hit:
+        return None, limit, []
+    which = ("the lowest sample" if basis != "each"
+             else "{0} sample{1}".format(len(hit), "" if len(hit) == 1 else "s"))
+    flag = QCFlag(source=f"{role} blank", check_kind=KIND_BLANK, analyte=analyte,
+                  injection_name=injection_name, value=f"{conc:g} {unit}".strip(),
+                  issue=(f"(BLK) above {max_pct:g} % of {which} ({limit:g} {unit} for the lowest): "
+                         + ", ".join(hit)).replace("  ", " "))
+    return flag, limit, hit
+
+
 # the blanks judged against the Blank limits (a field or trip blank only
 # against its own row): one list for the check and the stored rows
 BLANK_ROLES = frozenset(("MB", "LRB", "MxB", "CCB"))

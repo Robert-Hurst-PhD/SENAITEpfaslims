@@ -649,6 +649,12 @@
       class=".manual_integration_view.PFASMIReasonsView"
       permission="zope2.View"
       />
+  <browser:page
+      name="pfas-mi-guide"
+      for="*"
+      class=".mi_guide_view.PFASMIGuideView"
+      permission="zope2.View"
+      />
 
   <!-- The central Help dictionary -->
   <browser:page

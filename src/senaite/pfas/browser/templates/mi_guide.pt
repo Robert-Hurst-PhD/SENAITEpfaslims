@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html metal:use-macro="context/@@pfas-macros/macros/page"
+      xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:tal="http://xml.zope.org/namespaces/tal"
+      xmlns:metal="http://xml.zope.org/namespaces/metal">
+
+  <title metal:fill-slot="title">Integration Guide</title>
+  <metal:fill fill-slot="header-title">Integration Guide</metal:fill>
+
+  <div metal:fill-slot="content">
+  <div class="page-body" tal:define="method view/selected_method; analyte view/selected_analyte">
+    <tal:h define="hid string:manual-integration"><metal:b use-macro="context/@@pfas-macros/macros/help" /></tal:h>
+
+    <form method="GET" class="pfas-filterbar" id="mi-guide-filters"
+          tal:attributes="action string:${view/portal_url}/@@pfas-mi-guide">
+      <div class="pfas-form-field"
+           tal:define="mc_choices python:[{'value': m, 'label': view.method_name(m)} for m in view.methods()];
+                       mc_value python:method or u''; mc_label string:Method; mc_id string:mi-guide-method;
+                       mc_name string:method; mc_submit python:True">
+        <span>Method</span>
+        <metal:m use-macro="context/@@pfas-macros/macros/method-choice" />
+      </div>
+      <div class="pfas-form-field">
+        <label for="mi-guide-analyte">Analyte</label>
+        <select id="mi-guide-analyte" name="analyte" class="pfas-select" onchange="this.form.submit()">
+          <option value="">Any analyte</option>
+          <option tal:repeat="a view/analytes" tal:content="a"
+                  tal:attributes="value a; selected python:'selected' if a == analyte else None">PFOA</option>
+        </select>
+      </div>
+    </form>
+
+    <div class="pfas-flow-host" data-flow-json="mi-guide-json"></div>
+    <script type="application/json" id="mi-guide-json" tal:content="structure view/chart_json">{}</script>
+
+    <div class="section-group-hdr">Never acceptable</div>
+    <ul class="bench-alerts">
+      <li class="bench-bad" tal:repeat="x view/improper" tal:content="x">Peak shaving</li>
+    </ul>
+  </div>
+  </div>
+</html>

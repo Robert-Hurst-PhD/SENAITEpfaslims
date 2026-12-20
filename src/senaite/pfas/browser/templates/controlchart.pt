@@ -326,9 +326,9 @@
           <div class="stat-box"
                tal:define="thr python:data.get('chart_type') == 'threshold';
                            n python:data['point_severity'].count('reject') if thr else len(violations);
-                           judged python:not data.get('too_few_points') and not (thr and data.get('threshold') is None)"
+                           judged python:not data.get('too_few_points') and not (thr and data.get('threshold') is None and not data.get('limits'))"
                tal:attributes="class python:'stat-box rej' if (thr and n) else 'stat-box'">
-            <div class="stat-label" tal:content="python:'Above threshold' if thr else 'Westgard notes'">Westgard notes</div>
+            <div class="stat-label" tal:content="python:('Above threshold or +3\u03c3' if data.get('limits') else 'Above threshold') if thr else 'Westgard notes'">Westgard notes</div>
             <div class="stat-value" tal:condition="n" tal:content="n">2</div>
             <div class="stat-value is-none" tal:condition="not:n"
                  tal:content="python:'None' if judged else 'not judged'">None</div>
@@ -759,6 +759,14 @@
     if (CHART_DATA.chart_type === 'threshold') {
       /* the method's threshold, never a stand-in: none set, no line */
       hline('thr', CHART_DATA.threshold, cBad, [5, 3], 1.5, 'Threshold');
+      /* the blank's own trend: only the upper lines, a blank below its
+         average being no finding */
+      if (lim && linesOn) {
+        var bdash = prov ? [4, 4] : [];
+        hline('u3', lim.ucl_3, cBad, bdash, 1.2, prov ? ['Provisional (' + lim.n_baseline + ' of ' + CHART_DATA.baseline_n + ')', '+3\u03c3'] : '+3\u03c3');
+        hline('u2', lim.ucl_2, cWarn, [6, 3], 1, '+2\u03c3');
+        hline('m', lim.mean, cBody, bdash, 1.2, 'Average');
+      }
     } else if (lim && linesOn) {
       /* provisional lines are dashed alike and the top one says so */
       var dash3 = prov ? [4, 4] : [], dash2 = [6, 3], dashM = prov ? [4, 4] : [];
@@ -770,7 +778,7 @@
       hline('m', lim.mean, cBody, dashM, 1.2, 'Average');
     }
     var ovs = CHART_DATA.overlays || [];
-    var relativeMode = CHART_DATA.show === 'relative' ? (lim ? ovs.length : 0) : 0;
+    var relativeMode = CHART_DATA.show === 'relative' && CHART_DATA.chart_type !== 'threshold' ? (lim ? ovs.length : 0) : 0;
     var lotAnn = lotAnnotations(CHART_DATA.lot_markers);
     for (var lk in lotAnn) ann[lk] = lotAnn[lk];
 
@@ -847,13 +855,15 @@
        the chart's unit, in the house tooltip (data-pfas-tip) the points'
        icons use; the label itself stays the sigma only */
     var tipDefs = [];
-    if (lim && linesOn && CHART_DATA.chart_type !== 'threshold' && !relativeMode) {
+    if (lim && linesOn && !relativeMode) {
+      var upperOnly = CHART_DATA.chart_type === 'threshold';
       var unitWords = CHART_DATA.unit === '%' ? '% recovery' : (CHART_DATA.unit || ''),
           pv = prov ? ', provisional' : '',
           pooled = (CHART_DATA.qc_types || []).length > 1 ? ' \u00b7 ' + CHART_DATA.qc_types.join(', ') : '';
       [['ucl_3', '+3\u03c3', 'fail'], ['ucl_2', '+2\u03c3', 'warn'], ['mean', 'Average', 'body'], ['lcl_2', MINUS + '2\u03c3', 'warn'], ['lcl_3', MINUS + '3\u03c3', 'fail']]
         .forEach(function (d) {
           if (lim[d[0]] === undefined || lim[d[0]] === null) { return; }
+          if (upperOnly && d[0].indexOf('lcl') === 0) { return; }
           var v = Math.round(lim[d[0]] * 10) / 10;
           tipDefs.push({value: lim[d[0]], tone: d[2],
                         label: [d[1]],
@@ -929,7 +939,11 @@
     }
     /* Relative overlay: the analyte in SDs from its mean, each reading in its
        own units on its own axis; the 2SD / 3SD lines read for the analyte */
-    if (prov && linesOn && !relativeMode) {
+    if (CHART_DATA.chart_type === 'threshold' && lim && linesOn && !relativeMode) {
+      /* a blank's trend lines and its threshold stay in view, from zero */
+      scales.y.suggestedMin = 0;
+      scales.y.suggestedMax = Math.max(lim.ucl_3, CHART_DATA.threshold || 0);
+    } else if (prov && linesOn && !relativeMode) {
       /* annotation lines never stretch the axis: keep the provisional limits in view */
       scales.y.suggestedMin = lim.lcl_3;
       scales.y.suggestedMax = lim.ucl_3;

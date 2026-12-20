@@ -705,8 +705,14 @@ def record_run(batch, rows, profile, matrix):
                            if lim.get("limit") is not None and lim.get("x_rl") else None, lim.get("unit") or "",
                            src_profile(method, "reporting_limits"))],
                lim.get("unit") or "", "outside" if (inj, an) in failed else "within",
-               rule={"limit": lim.get("limit"), "fails_at_limit": bool(lim.get("at_limit")),
-                     "covers": list(lim.get("covers") or [])})
+               rule=dict({"limit": lim.get("limit"), "fails_at_limit": bool(lim.get("at_limit")),
+                          "covers": list(lim.get("covers") or [])},
+                         # the % of sample rule, where the method sets one
+                         **({"pct_of_sample": lim.get("pct_of_sample"),
+                             "sample_basis": lim.get("sample_basis"),
+                             "pct_limit": lim.get("pct_limit"),
+                             "affects": list(lim.get("affects") or [])}
+                            if lim.get("pct_of_sample") is not None else {})))
     # the spiked amounts; the run queue records them again on their own,
     # so a failure above never drops them (record_spiked replaces by key)
     record_spiked(batch, m)

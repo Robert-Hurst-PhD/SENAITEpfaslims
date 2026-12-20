@@ -342,9 +342,16 @@ def box_words(profile, key):
             return u"{0} – {1} %".format(_g(t["recovery_min"]), _g(t["recovery_max"]))
         if t.get("rpd_max") is not None:
             return u"≤ {0} %".format(_g(t["rpd_max"]))
+        words = []
         if t.get("max_conc_x_rl") is not None:
-            return u"{0} {1:.3g} × RL".format(u"<" if t.get("fails_at_limit") else u"≤",
-                                                  float(t["max_conc_x_rl"]))
+            words.append(u"{0} {1:.3g} × RL".format(u"<" if t.get("fails_at_limit") else u"≤",
+                                                       float(t["max_conc_x_rl"])))
+        if t.get("max_pct_of_sample") not in (None, u""):
+            words.append(u"≤ {0:g} % of {1}".format(float(t["max_pct_of_sample"]),
+                                                    u"each sample" if t.get("sample_basis") == u"each"
+                                                    else u"the lowest sample"))
+        if words:
+            return u", ".join(words)
         return u"Not set"
     box = ls.BOX.get(key)
     if box is None or not box["fields"]:

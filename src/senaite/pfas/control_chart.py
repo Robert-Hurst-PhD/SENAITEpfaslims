@@ -8,6 +8,8 @@ written here because the one maintained SPC package is GPLv3.
                           20 values (the baseline); None below 5 values
 * lj_warnings(points, L)  one warning per point beyond +/-2 SD, marked as
                           beyond the +/-3 SD control limit when it is
+* blank_trend(points, L)  a blank above its own +2 SD (warning) or +3 SD
+                          (failure); a note, never a gate
 * westgard(points, L)     the multi-rule set (1-2s, 1-3s, 2-2s, R-4s, 4-1s,
                           10x), always evaluated; its findings are notes,
                           never a gate
@@ -136,6 +138,26 @@ def lj_warnings(points, lim):
             out.append(_warning(points, [i], u"2SD",
                                 u"Beyond ±2 SD", u"warning"))
     return out
+
+
+def blank_trend(points, lim):
+    """A blank against its own history: a point above +2 SD warns, above
+    +3 SD is flagged as a failure. One-sided, since a blank below its mean
+    is no finding. Like every rule here it is a note for review, never a
+    gate (the blank's limits in the method profile hold release)."""
+    return [w for w in lj_warnings(points, lim) if points[w["indices"][-1]]["value"] > lim["mean"]]
+
+
+def blank_marks(points, threshold, flags, lim):
+    """A blank chart's marks: above the threshold, or beyond the trend's
+    lines; a failure on either is never downgraded by a warning."""
+    sev, lines = threshold_marks(points, threshold)
+    tsev, tlines = point_marks(points, flags, lim)
+    for i in range(len(points)):
+        if tsev[i] == u"reject" or (tsev[i] and not sev[i]):
+            sev[i] = tsev[i]
+        lines[i] = lines[i] + tlines[i]
+    return sev, lines
 
 
 def westgard(points, lim):
@@ -307,11 +329,20 @@ def insight_title(points, flags, noun=u"result", lim=None, chart=u"levey_jenning
     if not n:
         return u"No %ss recorded yet" % noun
     if chart == u"threshold":
-        if threshold is None:
-            return u"%s shown, with no threshold set" % _counted(n, noun)
-        over = [i for i, p in enumerate(points) if p.get("value") is not None and p["value"] > threshold]
+        over = [] if threshold is None else [
+            i for i, p in enumerate(points) if p.get("value") is not None and p["value"] > threshold]
         if over:
             return u"%s above the threshold%s" % (_counted(len(over), noun), _when(points, over))
+        # the blank's own trend, where its limits stand
+        trend = [] if not ready(lim) else sorted(set(
+            i for w in (flags or []) for i in w["indices"] if 0 <= i < n))
+        if trend:
+            fail = [i for i in trend if any(w["severity"] == u"reject" and i in w["indices"] for w in flags)]
+            idx = fail or trend
+            return u"%s %s of the blank trend%s" % (
+                _counted(len(idx), noun), u"above +3 SD" if fail else u"above +2 SD", _when(points, idx))
+        if threshold is None:
+            return u"%s shown, with no threshold set" % _counted(n, noun)
         if n == 1:
             return u"The one %s is within the threshold" % noun
         return u"All %s within the threshold" % _counted(n, noun, capital=False)
@@ -392,7 +423,7 @@ POINT_COLUMNS = (u"date", u"run", u"injection", u"analyte", u"value", u"unit", u
 def _limit_cells(d):
     """The Average and sigma limits in force, as the chart draws them, and
     whether they stand or are provisional (with the counts)."""
-    lim = d.get("drawn") if d.get("chart_type") != u"threshold" else None
+    lim = d.get("drawn")
     if not lim:
         return dict((k, u"") for k in (u"average", u"minus_2s", u"plus_2s", u"minus_3s", u"plus_3s", u"limits"))
     return {u"average": lim["mean"], u"minus_2s": lim["lcl_2"], u"plus_2s": lim["ucl_2"],
@@ -403,10 +434,19 @@ def _limit_cells(d):
 
 def _verdict(d, i, sev):
     if d.get("chart_type") == u"threshold":
-        if d.get("threshold") is None:
-            base = u"not judged"
-        else:
-            base = u"above threshold" if sev == u"reject" else u"at or below threshold"
+        rules = (d.get("point_rules") or [])[i:i + 1]
+        rules = rules[0] if rules else []
+        parts = []
+        if d.get("threshold") is not None:
+            ours = [r for r in rules if r.startswith((u"Above the threshold", u"Levey-Jennings"))]
+            above = (any(r.startswith(u"Above the threshold") for r in ours) if ours
+                     else sev == u"reject")
+            parts.append(u"above threshold" if above else u"at or below threshold")
+        # the blank's own trend, where its limits stand
+        if d.get("limits"):
+            trend = [r for r in rules if r.startswith(u"Levey-Jennings: above")]
+            parts.append(u"%s of the trend" % trend[0].split(u": ", 1)[1] if trend else u"within the trend")
+        base = u" \u00b7 ".join(parts) or u"not judged"
     elif d.get("too_few_points"):
         base = u"not judged"
     else:

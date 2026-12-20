@@ -39,7 +39,7 @@ from .qc_engine import (
     KIND_CALIBRATION, KIND_CCV, KIND_ION_RATIO, KIND_IS_RESPONSE,
     KIND_LFSM, KIND_LFSMD, KIND_RT, KIND_SN, KIND_SURROGATE,
     KIND_BLANK, KIND_LCS, KIND_CCV_FREQ, KIND_DUP,
-    BLANK_ROLES, blank_check, ccv_frequency_check, mdl_check, dup_one_detected_flag,
+    BLANK_ROLES, blank_check, blank_sample_check, ccv_frequency_check, mdl_check, dup_one_detected_flag,
     is_raw_check, qual_quan_check, calibration_check_profiled,
     ccv_check_profiled, icv_check_profiled, rrt_check_profiled, signal_to_noise_check, qualifier_deleted_check,
     recovery_check_profiled, rpd_check_profiled, raw_no_reading, no_reading_issue,
@@ -1474,6 +1474,42 @@ class RunQueue:
 
         _unit = _row_unit                    # a row's concentration unit, the one rule
 
+        _sample_results = {}
+
+        def _samples_for(analyte):
+            # the batch's field samples' results for the analyte, judged as a
+            # blank is (the reported figures, the method's rounding): a field
+            # or trip blank is a client sample but not a level to compare with
+            if analyte not in _sample_results:
+                skip = set(getattr(self.batch, "field_blanks", None) or []) | \
+                    set(getattr(self.batch, "trip_blanks", None) or [])
+                out = {}
+                for s in order:
+                    if s in skip or classify_injection(s, dilutions) != "Sample":
+                        continue
+                    srow = _row(s, analyte)
+                    if srow is not None:
+                        out[s] = profile.judged_conc(reported_conc(srow), _bmatrix)
+                _sample_results[analyte] = out
+            return _sample_results[analyte]
+
+        def _blank_vs_samples(inj, analyte, row, rule, role, advisory, rl_unit):
+            # the blank against the batch's samples (Blank limits, % of
+            # sample): one verdict on the blank, naming the samples it affects
+            value = profile.judged_conc(reported_conc(row), _bmatrix)
+            unit = rl_unit or _unit(row)
+            flag, limit, hit = blank_sample_check(
+                analyte, inj, value, _samples_for(analyte), rule.max_pct_of_sample,
+                rule.sample_basis, unit, role)
+            lim = blank_limits.setdefault((inj, analyte), {
+                "limit": None, "unit": unit, "x_rl": None, "at_limit": False,
+                "covers": _covers(inj, analyte, row), "value": value})
+            lim.update({"pct_of_sample": rule.max_pct_of_sample, "sample_basis": rule.sample_basis,
+                        "pct_limit": limit, "affects": hit})
+            if flag is not None:
+                flag.advisory = advisory or rule.state == "evaluate"
+                flags_by_injection.setdefault(inj, []).append(flag)
+
         # 7. METHOD BLANK: each MB / LRB / MxB analyte against its QC Types
         # tier (max x RL). Switched by the QC type's own flag (qc_rules returns
         # None for a disabled type), like LFSM -- extraction QC is owned by the
@@ -1546,6 +1582,12 @@ class RunQueue:
                                                                 blank_advisory):
                         judged = True                # its recovery against the lot
                         continue
+                    pct_rule = rule.max_pct_of_sample is not None and role in ("MB", "LRB")
+                    if rule.max_conc_x_rl is None and pct_rule:
+                        # judged against the batch's samples alone
+                        _blank_vs_samples(inj, analyte, row, rule, role, blank_advisory, None)
+                        judged = True
+                        continue
                     if rule.max_conc_x_rl is None:
                         # a solvent blank is reviewed on its chromatogram and a
                         # matrix blank compared with its lot; a method blank
@@ -1616,6 +1658,8 @@ class RunQueue:
                     if flag is not None:
                         flag.advisory = blank_advisory or rule.state == "evaluate"
                         flags_by_injection.setdefault(inj, []).append(flag)
+                    if pct_rule:
+                        _blank_vs_samples(inj, analyte, row, rule, role, blank_advisory, rl_unit)
                 if judged:
                     blank_evaluated.add(inj)
 

@@ -1782,7 +1782,9 @@ def blank_limit_rows(profile):
     for code, label in BLANK_TYPES:
         off = code in qca and not (qca.get(code) or {}).get("enabled", True)
         rows.append({"key": (code,), "group": u"blk", "label": label,
-                     "note": u"switched off on QC Types" if off else None, "warn": False})
+                     "note": u"switched off on QC Types" if off else None, "warn": False,
+                     # the % of sample limit is a method or reagent blank's alone
+                     "columns": None if code in SAMPLE_PCT_TYPES else ("max_conc_x_rl", "fails_at_limit")})
     return _one_group(u"blk", u"Most a blank may hold"), rows
 
 
@@ -1791,9 +1793,11 @@ def read_blank_limits(profile):
     out = {}
     for code, _label in BLANK_TYPES:
         t = _default_tier(qca.get(code))
-        if t is not None and t.get("max_conc_x_rl") is not None:
+        if t is not None and (t.get("max_conc_x_rl") is not None or t.get("max_pct_of_sample") is not None):
             out[(code,)] = {"max_conc_x_rl": t.get("max_conc_x_rl"),
-                            "fails_at_limit": bool(t.get("fails_at_limit"))}
+                            "fails_at_limit": bool(t.get("fails_at_limit")),
+                            "max_pct_of_sample": t.get("max_pct_of_sample"),
+                            "sample_basis": t.get("sample_basis") or u"lowest"}
     return out
 
 
@@ -1802,14 +1806,16 @@ def write_blank_limits(profile, updates, env=None):
     for (code,), vals in updates.items():
         value = vals.get(("max_conc_x_rl",))
         at_limit = bool(vals.get(("fails_at_limit",)))
+        pct = vals.get(("max_pct_of_sample",)) if code in SAMPLE_PCT_TYPES else None
+        basis = vals.get(("sample_basis",))
         cfg = qca.get(code)
         if cfg is None:
-            if value is None:
+            if value is None and pct is None:
                 continue                 # nothing entered for a type the method lacks
             cfg = qca[code] = {"enabled": True, "tiers": []}
         tier = _default_tier(cfg)
         if tier is None:
-            if value is None:
+            if value is None and pct is None:
                 continue
             tier = {"name": u"default", "analyte_group": u"all", "matrix_scope": u"all"}
             cfg.setdefault("tiers", []).append(tier)
@@ -1824,15 +1830,44 @@ def write_blank_limits(profile, updates, env=None):
                 tier["fails_at_limit"] = True
             else:
                 tier.pop("fails_at_limit", None)
+        # the blank against the batch's samples (method and reagent blanks)
+        if pct is None:
+            tier.pop("max_pct_of_sample", None)
+            tier.pop("sample_basis", None)
+        else:
+            tier["max_pct_of_sample"] = pct
+            tier["sample_basis"] = basis if basis in SAMPLE_BASES else SAMPLE_BASES[0]
     return profile
+
+
+# The blanks a "% of sample" limit applies to: the laboratory's own method
+# and reagent blanks, compared with the batch's field samples
+SAMPLE_PCT_TYPES = (u"MB", u"LRB")
+SAMPLE_BASES = (u"lowest", u"each")
+SAMPLE_BASIS_CHOICES = [(u"lowest", u"Lowest detected sample"), (u"each", u"Each detected sample")]
+
+
+def _pct_only_for_lab_blanks(row, values):
+    """A "% of sample" limit only on a method or reagent blank: a solvent,
+    matrix, field or trip blank is judged on its own limit alone."""
+    if values.get(u"f__max_pct_of_sample") is not None and row["key"][0] not in SAMPLE_PCT_TYPES:
+        return u"%s: a %% of sample limit applies only to a method blank or a laboratory " \
+               u"reagent blank." % row.get("label")
+    return None
 
 
 BLANK_LIMITS = cf.Table(
     id=u"blk", title=u"Blank limits", base=("qc_acceptance",),
     columns=[cf.Field("max_conc_x_rl", u"x RL", greater_than=0, decimals=3),
-             cf.Field("fails_at_limit", u"Fails at the limit", kind=cf.BOOL)],
+             cf.Field("fails_at_limit", u"Fails at the limit", kind=cf.BOOL),
+             cf.Field("max_pct_of_sample", u"% of sample", unit=u"%", greater_than=0, decimals=1,
+                      help=u"A method or reagent blank fails above this % of the batch's detected "
+                           u"sample results (blank: not judged this way)"),
+             cf.Field("sample_basis", u"Compared with", kind=cf.CHOICE, choices=SAMPLE_BASIS_CHOICES,
+                      help=u"Lowest: against the lowest detected sample, failing the analyte for every "
+                           u"sample. Each: against each sample, affecting only those it exceeds")],
     rows=blank_limit_rows, read=read_blank_limits, write=write_blank_limits,
-    row_heading=u"Blank")
+    check=_pct_only_for_lab_blanks, row_heading=u"Blank")
 
 # A matrix blank follows its blank limit (above). Where its lot carries
 # reference (assigned) values, the lab may judge it as a recovery against
