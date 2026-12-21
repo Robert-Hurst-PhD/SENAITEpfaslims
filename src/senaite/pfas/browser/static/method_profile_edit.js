@@ -3135,7 +3135,7 @@
       if (result.error) {
         var refusal = out.appendChild(el("p", "pfas-hint is-bad", result.error));
         /* it fades in when its words change, never again on every key */
-        var motion = window.PFAS.components && window.PFAS.components.motion;
+        var motion = window.PFAS.motion;
         if (motion) { motion.hint(refusal, result.error); }
       } else { out.__pfasHint = null; }
       var typed = pos(cp.value);

@@ -22,7 +22,7 @@
   } catch (e) {}
   /* a menu closed is closed at once (its button says so) and fades out
      before it goes (pfas-components.css; at once with reduced motion) */
-  function motion() { return PFAS.components && PFAS.components.motion; }
+  function motion() { return PFAS.motion; }
   function shown(menu) { return menu.classList.contains('show') && !menu.classList.contains('is-leaving'); }
   function hide(menu) {
     var m = motion(), btn = menu.parentNode && menu.parentNode.querySelector('[data-pfas-drop]');
@@ -112,7 +112,7 @@ function pfasSearchInit() {
   }
   /* the results box fades in when it opens and out when it closes; drawn
      again while open (typing), it stays as it is */
-  var motion = window.PFAS.components.motion;
+  var motion = window.PFAS.motion;
   function show() { if (motion) motion.stay(box, 'is-leaving'); box.hidden = false; form.classList.add('open'); }
   function close() {
     active = -1; form.classList.remove('open');

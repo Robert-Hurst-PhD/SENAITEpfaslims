@@ -2618,17 +2618,17 @@ td[data-limit-box] .pfas-placard, tr[data-limit-box] .pfas-placard { margin-left
    the page changes at once */
 
 /* a click to another page: the content area rises on the new page while
-   the rail and the top bar stay still (pfas-components.js asks for it) */
+   the rail and the top bar stay still (motion/motion.js asks for it) */
 
 /* the toast rises in and fades out; a notice an action raised rises in */
 
 .pfas-toast.is-leaving { pointer-events: none; }
 
 /* a part a page's script shows after a press rises as a card does
-   (pfas-components.js); hiding stays at once */
+   (motion/motion.js); hiding stays at once */
 
 /* a part a page's script hides after a press: a still copy where it stood
-   steps out (pfas-components.js removes it once it has played) */
+   steps out (motion/motion.js removes it once it has played) */
 .pfas-ghost { position: fixed; z-index: 900; margin: 0; box-sizing: border-box; pointer-events: none; }
 /* a pick that toggles in place settles as its state changes: a chip, a tick
    box, a radio, a key, a flag (transform only) */

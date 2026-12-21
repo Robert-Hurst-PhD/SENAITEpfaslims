@@ -55,7 +55,7 @@
      its fade plays, then goes; opened again meanwhile, it stays. With no
      animation to play (reduced motion; no getAnimations) it goes at once. */
   function arrive(n, cls) {
-    var m = PFAS.components && PFAS.components.motion;
+    var m = PFAS.motion;
     if (n && m) m.arrive(n, cls);
   }
   function unsettle(sb) { sb.__pfasClosing = null; sb.classList.remove('is-closing'); }
