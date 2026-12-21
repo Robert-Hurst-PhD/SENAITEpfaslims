@@ -1075,7 +1075,7 @@
        then renumber and re-serialise. */
     if (window.Sortable && !issued) {
       Sortable.create(stageList, {
-        handle: '.grip', draggable: 'tr.mp-stage', animation: 150,
+        handle: '.grip', draggable: 'tr.mp-stage', animation: (window.PFAS && window.PFAS.motionMs ? window.PFAS.motionMs("--t-fast") : 150),
         ghostClass: 'dragging',
         onEnd: function () { renumberStages(); stagesEdited(); }
       });
@@ -5955,7 +5955,7 @@
   function sortable(box, done) {
     if (!box || box.__pfasSort || !window.Sortable || box.closest(".is-readonly")) { return; }
     box.__pfasSort = true;
-    window.Sortable.create(box, { draggable: ".pfas-hier-mini", handle: ".grip", animation: 150, ghostClass: "dragging",
+    window.Sortable.create(box, { draggable: ".pfas-hier-mini", handle: ".grip", animation: (window.PFAS && window.PFAS.motionMs ? window.PFAS.motionMs("--t-fast") : 150), ghostClass: "dragging",
                                   onEnd: done });
   }
   function initSort(l) {

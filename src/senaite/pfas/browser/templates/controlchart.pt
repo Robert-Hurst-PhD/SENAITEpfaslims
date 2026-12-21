@@ -328,7 +328,7 @@
                            n python:data['point_severity'].count('reject') if thr else len(violations);
                            judged python:not data.get('too_few_points') and not (thr and data.get('threshold') is None and not data.get('limits'))"
                tal:attributes="class python:'stat-box rej' if (thr and n) else 'stat-box'">
-            <div class="stat-label" tal:content="python:('Above threshold or +3\u03c3' if data.get('limits') else 'Above threshold') if thr else 'Westgard notes'">Westgard notes</div>
+            <div class="stat-label" tal:content="python:(u'Above threshold or +3\u03c3' if data.get('limits') else 'Above threshold') if thr else 'Westgard notes'">Westgard notes</div>
             <div class="stat-value" tal:condition="n" tal:content="n">2</div>
             <div class="stat-value is-none" tal:condition="not:n"
                  tal:content="python:'None' if judged else 'not judged'">None</div>

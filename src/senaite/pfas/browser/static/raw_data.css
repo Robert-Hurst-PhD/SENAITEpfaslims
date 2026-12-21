@@ -147,7 +147,7 @@ html[data-theme="dark"] .raw-spark-area.is-manual ~ .raw-spark-line { stroke:var
 .raw-score-badge.is-warn { background:var(--s-warn-lt); color:var(--s-warn-text); }
 .raw-score-more { display:inline-flex; align-items:center; justify-content:center; width:26px; min-height:26px; padding:0; color:inherit;
                   background:transparent; border:1px solid currentColor; border-radius:var(--radius); cursor:pointer; }
-.raw-score-more svg { width:14px; height:14px; transition:transform .12s; }
+.raw-score-more svg { width:14px; height:14px; }
 .raw-score-more[aria-expanded="true"] svg { transform:rotate(180deg); }
 .raw-score-more:focus-visible { outline:none; box-shadow:0 0 0 3px var(--focus); }
 .raw-score-checks { list-style:none; margin:0; padding:6px 8px; display:flex; flex-direction:column; gap:2px; font-size:var(--fs-sm);

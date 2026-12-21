@@ -103,8 +103,6 @@ body.pfas-sampling { margin: 0; background: var(--s-bg-alt); color: var(--text);
 .smp-camera { width: 100%; max-height: 50vh; border-radius: var(--radius-lg); background: var(--frame); }
 .smp-camera[hidden] { display: none; }
 
-@media (prefers-reduced-motion: reduce) { .smp * { transition: none !important; animation: none !important; } }
-
 /* the map (pfas-sampling-map.js): areas and points on a plain ground, no tiles */
 .smp-map { height: 52vh; min-height: 280px; border-radius: var(--radius-card); border: 1px solid var(--line);
            background: var(--surface-2); }

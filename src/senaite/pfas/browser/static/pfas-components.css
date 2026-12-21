@@ -104,13 +104,16 @@
 td .pfas-seg.is-fit { max-width: none; white-space: nowrap; flex-wrap: nowrap; }   /* in a table cell: never clamped below its options; the column widens */
 .pfas-seg-item:hover { color: var(--text); text-decoration: none; }
 .pfas-seg-item[aria-selected="true"], .pfas-seg-item[aria-pressed="true"], .pfas-seg-item.is-on { color: var(--on-accent); }
+/* a link tab pressed: its words take the pill's colour at once, the tab it leaves its own */
+.pfas-seg.is-switching > .pfas-seg-item.is-on-way { color: var(--on-accent); }
+.pfas-seg.is-switching > .pfas-seg-item:is([aria-selected="true"], [aria-pressed="true"], .is-on):not(.is-on-way) { color: var(--text-muted); }
 /* a segment drawn without its pill (built by a script and not yet placed) still shows its chosen item on the accent */
 .pfas-seg:not(:has(.pfas-seg-pill)) > .pfas-seg-item:is([aria-selected="true"], [aria-pressed="true"], .is-on) { background: var(--accent-text); box-shadow: var(--shadow-pill); }
 .pfas-seg-flag { color: var(--s-danger-dk); }
 .pfas-seg-item[aria-selected="true"] .pfas-seg-flag { color: var(--on-accent); }
 .pfas-seg-pill { position: absolute; z-index: 0; top: 3px; height: calc(100% - 6px); left: 0; width: 0;
   border-radius: var(--radius-pill); background: var(--accent-text); box-shadow: var(--shadow-pill);
-  transform-origin: 0 0; transition: transform var(--t-pill) var(--ease); }
+  transform-origin: 0 0; }
 /* many sections: the strip wraps onto another row rather than hiding tabs
    past the screen's edge; wrapped, its corners are a card's */
 .pfas-seg-strip { overflow-x: auto; scrollbar-width: thin; }   /* one option longer than the box still scrolls */
@@ -133,10 +136,9 @@ td .pfas-seg.is-fit { max-width: none; white-space: nowrap; flex-wrap: nowrap; }
 .pfas-switch-track { position: relative; width: 40px; height: 22px; flex: none; border-radius: var(--radius-pill);
   background: var(--line-strong); }
 .pfas-switch-track::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--accent-text);
-  opacity: 0; transition: opacity var(--t-fast) var(--ease); }
+  opacity: 0; }
 .pfas-switch-track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
-  border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-pill);
-  transition: transform var(--t-fast) var(--ease); }
+  border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-pill); }
 .pfas-switch input:checked + .pfas-switch-track::before { opacity: 1; }
 .pfas-switch input:checked + .pfas-switch-track::after { transform: translateX(18px); }
 .pfas-switch input:focus-visible + .pfas-switch-track { box-shadow: 0 0 0 3px var(--focus); }
@@ -231,11 +233,10 @@ td .pfas-seg.is-fit { max-width: none; white-space: nowrap; flex-wrap: nowrap; }
 .pfas-tree-node { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--ctl-h); padding: 0 12px;
   border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface-raised);
   color: var(--text); font-family: inherit; font-size: var(--fs-base); font-weight: var(--fw-strong);
-  cursor: pointer; text-decoration: none;
-  transition: border-color var(--t-reveal), background var(--t-reveal), color var(--t-reveal); }
+  cursor: pointer; text-decoration: none; }
 .pfas-tree-node small { font-weight: var(--fw-body); color: var(--text-muted); font-size: var(--fs-sm); }
 .pfas-tree-elbow { width: 18px; height: 24px; border-left: 2px solid var(--line); border-bottom: 2px solid var(--line);
-  border-bottom-left-radius: 6px; margin: -16px 0 0 15px; flex: none; transition: border-color var(--t-reveal); }
+  border-bottom-left-radius: 6px; margin: -16px 0 0 15px; flex: none; }
 .pfas-tree-node.is-path { border-color: var(--accent); background: var(--accent-soft); }
 .pfas-tree-node.is-selected { border-color: var(--accent-text); background: var(--accent-text); color: var(--on-accent); }
 .pfas-tree-node.is-selected small { color: var(--on-accent); opacity: .85; }
@@ -243,8 +244,7 @@ td .pfas-seg.is-fit { max-width: none; white-space: nowrap; flex-wrap: nowrap; }
 .pfas-tree-node.is-unresolved { border-color: var(--s-danger-bd); color: var(--s-danger-dk); }
 .pfas-tree[data-view="path"] .pfas-tree-row.is-off-path { display: none; }   /* "Path only" */
 .pfas-tree-card { align-self: start; padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--radius-card);
-  background: var(--surface-raised); box-shadow: var(--shadow-card);
-  transition: opacity var(--t-reveal), transform var(--t-reveal) var(--ease); }
+  background: var(--surface-raised); box-shadow: var(--shadow-card); }
 .pfas-tree-card.is-entering { opacity: 0; transform: translateY(8px); }
 .pfas-tree-card dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: var(--sp-3) 0 0; font-size: var(--fs-sm); }
 .pfas-tree-card dt { color: var(--text-muted); }
@@ -287,8 +287,8 @@ td .pfas-seg.is-fit { max-width: none; white-space: nowrap; flex-wrap: nowrap; }
 .pfas-fab { position: fixed; right: var(--fab-inset); bottom: var(--fab-inset); z-index: 1050; }
 .pfas-fab-main { width: var(--fab-size); height: var(--fab-size); border-radius: var(--radius-pill); border: 0;
   background: var(--accent-text); color: var(--on-accent); box-shadow: var(--shadow-card-hover); cursor: pointer;
-  display: grid; place-items: center; transition: background var(--t-fast); }
-.pfas-fab-main svg { width: 22px; height: 22px; transition: transform var(--t-pill) var(--ease); }
+  display: grid; place-items: center; }
+.pfas-fab-main svg { width: 22px; height: 22px; }
 .pfas-fab[data-open="true"] .pfas-fab-main svg { transform: rotate(135deg); }
 .pfas-fab-items { position: absolute; right: 6px; bottom: calc(var(--fab-size) + 10px);
   display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 10px; }
@@ -296,17 +296,13 @@ td .pfas-seg.is-fit { max-width: none; white-space: nowrap; flex-wrap: nowrap; }
   border-radius: var(--radius-pill); border: 1px solid var(--line-strong);
   color: var(--text); font-family: inherit; font-size: var(--fs-base); font-weight: var(--fw-strong);
   white-space: nowrap; box-shadow: var(--shadow-card); cursor: pointer; text-decoration: none;
-  opacity: 0; transform: translateY(12px) scale(.9); pointer-events: none;
-  transition: opacity var(--t-pill) var(--ease), transform var(--t-pill) var(--ease); }
+  opacity: 0; transform: translateY(12px) scale(.9); pointer-events: none; }
 .pfas-fab[data-open="true"] .pfas-fab-item { opacity: 1; transform: none; pointer-events: auto; }
 .pfas-fab-item.is-primary { background: var(--accent-text); border-color: var(--accent-text); color: var(--on-accent); }
 .pfas-fab-item.is-danger { color: var(--s-danger-dk); border-color: var(--s-danger-bd); }
-.pfas-fab[data-open="true"] .pfas-fab-item:nth-child(2) { transition-delay: 30ms; }
-.pfas-fab[data-open="true"] .pfas-fab-item:nth-child(3) { transition-delay: 60ms; }
-.pfas-fab[data-open="true"] .pfas-fab-item:nth-child(4) { transition-delay: 90ms; }
-.pfas-fab[data-open="true"] .pfas-fab-item:nth-child(5) { transition-delay: 120ms; }
+
 .pfas-fab-scrim { position: fixed; inset: 0; z-index: 1049; background: rgba(15,26,24,.35);
-  opacity: 0; pointer-events: none; transition: opacity var(--t-fast); }
+  opacity: 0; pointer-events: none; }
 .pfas-fab[data-open="true"] + .pfas-fab-scrim { opacity: 1; pointer-events: auto; }
 @media (min-width: 1024px) { .pfas-fab, .pfas-fab-scrim { display: none; } }   /* desktop: the sub-bar holds the actions */
 
@@ -364,16 +360,14 @@ table th.row-plus-cell, table td.row-plus-cell { width: var(--ctl-h-lg); min-wid
   background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius);
   box-shadow: var(--shadow-card-hover); display: flex; flex-direction: column;
   opacity: 0; visibility: hidden; transform: translate(-50%, -50%) scale(var(--pfas-win-from, .98));
-  transform-origin: var(--pfas-win-origin, 50% 50%);
-  transition: transform var(--t-quick) var(--ease), opacity var(--t-quick) var(--ease), visibility 0s linear var(--t-quick); }
+  transform-origin: var(--pfas-win-origin, 50% 50%); }
 /* the peak window is wider than the other dialogs: the chart and its pane side by side */
 .pfas-drawer.is-dialog.raw-dialog-wide { width: min(1240px, calc(100vw - 32px)); }
 /* opens: the panel fades and settles (opacity, scale .98 to 1), grown from
    the tile that opened it where there is one (--pfas-win-origin, its centre;
    --pfas-win-from, its size: pfas-components.js windowFrom); closes faster;
    hidden (visibility) only once it has faded */
-.pfas-drawer[data-open="true"] { transform: translate(-50%, -50%) scale(1); opacity: 1; visibility: visible;
-  transition: transform var(--t-pill) var(--ease), opacity var(--t-pill) var(--ease), visibility 0s; }
+.pfas-drawer[data-open="true"] { transform: translate(-50%, -50%) scale(1); opacity: 1; visibility: visible; }
 .pfas-drawer .pfas-drawer-body { min-height: 0; }
 /* a calibration point's readout and the curve's calculation (R5-82) */
 .cal-readout th[scope="row"] { text-align: left; font-weight: var(--fw-strong); white-space: nowrap; width: 40%; }
@@ -383,8 +377,8 @@ table th.row-plus-cell, table td.row-plus-cell { width: var(--ctl-h-lg); min-wid
 .pfas-drawer-head h2 { font-family: var(--font-heading); font-size: var(--fs-lg); font-weight: var(--fw-heading); margin: 0; flex: 1; }
 .pfas-drawer-body { flex: 1; overflow: auto; padding: var(--sp-4); }
 .pfas-drawer-scrim { position: fixed; inset: 0; z-index: 1059; background: rgba(15,26,24,.35);
-  opacity: 0; pointer-events: none; transition: opacity var(--t-quick) var(--ease); }
-.pfas-drawer[data-open="true"] + .pfas-drawer-scrim { opacity: 1; pointer-events: auto; transition: opacity var(--t-fast) var(--ease); }
+  opacity: 0; pointer-events: none; }
+.pfas-drawer[data-open="true"] + .pfas-drawer-scrim { opacity: 1; pointer-events: auto; }
 
 /* ── An equation (PFAS.equation, pfas-components.js) ────────────────────
    One drawing wherever an equation is shown, as a method prints it: a
@@ -401,7 +395,7 @@ table th.row-plus-cell, table td.row-plus-cell { width: var(--ctl-h-lg); min-wid
 .pv-den { padding: 0.1em 0.25em 0; }
 .pv-formula sub { font-size: 0.7em; }
 .pv-formula-note { margin-top: var(--sp-1); font-size: var(--fs-sm); color: var(--text-muted); }
-.pv-term { font-weight: var(--fw-heading); padding: 0 2px; border-radius: var(--radius); transition: background var(--t-fast); }
+.pv-term { font-weight: var(--fw-heading); padding: 0 2px; border-radius: var(--radius); }
 .pv-formula.is-card { font-size: var(--fs-md); margin-bottom: var(--sp-2); }
 .pv-formula.is-inline { font-size: var(--fs-md); padding: 0; border: 0; background: none; margin: 0; text-align: left; color: var(--text); }
 /* the inline size holds one line per equation: a middle dot between them,
@@ -488,10 +482,9 @@ tr.pv-hot td { background: var(--accent-soft); }
 .pfas-help-panel[hidden] { display: none; }
 /* it slides 16 px in from the edge and fades in (--t-reveal), and out the
    same way, faster (--t-quick) */
-.pfas-help-panel:not([hidden]) { animation: pfas-help-in var(--t-reveal) var(--ease); }
-.pfas-help-panel.is-leaving { animation: pfas-help-out var(--t-quick) var(--ease) forwards; pointer-events: none; }
-@keyframes pfas-help-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
-@keyframes pfas-help-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(16px); } }
+
+.pfas-help-panel.is-leaving { pointer-events: none; }
+
 .pfas-help-head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4);
   border-bottom: 1px solid var(--line); }
 .pfas-help-title { flex: 1; margin: 0; font-family: var(--font-heading); font-size: var(--fs-md); font-weight: var(--fw-heading); }
@@ -535,10 +528,8 @@ tr.pv-hot td { background: var(--accent-soft); }
 .pfas-flow-box { flex: none; width: 15rem; box-sizing: border-box; padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--line-strong); border-radius: var(--radius-card); background: var(--surface); color: var(--text); }
 .pfas-flow-box.is-taken { background: var(--accent-soft); border-color: var(--accent); }
-.pfas-flow-box.is-current { border: 2px solid var(--text); box-shadow: 0 0 0 3px var(--focus);
-  animation: pfas-flow-in var(--t-reveal) var(--ease); }
+.pfas-flow-box.is-current { border: 2px solid var(--text); box-shadow: 0 0 0 3px var(--focus); }
 .pfas-flow-box.is-skipped { border-style: dashed; background: transparent; color: var(--text-muted); }
-@keyframes pfas-flow-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .pfas-flow-q { margin: 0; }
 .pfas-flow-skip, .pfas-flow-given, .pfas-flow-rejoin { margin: var(--sp-1) 0 0; font-size: var(--fs-sm); color: var(--text-muted); }
 .pfas-flow-box.is-taken .pfas-flow-given { color: var(--accent-text); font-weight: var(--fw-strong); }
@@ -574,7 +565,6 @@ tr.pv-hot td { background: var(--accent-soft); }
 .pfas-flow-end > .pfas-flow-out { max-width: none; }
 .pfas-flow-do { margin: 0; padding-left: var(--sp-5); font-size: var(--fs-sm); }
 .pfas-flow-foot { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding-top: var(--sp-3); border-top: 1px solid var(--line); }
-@media (prefers-reduced-motion: reduce) { .pfas-flow-box.is-current { animation: none; } }
 /* forced colours: the edges in the system's text colour, the path and the
    current box in its highlight, a skipped box grey; the words still say each state */
 @media (forced-colors: active) {
@@ -633,9 +623,9 @@ tr.pv-hot td { background: var(--accent-soft); }
 .pfas-tile:hover { box-shadow: var(--shadow-card-hover); border-color: var(--accent); color: var(--text); text-decoration: none; }
 /* a tile that opens a page rises 2 px under the pointer, its shadow and
    border at once; pressed, it sinks 1 px back */
-a.pfas-tile { transition: transform var(--t-fast) var(--ease); }
+
 @media (hover: hover) { a.pfas-tile:hover { transform: translateY(-2px); } }
-a.pfas-tile:active { transform: translateY(-1px); transition-duration: var(--t-quick); }
+a.pfas-tile:active { transform: translateY(-1px); }
 .pfas-tile-icon { font-size: var(--fs-xl); color: var(--accent-text); line-height: 1; }
 .pfas-tile-title { font-size: var(--fs-md); font-weight: var(--fw-strong); }
 .pfas-tile-desc { font-size: var(--fs-sm); color: var(--text-muted); line-height: 1.4; }
@@ -1192,8 +1182,7 @@ select.pfas-unit-pick, .pfas-content-area td select.pfas-unit-pick { width: auto
 .pfas-section-title { margin: 0 0 18px; padding-bottom: var(--sp-2); font-size: var(--fs-lg); font-weight: var(--fw-heading);
   color: var(--text); border-bottom: 2px solid var(--line); }
 .pfas-upload { display: block; margin: var(--sp-4) 0; padding: 40px 24px; text-align: center; cursor: pointer;
-  background: var(--surface-2); border: 2px dashed var(--line-strong); border-radius: var(--radius-card);
-  transition: border-color var(--t-fast); }
+  background: var(--surface-2); border: 2px dashed var(--line-strong); border-radius: var(--radius-card); }
 .pfas-upload:hover, .pfas-upload.drag-over { border-color: var(--accent); background: var(--accent-soft); }
 .pfas-upload-icon { margin-bottom: 10px; font-size: 36px; }
 .pfas-upload p { margin: 0; font-size: var(--fs-base); color: var(--text-muted); }
@@ -1420,12 +1409,11 @@ textarea.pfas-fill.is-sm { font-size: var(--fs-sm); }
    over a hint (a column never shrinks it). */
 .pfas-num { align-self: flex-start; display: inline-flex; align-items: stretch; vertical-align: middle; max-width: 100%; box-sizing: border-box;
   height: var(--ctl-h); min-height: var(--ctl-h); border: 1px solid var(--line-strong); border-radius: var(--radius-pill);
-  background: var(--surface-raised); overflow: hidden; transition: border-color var(--t-fast), box-shadow var(--t-fast); }
+  background: var(--surface-raised); overflow: hidden; }
 .pfas-num:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
 .pfas-num-btn { flex: none; width: var(--ctl-h); min-width: 36px; margin: 0; padding: 0; border: 0; background: transparent;
   color: var(--accent-text); font-family: inherit; font-size: var(--fs-xl); line-height: 1; cursor: pointer;
-  touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-  transition: background var(--t-fast), transform var(--t-fast) var(--ease); }
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .pfas-num-btn:hover:not(:disabled) { background: var(--accent-soft); }
 .pfas-num-btn:active:not(:disabled) { background: var(--accent-soft); transform: scale(.9); }
 .pfas-num-btn:disabled { color: var(--text-muted); opacity: .4; cursor: default; }
@@ -1448,13 +1436,10 @@ textarea.pfas-fill.is-sm { font-size: var(--fs-sm); }
 .cf-group-help, .cf-col-help { display: block; margin: 0 0 var(--sp-2); font-size: var(--fs-xs); color: var(--text-muted); }
 .cf-col-help { margin: var(--sp-1) 0 0; }
 /* the value settles with a short spring in the direction of travel */
-@keyframes pfas-num-up { from { transform: translateY(55%); opacity: .3; } 60% { transform: translateY(-8%); opacity: 1; } to { transform: none; opacity: 1; } }
-@keyframes pfas-num-down { from { transform: translateY(-55%); opacity: .3; } 60% { transform: translateY(8%); opacity: 1; } to { transform: none; opacity: 1; } }
-.pfas-num-in.is-up, .pfas-roll.is-up { animation: pfas-num-up var(--t-quick) cubic-bezier(.3, 1.4, .5, 1) both; }
-.pfas-num-in.is-down, .pfas-roll.is-down { animation: pfas-num-down var(--t-quick) cubic-bezier(.3, 1.4, .5, 1) both; }
+
 /* a count in the Save bar's line rolls in as a stepper's value does */
 .pfas-roll { display: inline-block; }
-@media (prefers-reduced-motion: reduce) { .pfas-num-in.is-up, .pfas-num-in.is-down { animation: none; } .pfas-num-btn { transition: none; } }
+
 @media (pointer: coarse) { .pfas-num { height: 44px; } .pfas-num-btn { width: 44px; min-width: 44px; } }
 
 /* ── Range: two handles over a pair of number inputs ────────────────────────
@@ -1495,7 +1480,7 @@ textarea.pfas-fill.is-sm { font-size: var(--fs-sm); }
 .pfas-range-bubble { position: absolute; z-index: 3; bottom: calc(100% - var(--cy) + var(--thumb) / 2 + 2px);
   left: calc(var(--thumb) / 2 + var(--p, 0) * (100% - var(--thumb))); transform: translateX(-50%); padding: 2px 8px;
   border-radius: var(--radius-pill); background: var(--accent-text); color: var(--on-accent); font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity var(--t-fast); }
+  font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0; pointer-events: none; }
 .pfas-range-track.show-lo .pfas-range-bubble[data-end=lo], .pfas-range-track.show-hi .pfas-range-bubble[data-end=hi] { opacity: 1; }
 .pfas-range-ends { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between;
   font-size: var(--fs-xs); color: var(--text-muted); pointer-events: none; font-variant-numeric: tabular-nums; }
@@ -1509,7 +1494,6 @@ textarea.pfas-fill.is-sm { font-size: var(--fs-sm); }
   .pfas-range > .pfas-range-track { grid-column: 1 / -1; grid-row: 2; }
 }
 @media (pointer: coarse) { .pfas-range { --thumb: 32px; --cy: 22px; } .pfas-range-track { height: 56px; } }
-@media (prefers-reduced-motion: reduce) { .pfas-range-bubble { transition: none; } }
 
 /* ── Window fields: every box in a window is the house field ──────────────
    A window (.pfas-drawer) and a grid's popover (.pfas-sheet-pop) draw every
@@ -1588,8 +1572,7 @@ textarea.pfas-fill.is-sm { font-size: var(--fs-sm); }
 td.pfas-cell { position: relative; }
 .pfas-cell-btn { display: inline-flex; flex-direction: column; justify-content: center; gap: 3px; width: 100%; min-width: 4.5em; min-height: var(--ctl-h);
   box-sizing: border-box; padding: 2px var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-raised);
-  color: var(--text); font-family: inherit; font-size: var(--fs-base); text-align: center; font-variant-numeric: tabular-nums; cursor: pointer;
-  transition: border-color var(--t-fast), background var(--t-fast); }
+  color: var(--text); font-family: inherit; font-size: var(--fs-base); text-align: center; font-variant-numeric: tabular-nums; cursor: pointer; }
 .pfas-cell-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
 /* a cell that cannot be edited (its button disabled, or a read-only page,
    where the window does not open) reads as a locked field: no hover */
@@ -1802,7 +1785,7 @@ table th.is-col-set, table td.is-col-set { white-space: normal; overflow-wrap: b
   margin-right: var(--sp-1); padding: 0; border: 0; border-radius: var(--radius); background: transparent;
   color: var(--text-muted); cursor: pointer; vertical-align: middle; }
 .pfas-group-toggle:hover { background: var(--surface); color: var(--text); }
-.pfas-sheet tr.pfas-sheet-grouprow .pfas-group-chev { transform: rotate(90deg); transition: transform var(--t-fast) var(--ease); }
+.pfas-sheet tr.pfas-sheet-grouprow .pfas-group-chev { transform: rotate(90deg); }
 .pfas-sheet tr.pfas-sheet-grouprow.is-folded .pfas-group-chev { transform: none; }
 .pfas-group-summary { display: block; margin-top: 2px; color: var(--text); font-size: var(--fs-xs);
   font-weight: var(--fw-body); white-space: normal; }
@@ -1907,13 +1890,12 @@ table th.is-col-set, table td.is-col-set { white-space: normal; overflow-wrap: b
    disabled one muted with its reason on a line under it, a separator between groups */
 .pfas-menu { position: fixed; z-index: 1080; min-width: 220px; max-width: min(340px, calc(100vw - 16px));
   padding: var(--sp-1); color: var(--text); border: 1px solid var(--line);
-  border-radius: var(--radius); box-shadow: var(--shadow-card-hover); font-size: var(--fs-sm);
-  animation: pfas-menu-in var(--t-quick) var(--ease); }
+  border-radius: var(--radius); box-shadow: var(--shadow-card-hover); font-size: var(--fs-sm); }
 /* a menu fades in, 2 px up to its place */
-@keyframes pfas-menu-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+
 /* and fades out the way it came, taking no pointer while it does */
-.pfas-menu.is-leaving { animation: pfas-menu-out var(--t-quick) var(--ease) forwards; pointer-events: none; }
-@keyframes pfas-menu-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(2px); } }
+.pfas-menu.is-leaving { pointer-events: none; }
+
 .pfas-menu .pfas-menu-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-3); align-items: baseline; }
 .pfas-menu .pfas-menu-item:focus { outline: none; background: var(--surface-2); }
 .pfas-menu-key { color: var(--text-muted-glass); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
@@ -1935,8 +1917,8 @@ table th.is-col-set, table td.is-col-set { white-space: normal; overflow-wrap: b
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-raised); box-shadow: var(--shadow-card-hover); }
 .pfas-sheet-pop[hidden] { display: none; }
 /* a popover (the column picker, a flag's editor, a list) opens and closes as the menu does */
-.pfas-sheet-pop:not([hidden]) { animation: pfas-menu-in var(--t-quick) var(--ease); }
-.pfas-sheet-pop.is-leaving { animation: pfas-menu-out var(--t-quick) var(--ease) forwards; pointer-events: none; }
+
+.pfas-sheet-pop.is-leaving { pointer-events: none; }
 .pfas-sheet-pop ul { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
 .pfas-sheet-picker { display: flex; flex-direction: column; gap: var(--sp-2); }
 .pfas-sheet-picker[hidden] { display: none; }
@@ -2071,14 +2053,12 @@ input.pfas-bulk-in { width: 9em; font-variant-numeric: tabular-nums; }
 .pfas-hier-card[hidden] { display: none; }
 /* a card shown rises in (opacity, 6 px); the one it replaces steps out the
    same way, faster (a copy the page drops once it has faded) */
-.pfas-hier-card:not([hidden]) { animation: pfas-card-in var(--t-reveal) var(--ease); }
-@keyframes pfas-card-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
 /* a view chosen (List | Table) rises in as a card does */
-[data-view-of].is-arriving { animation: pfas-card-in var(--t-reveal) var(--ease); }
+
 .pfas-hier-cards { position: relative; }
-.pfas-hier-card.is-leaving { position: absolute; top: 0; left: 0; right: 0; z-index: 0; pointer-events: none;
-  animation: pfas-card-out var(--t-quick) var(--ease) forwards; }
-@keyframes pfas-card-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(6px); } }
+.pfas-hier-card.is-leaving { position: absolute; top: 0; left: 0; right: 0; z-index: 0; pointer-events: none; }
+
 .pfas-hier-card-t { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-strong); overflow-wrap: anywhere; }
 /* a card's title with its help ? beside it, at the buttons' height */
 .pfas-hier-card-head { display: flex; align-items: center; gap: var(--sp-2); }
@@ -2095,7 +2075,7 @@ input.pfas-bulk-in { width: 9em; font-variant-numeric: tabular-nums; }
 /* a tile (or a table's box, a tier's row) that opens its window: the whole
    tile is the target, a Tab stop; hover and focus draw the brand border,
    a press sinks it 1 px; no underlined words */
-.pfas-hier-tile.is-opens, .pfas-hier-tilebox.is-opens { cursor: pointer; transition: transform var(--t-fast) var(--ease); }
+.pfas-hier-tile.is-opens, .pfas-hier-tilebox.is-opens { cursor: pointer; }
 .pfas-hier-tile.is-opens:hover, .pfas-hier-tilebox.is-opens:hover { border-color: var(--accent); }
 .pfas-hier-tile.is-opens:focus-visible, .pfas-hier-tilebox.is-opens:focus-visible { outline: none; border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--focus); }
@@ -2104,7 +2084,7 @@ input.pfas-bulk-in { width: 9em; font-variant-numeric: tabular-nums; }
 @media (hover: hover) {
   .pfas-hier-tile.is-opens:hover, div.pfas-hier-tilebox.is-opens:hover { transform: translateY(-2px); }
 }
-.pfas-hier-tile.is-opens:active, div.pfas-hier-tilebox.is-opens:active { transform: translateY(-1px); transition-duration: var(--t-quick); }
+.pfas-hier-tile.is-opens:active, div.pfas-hier-tilebox.is-opens:active { transform: translateY(-1px); }
 .pfas-hier-tilebox { display: block; margin: 0 -6px; padding: 0 6px 4px; border: 1px solid transparent; border-radius: var(--radius-lg); }
 tr.pfas-hier-tilebox { display: table-row; }
 tr.pfas-hier-tilebox.is-opens:hover > td { background: var(--surface-2); }
@@ -2133,10 +2113,8 @@ tr.pfas-hier-tilebox.is-opens:focus-visible { box-shadow: inset 0 0 0 2px var(--
 .pfas-hier-removed { display: flex; flex-direction: column; gap: 6px; }
 /* a group's nest opens downward by grid rows (0fr to 1fr) and fades; closed
    it is not seen, focused or read (visibility, once it has folded) */
-.pfas-hier .pfas-hier-nest { display: grid !important; grid-template-rows: 1fr; opacity: 1;
-  transition: grid-template-rows var(--t-reveal) var(--ease), opacity var(--t-reveal) var(--ease), visibility 0s; }
-.pfas-hier .pfas-hier-nest[hidden] { display: grid !important; grid-template-rows: 0fr; opacity: 0; visibility: hidden; margin-top: -6px;
-  transition: grid-template-rows var(--t-reveal) var(--ease), opacity var(--t-reveal) var(--ease), visibility 0s linear var(--t-reveal); }
+.pfas-hier .pfas-hier-nest { display: grid !important; grid-template-rows: 1fr; opacity: 1; }
+.pfas-hier .pfas-hier-nest[hidden] { display: grid !important; grid-template-rows: 0fr; opacity: 0; visibility: hidden; margin-top: -6px; }
 .pfas-hier-nest-in { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow: hidden; margin: -3px; padding: 3px; }
 /* a node, button or group drawn hidden stays hidden whatever its own display */
 .pfas-hier [hidden] { display: none !important; }
@@ -2174,7 +2152,7 @@ tr.pfas-hier-tilebox.is-opens:focus-visible { box-shadow: inset 0 0 0 2px var(--
 .pfas-hier-minis { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--sp-2); }
 .pfas-hier-mini { display: flex; flex-direction: column; gap: 3px; min-width: 0; margin: 0; padding: 6px 8px;
   border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--text);
-  font: inherit; text-align: left; cursor: pointer; transition: transform var(--t-quick) var(--ease); }
+  font: inherit; text-align: left; cursor: pointer; }
 .pfas-hier-mini:hover { background: var(--surface-2); }
 .pfas-hier-mini:active { transform: translateY(1px); }
 .pfas-hier-mini:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus); }
@@ -2280,7 +2258,7 @@ button.pfas-hier-chain-n:focus-visible { outline: none; box-shadow: 0 0 0 3px va
 .pfas-chips-item.is-unknown { border-color: var(--s-warn-bd); background: var(--s-warn-lt); color: var(--s-warn-text); }
 .pfas-chips-text-label { overflow-wrap: anywhere; }
 .pfas-chips-x { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: var(--fs-lg);
-  line-height: 1; cursor: pointer; transition: background var(--t-fast); }
+  line-height: 1; cursor: pointer; }
 .pfas-chips-x:hover { background: var(--surface-2); }
 .pfas-chips-x:focus-visible { outline: 2px solid var(--accent); }
 .pfas-chips-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
@@ -2430,14 +2408,12 @@ td .pfas-inline > input.is-short { width: 9ch; }
    (content-visibility, allow-discrete). Clipped top to bottom only, not a
    scroll box: nothing sticky inside it changes, and a list that reaches
    the box's sides keeps its edges. Reduced motion: at once. */
-.pfas-sec::details-content { display: grid; grid-template-rows: 0fr; opacity: 0; overflow-x: visible; overflow-y: clip;
-  transition: grid-template-rows var(--t-reveal) var(--ease), opacity var(--t-reveal) var(--ease),
-    content-visibility var(--t-reveal) allow-discrete; }
+.pfas-sec::details-content { display: grid; grid-template-rows: 0fr; opacity: 0; overflow-x: visible; overflow-y: clip; }
 .pfas-sec[open]::details-content { grid-template-rows: 1fr; opacity: 1; }
 /* one column no wider than the section: a wide table scrolls in its own box */
 .pfas-sec::details-content { grid-template-columns: minmax(0, 1fr); }
 .pfas-sec > .pfas-sec-b { min-height: 0; }
-@media (prefers-reduced-motion: reduce) { .pfas-sec::details-content { transition: none; } }
+
 /* a list inside a section box (Run & reporting's Integration and
    Certificate format) takes the tab's one card column: the box draws no
    extra inset around it, so its cards share the other cards' edges */
@@ -2447,7 +2423,7 @@ td .pfas-inline > input.is-short { width: 9ch; }
 .pfas-unsaved { margin-right: auto; }
 .pfas-unsaved.is-dirty::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: var(--sp-1); border: 3px solid var(--ico-warn); box-sizing: border-box; vertical-align: middle; }
 /* Save fills as it comes on: its greyed opacity to full (a colour changes at once) */
-.pfas-action-bar .btn-primary { transition: opacity var(--t-fast) var(--ease); }
+
 /* a tab with unsaved changes: a dot after its label */
 .pfas-seg-item.is-dirty::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: var(--sp-1); border: 3px solid var(--ico-warn); box-sizing: border-box; vertical-align: middle; }
 .pfas-seg-item[aria-selected="true"].is-dirty::after { color: var(--on-accent); }
@@ -2536,11 +2512,9 @@ td .pfas-inline > input.is-short { width: 9ch; }
 /* a state changed on the page cross-fades (--t-fast): the old placard, a
    copy laid over it, fades out; the new one fades and grows in from its
    left edge */
-.pfas-placard.is-arriving { transform-origin: 0 50%; animation: pfas-placard-in var(--t-fast) var(--ease); }
+.pfas-placard.is-arriving { transform-origin: 0 50%; }
 .pfas-placard-ghost { position: absolute; pointer-events: none; }
-.pfas-placard-ghost.is-leaving { animation: pfas-placard-out var(--t-fast) var(--ease) forwards; }
-@keyframes pfas-placard-in { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
-@keyframes pfas-placard-out { from { opacity: 1; } to { opacity: 0; } }
+
 /* a glyph alone (limit_placard CORNER, MARK): no pill and no word, the
    glyph in its state's colour, its label and hover the state. It is pinned
    inside the box's top-right corner by top and right only: the cross-fade's
@@ -2635,58 +2609,59 @@ td[data-limit-box] .pfas-placard, tr[data-limit-box] .pfas-placard { margin-left
 
 /* ── Motion across the app (shared): each on a token, transform and opacity
    only, at once with reduced motion (the tokens read 0) ─────────────────── */
-@keyframes pfas-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
 /* a tab the person chose: its pane rises as a card does (pfas-components.js) */
-.pfas-pane.is-arriving { animation: pfas-card-in var(--t-reveal) var(--ease); }
+
 /* link tabs: between two loads of one page (only a link tab's click asks;
    every other page change is skipped by the script) the pill glides, the
    tabs' words cross-fade, the panel under the strip rises, and the rest of
    the page changes at once */
-@view-transition { navigation: auto; }
-@media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
-::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
-::view-transition-group(pfas-tab-pill) { animation-duration: var(--t-pill); animation-timing-function: var(--ease); }
-::view-transition-old(pfas-tab-pill), ::view-transition-new(pfas-tab-pill) { animation: none; }
-::view-transition-group(*.pfas-tab-item) { animation-duration: var(--t-pill); animation-timing-function: var(--ease); }
-::view-transition-group(pfas-tab-panel) { animation: none; }
-::view-transition-old(pfas-tab-panel) { animation: none; opacity: 0; }
-::view-transition-new(pfas-tab-panel) { animation: pfas-card-in var(--t-reveal) var(--ease) both; }
+
+/* a click to another page: the content area rises on the new page while
+   the rail and the top bar stay still (pfas-components.js asks for it) */
+
 /* the toast rises in and fades out; a notice an action raised rises in */
-@keyframes pfas-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@keyframes pfas-toast-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px); } }
-.pfas-toast.is-arriving { animation: pfas-toast-in var(--t-reveal) var(--ease); }
-.pfas-toast.is-leaving { animation: pfas-toast-out var(--t-quick) var(--ease) forwards; pointer-events: none; }
-:is(.pfas-banner, .alert, .portalMessage).is-arriving { animation: pfas-card-in var(--t-reveal) var(--ease); }
+
+.pfas-toast.is-leaving { pointer-events: none; }
+
+/* a part a page's script shows after a press rises as a card does
+   (pfas-components.js); hiding stays at once */
+
+/* a part a page's script hides after a press: a still copy where it stood
+   steps out (pfas-components.js removes it once it has played) */
+.pfas-ghost { position: fixed; z-index: 900; margin: 0; box-sizing: border-box; pointer-events: none; }
+/* a pick that toggles in place settles as its state changes: a chip, a tick
+   box, a radio, a key, a flag (transform only) */
+
+/* a press: every button, chip, tab, panel row and rail button gives way
+   while held, at once, so the finger or pointer sees it was taken */
+:is(.btn, .btn-sm, .btn-lg, .btn-save, .btn-primary, .btn-secondary, .btn-danger, .btn-warn, .btn-success,
+    .pfas-chip-toggle, .mp-chip, .pfas-seg-item, .pfas-navtile, .pfas-rail-btn, .pfas-fab-main, .pfas-keypad-key):active:not(:disabled, [aria-disabled="true"]) {
+  transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) {
+  :is(.btn, .btn-sm, .btn-lg, .btn-save, .btn-primary, .btn-secondary, .btn-danger, .btn-warn, .btn-success,
+      .pfas-chip-toggle, .mp-chip, .pfas-seg-item, .pfas-navtile, .pfas-rail-btn, .pfas-fab-main, .pfas-keypad-key):active { transform: none; } }
 /* the top bar's menus and the search results open and close as the
    right-click menu does (pfas-topbar.js lets them leave) */
-#pfas-topbar [data-pfas-drop] + .dropdown-menu.show { animation: pfas-menu-in var(--t-quick) var(--ease); }
-#pfas-topbar [data-pfas-drop] + .dropdown-menu.is-leaving { animation: pfas-menu-out var(--t-quick) var(--ease) forwards; pointer-events: none; }
-.pfas-search-results:not([hidden]) { animation: pfas-menu-in var(--t-quick) var(--ease); }
-.pfas-search-results.is-leaving { animation: pfas-menu-out var(--t-quick) var(--ease) forwards; pointer-events: none; }
+
+#pfas-topbar [data-pfas-drop] + .dropdown-menu.is-leaving { pointer-events: none; }
+
+.pfas-search-results.is-leaving { pointer-events: none; }
 /* a refused value: its hint fades in, and a soft ring laid over the field
    shows once, in and out (never a shake) */
-.pfas-hint-in { animation: pfas-fade-in var(--t-fast) var(--ease); }
-@keyframes pfas-ring { from { opacity: 0; } to { opacity: 1; } }
+
 .pfas-ring { position: fixed; z-index: 2000; pointer-events: none; box-sizing: border-box; border-radius: var(--radius-card);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--s-danger) 40%, transparent); opacity: 0;
-  animation: pfas-ring var(--t-reveal) var(--ease) 2 alternate; }
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--s-danger) 40%, transparent); opacity: 0; }
 /* a core list: its first fill rises row by row (the first 12, --t-step
    apart; the rest with the 12th); a later change fades its body once */
-@keyframes pfas-row-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-@keyframes pfas-body-in { from { opacity: .4; } to { opacity: 1; } }
-table.contentstable tr.is-filling { animation: pfas-row-in var(--t-reveal) var(--ease) both;
-  animation-delay: calc(var(--pfas-i, 0) * var(--t-step)); }
-table.contentstable tbody.is-refreshing { animation: pfas-body-in var(--t-fast) var(--ease); }
+
 /* every details box opens and closes as a section does: its content grows
    from nothing and fades, and stays drawn until it has folded; a grid
    group's rows fade in (a row cannot grow) */
 .pfas-content-area details:not(.pfas-sec):not(.row-more):not(.pick-list) { interpolate-size: allow-keywords; }
-.pfas-content-area details:not(.pfas-sec):not(.row-more):not(.pick-list)::details-content { height: 0; opacity: 0; overflow-y: clip;
-  transition: height var(--t-reveal) var(--ease), opacity var(--t-reveal) var(--ease),
-    content-visibility var(--t-reveal) allow-discrete; }
+.pfas-content-area details:not(.pfas-sec):not(.row-more):not(.pick-list)::details-content { height: 0; opacity: 0; overflow-y: clip; }
 .pfas-content-area details[open]:not(.pfas-sec):not(.row-more):not(.pick-list)::details-content { height: auto; opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .pfas-content-area details:not(.pfas-sec):not(.row-more):not(.pick-list)::details-content { transition: none; } }
-.pfas-sheet tr.is-arriving { animation: pfas-fade-in var(--t-fast) var(--ease); }
+
 /* a verdict said by its mark and a short word (Data Review's checklist) */
 .cl-verdict { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); font-weight: var(--fw-strong); }
 .dr-strip-count > svg.pfas-icon { margin-right: var(--sp-1); }
@@ -2729,12 +2704,10 @@ td img.pfas-core-img { display: none; }
 .pfas-busy-line { font-weight: var(--fw-strong); }
 .pfas-busy-note { font-size: var(--fs-sm); color: var(--text-muted); }
 .pfas-busy-end { margin-left: auto; }
-@keyframes pfas-progress-turn { to { transform: rotate(360deg); } }
+
 .pfas-progress-ring { flex: none; box-sizing: border-box; width: 32px; height: 32px; border-radius: 50%;
-  border: 4px solid var(--line); border-top-color: var(--s-info);
-  animation: pfas-progress-turn var(--t-turn) linear infinite; }
+  border: 4px solid var(--line); border-top-color: var(--s-info); }
 .pfas-busy.is-compact .pfas-progress-ring { width: 22px; height: 22px; border-width: 3px; }
-@media (prefers-reduced-motion: reduce) { .pfas-progress-ring { animation: none; } }
 
 /* ── Glass: the frame floats ─────────────────────────────────────────────
    The top bar, the rail and the panel draw their glass on a ::before layer
@@ -2872,16 +2845,13 @@ button.pfas-tour-note.is-lit { border-color: var(--s-dark); background: var(--s-
 
 /* ── Deep link: the section or row a link opened (PFAS.components.deep) ──
    A ring on the brand colour drawn inside the box, so a table row or a
-   summary in a scrolled box keeps it; it pulses in, and with reduced motion
-   it is still. The note says, in the information colour, what the page does
+   summary in a scrolled box keeps it; it pulses in (motion/motion.css), and
+   with reduced motion it is still. The note says, in the information colour, what the page does
    not draw. */
-@keyframes pfas-deep-in { from { outline-color: transparent; } to { outline-color: var(--accent); } }
-.is-deep-target { outline: 2px solid var(--accent); outline-offset: -2px; box-shadow: inset 0 0 0 4px var(--s-focus-ring);
-  animation: pfas-deep-in calc(var(--t-reveal) * 2) var(--ease) 3 alternate both; }
+.is-deep-target { outline: 2px solid var(--accent); outline-offset: -2px; box-shadow: inset 0 0 0 4px var(--s-focus-ring); }
 /* a list node keeps its colour edge under the ring, and a chosen group's own
    outline gives way to it */
 .pfas-hier-node.is-deep-target, .pfas-hier-node.is-group.is-deep-target { outline: 2px solid var(--accent); outline-offset: -2px;
   box-shadow: inset 4px 0 0 var(--hier-c, var(--line-strong)), inset 0 0 0 4px var(--s-focus-ring); }
-@media (prefers-reduced-motion: reduce) { .is-deep-target { animation: none; } }
 .pfas-deep-note { margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border-left: 3px solid var(--s-info-bd);
   border-radius: var(--radius); background: var(--s-info-lt); color: var(--s-info-text); font-size: var(--fs-sm); }

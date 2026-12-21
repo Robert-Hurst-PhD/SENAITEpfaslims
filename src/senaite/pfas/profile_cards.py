@@ -976,7 +976,7 @@ def _blank_tile(r, mute_of, profile=None):
     from senaite.pfas import method_profile_sections as mps
     if code in mps.SAMPLE_PCT_TYPES and len(r["cells"]) > 3:
         label = _text(r["label"])
-        for cell, words in ((r["cells"][2], u"% of sample"), (r["cells"][3], u"Compared with")):
+        for cell, words in ((r["cells"][2], u"Share of sample result"), (r["cells"][3], u"Compared with")):
             tile += pg._setting_tile(pg._setting(u"{0}: {1}".format(label, words), cell), form=QC_FORM,
                                      cls=cls)
     return tile

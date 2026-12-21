@@ -506,8 +506,10 @@
   }
   theme();
 
-  function placePill(seg) {
-    var on = seg.querySelector('[aria-selected="true"], [aria-pressed="true"], .is-on');
+  /* `to`: the item the pill goes to before the state says so (a link tab
+     pressed: its page is on the way) */
+  function placePill(seg, to) {
+    var on = to || seg.querySelector('[aria-selected="true"], [aria-pressed="true"], .is-on');
     var pill = seg.querySelector(".pfas-seg-pill");
     if (!on || !pill) { return; }
     /* it moves by transform alone: its new size is taken at once, drawn at
@@ -697,6 +699,27 @@
       if (copies[i].getAttribute("data-switch-for") === t.name && switchBox(copies[i]) === t) { copies[i].checked = t.checked; }
     }
   });
+  /* a link tab pressed: the pill and the words go to it at once (its page
+     is on the way and will say it is chosen); a page brought back from the
+     history is drawn as it was */
+  function goTab(seg, item) {
+    var was = seg.querySelector(".pfas-seg-item.is-on-way");
+    if (was) { was.classList.remove("is-on-way"); }
+    item.classList.add("is-on-way");
+    seg.classList.add("is-switching");
+    placePill(seg, item);
+    if (!doc.__pfasTabBack) {
+      doc.__pfasTabBack = true;
+      window.addEventListener("pageshow", function () {
+        Array.prototype.forEach.call(doc.querySelectorAll(".pfas-seg.is-switching"), function (sg) {
+          sg.classList.remove("is-switching");
+          var on = sg.querySelector(".is-on-way");
+          if (on) { on.classList.remove("is-on-way"); }
+          placePill(sg);
+        });
+      });
+    }
+  }
   function initSeg(seg) {
     if (seg.__pfas) { return; }
     seg.__pfas = true;
@@ -734,7 +757,15 @@
     }
     seg.addEventListener("click", function (e) {
       var item = e.target.closest(".pfas-seg-item");
-      if (!item || item.tagName === "A") { return; }   /* a link: the server renders the state */
+      if (!item) { return; }
+      /* a link: the server renders the state; the pill goes to the tab
+         pressed at once, as on a tab the page switches itself, unless the
+         link opens elsewhere */
+      if (item.tagName === "A") {
+        if (!e.defaultPrevented && !(e.button > 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) &&
+            !(item.getAttribute("target") && item.getAttribute("target") !== "_self")) { goTab(seg, item); }
+        return;
+      }
       if (item.disabled || item.getAttribute("aria-disabled") === "true") { e.preventDefault(); return; }   /* never chosen */
       e.preventDefault();
       if (seg.hasAttribute("data-field")) {
@@ -788,6 +819,8 @@
      browser without getAnimations) done runs at once, so whatever reads the
      page straight after a close finds it closed. While it leaves it takes
      no pointer and is hidden from assistive technology; stay() cancels it. */
+  /* every cue reports to the one log of motion (motion/motion.js) */
+  function mlog(kind, node) { if (window.PFAS && window.PFAS.motionLog) { window.PFAS.motionLog(kind, node); } }
   function leave(node, cls, done) {
     stay(node, cls);
     var anims = [];
@@ -799,6 +832,7 @@
       });
     }
     if (!anims.length) { done(); node.classList.remove(cls); return; }
+    mlog("leave " + cls, node);
     var token = {};
     node.__pfasLeave = token;
     if (!node.hasAttribute("aria-hidden")) { node.setAttribute("aria-hidden", "true"); node.__pfasLeaveAria = true; }
@@ -821,6 +855,7 @@
     node.classList.remove(cls);
     void node.offsetWidth;                  /* a style read: the animation starts again */
     node.classList.add(cls);
+    mlog("arrive " + cls, node);
     if (node.__pfasArrive) { return; }
     node.__pfasArrive = true;
     node.addEventListener("animationend", function (e) { if (e.target === node) { node.classList.remove(cls); } });
@@ -909,6 +944,50 @@
   }
   function vtGet() { try { return window.sessionStorage.getItem(VT_KEY); } catch (e) { return null; } }
   function vtSet(v) { try { if (v) { window.sessionStorage.setItem(VT_KEY, v); } else { window.sessionStorage.removeItem(VT_KEY); } } catch (e) {} }
+  /* Any other link the person clicks to another page of the lab (a panel
+     row, a tile, a link button): on the next page the content area rises as
+     a tab's panel does, while the rail and the top bar stay still. Only a
+     click asks for it (never a form sent, a back or forward, a reload), it
+     must arrive within PAGE_TTL, and reduced motion skips it. */
+  var PAGE = "page|", PAGE_TTL = 6000, pageNamed = [];
+  function pageAsked() {
+    var v = vtGet();
+    if (!v || v.indexOf(PAGE) !== 0) { return false; }
+    var at = Number(v.slice(PAGE.length));
+    return !!at && Date.now() - at < PAGE_TTL;
+  }
+  function contentArea() { return doc.getElementById("pfas-content-area") || doc.getElementById("content"); }
+  function namePage() {
+    unnamePage();
+    var c = contentArea();
+    if (!c || !c.getClientRects().length) { return 0; }
+    c.style.viewTransitionName = "pfas-page";
+    pageNamed.push(c);
+    mlog("page-rise", c);
+    return 1;
+  }
+  function unnamePage() {
+    pageNamed.forEach(function (n) { n.style.viewTransitionName = ""; });
+    pageNamed = [];
+  }
+  function leavesTo(a) {
+    if (a.hasAttribute("download") || (a.getAttribute("target") && a.getAttribute("target") !== "_self")) { return false; }
+    var href = a.getAttribute("href") || "";
+    if (!href || href.charAt(0) === "#" || /^(javascript|mailto|tel):/i.test(href)) { return false; }
+    try {
+      var u = new URL(href, location.href);
+      if (u.origin !== location.origin || /([?&](export|download|format)=|\.(pdf|csv|xlsx?|zip|json|txt)$|-pdf$|\/download)/i.test(u.pathname + u.search)) { return false; }
+      return u.pathname !== location.pathname || u.search !== location.search;
+    } catch (err) { return false; }
+  }
+  window.addEventListener("click", function (e) {
+    var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+    if (!a || e.defaultPrevented || e.button > 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) { return; }
+    if (a.matches("a.pfas-seg-item") || !leavesTo(a)) { return; }
+    vtSet(PAGE + Date.now());
+  });
+  /* a form sent after such a click is no click to another page */
+  window.addEventListener("submit", function () { if (pageAsked()) { vtSet(null); } });
   doc.addEventListener("click", function (e) {
     var a = e.target && e.target.closest ? e.target.closest("a.pfas-seg-item[href]") : null;
     if (!a || e.defaultPrevented || e.button > 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) { return; }
@@ -929,17 +1008,30 @@
     quiet(vt);
     vt.skipTransition();
   }
+  function pushed(e) {
+    var t = e.activation && e.activation.navigationType;
+    return !t || t === "push" || t === "replace";
+  }
   window.addEventListener("pageswap", function (e) {
     if (!e.viewTransition) { return; }
     quiet(e.viewTransition);
+    if (pageAsked()) {
+      if (reduced() || !pushed(e) || !namePage()) { skipQuietly(e.viewTransition); }
+      return;
+    }
     var to = e.activation && e.activation.entry ? e.activation.entry.url : "", want = vtGet();
     if (reduced() || !want || !to || !sameUrl(to, want) || !nameTabs(to)) { skipQuietly(e.viewTransition); }
   });
   window.addEventListener("pagereveal", function (e) {
-    var want = vtGet();
+    var want = vtGet(), page = pageAsked();
     vtSet(null);
     if (!e.viewTransition) { return; }
     quiet(e.viewTransition);
+    if (page) {
+      if (reduced() || !namePage()) { skipQuietly(e.viewTransition); return; }
+      e.viewTransition.finished.then(unnamePage, unnamePage);
+      return;
+    }
     if (reduced() || !want || !sameUrl(location.href, want) || !nameTabs(location.href)) { skipQuietly(e.viewTransition); return; }
     e.viewTransition.finished.then(unnameTabs, unnameTabs);
   });
@@ -948,7 +1040,7 @@
      panel are there to be named; any other page paints as soon as it can */
   (function () {
     var want = vtGet();
-    if (doc.body || !doc.head || !want || !sameUrl(location.href, want) || reduced()) { return; }
+    if (doc.body || !doc.head || !want || !(pageAsked() || sameUrl(location.href, want)) || reduced()) { return; }
     var l = doc.createElement("link");
     l.setAttribute("rel", "expect");
     l.setAttribute("href", "#pfas-help-panel");
@@ -961,7 +1053,70 @@
   var NOTICE = ".pfas-banner, .alert, .portalMessage", acted = 0;
   function noticeReady() { return Date.now() - acted < 1500; }
   function noticed(n) {
-    if (n && n.nodeType === 1 && n.matches && n.matches(NOTICE) && !n.hidden && noticeReady()) { arrive(n, "is-arriving"); }
+    if (n && n.nodeType === 1 && n.matches && n.matches(NOTICE) && !n.hidden && noticeReady()) { arrive(n, "is-arriving"); return true; }
+    return false;
+  }
+  /* A part a page's own script shows (its hidden attribute taken off) just
+     after the person did something rises in as a card does: a panel, a
+     section of a form, a row. One the page shows as it loads, one inside a
+     part that has its own motion (a tab's pane, a card, a menu), one that
+     plays its own animation already, and more than REVEAL_MAX at once (a
+     list filtered) are simply there. Hiding stays at once. */
+  var REVEAL_MAX = 12, OWN_MOTION = ".pfas-pane, [data-view-of], .pfas-hier-card, .pfas-menu, .pfas-sheet-pop, " +
+    ".pfas-help-panel, .pfas-drawer, .pfas-modal, .pfas-toast, .dropdown-menu, .pfas-search-results, .pfas-fab, .pfas-nav-mark";
+  function revealable(n) {
+    if (!n || n.nodeType !== 1 || n.hidden || !noticeReady() || !n.closest) { return false; }
+    if (!n.closest("#pfas-content-area, #content") || n.closest(OWN_MOTION)) { return false; }
+    if (/^(option|optgroup|script|style|template|input|select|textarea|br)$/.test(n.localName)) { return false; }
+    if (!n.getAnimations || n.getAnimations().length) { return false; }
+    return true;
+  }
+  /* a pick that toggles in place (a chip, a tick box, a radio, a key) gives a
+     small settle as its state changes, transform only */
+  var POPS = ".pfas-chip-toggle, .mp-chip, .pfas-keypad-key, button.pfas-flag";
+  function pop(n) {
+    if (n && n.nodeType === 1 && noticeReady() && n.getAnimations && !n.getAnimations().length) { arrive(n, "pfas-pop"); }
+  }
+  /* A part a page's script hides just after a press leaves as a card does:
+     the part itself is hidden at once (the page's script and the layout see
+     it gone), and a still copy laid over the page where it stood steps out
+     and is removed. Not with reduced motion, not for a part larger than
+     most of the window or with many parts inside it, and not for one the
+     rules above would not raise. */
+  var GHOST_MAX_NODES = 300;
+  function ghost(n) {
+    if (reduced() || !n || !n.closest || !doc.body || !noticeReady()) { return null; }
+    if (!n.closest("#pfas-content-area, #content") || n.closest(OWN_MOTION)) { return null; }
+    if (/^(option|optgroup|script|style|template|input|select|textarea|br|tr|td|th|tbody|li)$/.test(n.localName)) { return null; }
+    if (n.getElementsByTagName && n.getElementsByTagName("*").length > GHOST_MAX_NODES) { return null; }
+    if (!n.parentNode || (n.getClientRects && n.getClientRects().length)) { return null; }   /* still drawn while hidden: it folds by its own rule */
+    /* measured where it stood: shown for the measure only, before the
+       browser draws again, so nothing flickers */
+    n.hidden = false;
+    var r = n.getBoundingClientRect ? n.getBoundingClientRect() : null;
+    var copy = r && r.width && r.height && r.height < (window.innerHeight || 800) * 0.8 ? n.cloneNode(true) : null;
+    n.hidden = true;
+    if (!copy) { return null; }
+    copy.removeAttribute("id");
+    if (copy.querySelectorAll) { Array.prototype.forEach.call(copy.querySelectorAll("[id], [name]"), function (c) { ["id", "name"].forEach(function (a) { c.removeAttribute(a); }); }); }
+    copy.setAttribute("aria-hidden", "true");
+    copy.setAttribute("inert", "");
+    copy.classList.add("pfas-ghost");
+    copy.style.left = r.left + "px"; copy.style.top = r.top + "px"; copy.style.margin = "0";
+    copy.style.width = r.width + "px"; copy.style.height = r.height + "px";
+    n.parentNode.insertBefore(copy, n.nextSibling);   /* beside it: the rules that draw it still apply */
+    /* an ancestor that holds fixed boxes (a transform, a filter) moves it:
+       it is set back over the place it stood */
+    var c = copy.getBoundingClientRect ? copy.getBoundingClientRect() : null;
+    if (c && (Math.abs(c.left - r.left) > 0.5 || Math.abs(c.top - r.top) > 0.5)) {
+      copy.style.left = (2 * r.left - c.left) + "px"; copy.style.top = (2 * r.top - c.top) + "px";
+    }
+    var anims = copy.getAnimations ? copy.getAnimations() : [];
+    function gone() { if (copy.parentNode) { copy.parentNode.removeChild(copy); } }
+    if (!anims.length) { gone(); return null; }
+    mlog("ghost", n);
+    anims[0].finished.then(gone, gone);
+    return copy;
   }
   /* A refused value: a soft ring shows once around the field (in and out,
      opacity only, laid over the page so nothing moves), and its hint fades
@@ -1020,6 +1175,10 @@
     if (doc.__pfasMotion) { return; }
     doc.__pfasMotion = true;
     ["pointerdown", "change", "submit"].forEach(function (t) { doc.addEventListener(t, function () { acted = Date.now(); }, true); });
+    doc.addEventListener("change", function (e) {
+      var t = e.target;
+      if (t && t.localName === "input" && /^(checkbox|radio)$/.test(t.type) && !(t.closest && t.closest(".pfas-switch"))) { pop(t); }
+    });
     doc.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { acted = Date.now(); } }, true);
     /* a field the browser refuses on a submit */
     doc.addEventListener("invalid", function (e) { refused(e.target); }, true);
@@ -1031,13 +1190,22 @@
     for (var t = 0; t < tables.length; t++) { settleList(tables[t]); }
     /* in the observer's own turn, before the page is painted, so a row
        never shows before it rises */
-    new window.MutationObserver(function (ms) {
-      var lists = [];
+    var obs = new window.MutationObserver(function (ms) {
+      var lists = [], shownNow = [], goneNow = [], segs = [];
       ms.forEach(function (m) {
         var n = m.target;
         if (m.type === "attributes") {
           if (m.attributeName === "aria-invalid") { if (n.getAttribute("aria-invalid") === "true") { refused(n); } }
-          else { noticed(n); }
+          else if (m.attributeName === "aria-pressed" || m.attributeName === "aria-selected") {
+            if (n.matches && n.matches(POPS)) { pop(n); }
+            /* a page's own script that sets a segment's state: the pill follows */
+            var sg = n.getAttribute(m.attributeName) === "true" && n.matches && n.matches(".pfas-seg-item") ? n.closest(".pfas-seg") : null;
+            if (sg && sg.__pfasReady && segs.indexOf(sg) < 0) { segs.push(sg); }
+          }
+          else if (m.attributeName === "hidden" && n.hidden && m.oldValue === null) {
+            if (goneNow.length <= REVEAL_MAX && goneNow.indexOf(n) < 0) { goneNow.push(n); }
+          }
+          else if (!noticed(n) && m.oldValue !== null && shownNow.length <= REVEAL_MAX && revealable(n) && shownNow.indexOf(n) < 0) { shownNow.push(n); }
           return;
         }
         if (n.localName === "tbody" && n.parentNode && n.parentNode.classList && n.parentNode.classList.contains("contentstable")) {
@@ -1050,7 +1218,24 @@
         });
       });
       lists.forEach(settleList);
-    }).observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "aria-invalid"] });
+      if (shownNow.length <= REVEAL_MAX) {
+        /* a part shown inside another shown at the same time rises with it */
+        shownNow.forEach(function (n) {
+          for (var p = n.parentNode; p && p !== doc.body; p = p.parentNode) { if (shownNow.indexOf(p) >= 0) { return; } }
+          arrive(n, "pfas-revealed");
+        });
+      }
+      if (goneNow.length && goneNow.length <= REVEAL_MAX) {
+        goneNow.forEach(function (n) {
+          for (var p = n.parentNode; p && p !== doc.body; p = p.parentNode) { if (goneNow.indexOf(p) >= 0) { return; } }
+          ghost(n);
+        });
+        obs.takeRecords();   /* a ghost's own measuring is no change of the page */
+      }
+      segs.forEach(function (sg) { placePill(sg); });
+    });
+    obs.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeOldValue: true,
+                            attributeFilter: ["hidden", "aria-invalid", "aria-pressed", "aria-selected"] });
   }
 
   /* A page drawn view-only (main[data-readonly]: a configuration page the
@@ -7316,7 +7501,8 @@
                              limit: { items: limitItems, set: setLimit, line: stateLine, glyphs: drawGlyphs, groups: groupStates,
                                       svg: { set: LIMIT_SVG, "default": LIMIT_SVG_DEFAULT } },
                              motion: { leave: leave, stay: stay, arrive: arrive, settleList: settleList, nameTabs: nameTabs, unnameTabs: unnameTabs,
-                                       ring: ring, hint: hint, stillGif: stillGif, noticed: noticed },
+                                       ring: ring, hint: hint, stillGif: stillGif, noticed: noticed,
+                                       revealable: revealable, pop: pop, ghost: ghost, placePill: placePill, namePage: namePage, unnamePage: unnamePage, pageAsked: pageAsked },
                              icon: { svg: icon, tip: tipIcon, alerts: alertMarks, tips: initTips, hide: tipHide, states: stateCells, coreImages: coreImages,
                                      reset: function () { iconSpecCache = null; } },
                              type: { icon: typeIcon, cell: typeCell, group: typeGroup, label: typeLabel, reset: function () { typeSpecCache = null; } },

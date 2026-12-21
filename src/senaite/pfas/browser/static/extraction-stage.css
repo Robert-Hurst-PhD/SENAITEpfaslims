@@ -29,8 +29,7 @@ a.stage-item:not([href]) { cursor:default; }
 /* ── Progress bar ────────────────────────────────────────── */
 .progress-bar-wrap { padding:0 16px 12px; border-bottom:1px solid var(--line); }
 .progress-bar { height:4px; background:var(--line); border-radius:2px; margin-top:6px; }
-.progress-fill { height:4px; background:var(--s-success); border-radius:2px;
-                 transition:width .4s; }
+.progress-fill { height:4px; background:var(--s-success); border-radius:2px; }
 .progress-label { font-size:var(--fs-xs); color:var(--text-muted); }
 
 /* ── Main content area ───────────────────────────────────── */

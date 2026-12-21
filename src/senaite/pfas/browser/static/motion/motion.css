@@ -1,0 +1,254 @@
+/* motion/motion.css -- every animation and transition of the add-on, in one
+   place. Linked last by every page (pfas_macros.pt, core_overlay_link.pt,
+   tracker_public.pt, sampling.pt, login.pt, badge_signin.pt, receipt.pt),
+   so a page's own sheets say what a part looks like and this sheet alone
+   says how it moves. Times are the tokens of pfas-tokens.css (--t-quick,
+   --t-fast, --t-pill, --t-reveal, --t-step, --t-turn) on --ease /
+   --ease-give; they read 0 under reduced motion, so a movement drawn with
+   them stops. Only transform and opacity move (grid rows for a box that
+   opens). tools/motion_audit.py lists any motion found elsewhere and
+   tests/test_motion_home.py refuses it.
+
+   The sections below keep the order of the sheets they were drawn from, so
+   a later rule still wins as it did. Loading cues come last. */
+
+/* ── from pfas-components.css ── */
+.pfas-seg-pill { transition: transform var(--t-pill) var(--ease); }
+.pfas-switch-track::before { transition: opacity var(--t-fast) var(--ease); }
+.pfas-switch-track::after { transition: transform var(--t-fast) var(--ease); }
+.pfas-tree-node { transition: border-color var(--t-reveal), background var(--t-reveal), color var(--t-reveal); }
+.pfas-tree-elbow { transition: border-color var(--t-reveal); }
+.pfas-tree-card { transition: opacity var(--t-reveal), transform var(--t-reveal) var(--ease); }
+.pfas-fab-main { transition: background var(--t-fast); }
+.pfas-fab-main svg { transition: transform var(--t-pill) var(--ease); }
+.pfas-fab-item { transition: opacity var(--t-pill) var(--ease), transform var(--t-pill) var(--ease); }
+.pfas-fab[data-open="true"] .pfas-fab-item:nth-child(2) { transition-delay: 30ms; }
+.pfas-fab[data-open="true"] .pfas-fab-item:nth-child(3) { transition-delay: 60ms; }
+.pfas-fab[data-open="true"] .pfas-fab-item:nth-child(4) { transition-delay: 90ms; }
+.pfas-fab[data-open="true"] .pfas-fab-item:nth-child(5) { transition-delay: 120ms; }
+.pfas-fab-scrim { transition: opacity var(--t-fast); }
+.pfas-drawer { transition: transform var(--t-quick) var(--ease), opacity var(--t-quick) var(--ease), visibility 0s linear var(--t-quick); }
+.pfas-drawer[data-open="true"] { transition: transform var(--t-pill) var(--ease), opacity var(--t-pill) var(--ease), visibility 0s; }
+.pfas-drawer-scrim { transition: opacity var(--t-quick) var(--ease); }
+.pfas-drawer[data-open="true"] + .pfas-drawer-scrim { transition: opacity var(--t-fast) var(--ease); }
+.pv-term { transition: background var(--t-fast); }
+.pfas-help-panel:not([hidden]) { animation: pfas-help-in var(--t-reveal) var(--ease); }
+.pfas-help-panel.is-leaving { animation: pfas-help-out var(--t-quick) var(--ease) forwards; }
+@keyframes pfas-help-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+@keyframes pfas-help-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(16px); } }
+a.pfas-tile { transition: transform var(--t-fast) var(--ease); }
+a.pfas-tile:active { transition-duration: var(--t-quick); }
+.pfas-upload { transition: border-color var(--t-fast); }
+.pfas-num { transition: border-color var(--t-fast), box-shadow var(--t-fast); }
+.pfas-num-btn { transition: background var(--t-fast), transform var(--t-fast) var(--ease); }
+@keyframes pfas-num-up { from { transform: translateY(55%); opacity: .3; } 60% { transform: translateY(-8%); opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes pfas-num-down { from { transform: translateY(-55%); opacity: .3; } 60% { transform: translateY(8%); opacity: 1; } to { transform: none; opacity: 1; } }
+.pfas-num-in.is-up, .pfas-roll.is-up { animation: pfas-num-up var(--t-quick) cubic-bezier(.3, 1.4, .5, 1) both; }
+.pfas-num-in.is-down, .pfas-roll.is-down { animation: pfas-num-down var(--t-quick) cubic-bezier(.3, 1.4, .5, 1) both; }
+@media (prefers-reduced-motion: reduce) { .pfas-num-in.is-up, .pfas-num-in.is-down { animation: none; } .pfas-num-btn { transition: none; } }
+.pfas-range-bubble { transition: opacity var(--t-fast); }
+@media (prefers-reduced-motion: reduce) { .pfas-range-bubble { transition: none; } }
+.pfas-cell-btn { transition: border-color var(--t-fast), background var(--t-fast); }
+.pfas-sheet tr.pfas-sheet-grouprow .pfas-group-chev { transition: transform var(--t-fast) var(--ease); }
+.pfas-menu { animation: pfas-menu-in var(--t-quick) var(--ease); }
+@keyframes pfas-menu-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+.pfas-menu.is-leaving { animation: pfas-menu-out var(--t-quick) var(--ease) forwards; }
+@keyframes pfas-menu-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(2px); } }
+.pfas-sheet-pop:not([hidden]) { animation: pfas-menu-in var(--t-quick) var(--ease); }
+.pfas-sheet-pop.is-leaving { animation: pfas-menu-out var(--t-quick) var(--ease) forwards; }
+.pfas-hier-card:not([hidden]) { animation: pfas-card-in var(--t-reveal) var(--ease); }
+@keyframes pfas-card-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+[data-view-of].is-arriving { animation: pfas-card-in var(--t-reveal) var(--ease); }
+.pfas-hier-card.is-leaving { animation: pfas-card-out var(--t-quick) var(--ease) forwards; }
+@keyframes pfas-card-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(6px); } }
+.pfas-hier-tile.is-opens, .pfas-hier-tilebox.is-opens { transition: transform var(--t-fast) var(--ease); }
+.pfas-hier-tile.is-opens:active, div.pfas-hier-tilebox.is-opens:active { transition-duration: var(--t-quick); }
+.pfas-hier .pfas-hier-nest { transition: grid-template-rows var(--t-reveal) var(--ease), opacity var(--t-reveal) var(--ease), visibility 0s; }
+.pfas-hier .pfas-hier-nest[hidden] { transition: grid-template-rows var(--t-reveal) var(--ease), opacity var(--t-reveal) var(--ease), visibility 0s linear var(--t-reveal); }
+.pfas-hier-mini { transition: transform var(--t-quick) var(--ease); }
+.pfas-chips-x { transition: background var(--t-fast); }
+.pfas-sec::details-content { transition: grid-template-rows var(--t-reveal) var(--ease), opacity var(--t-reveal) var(--ease),
+    content-visibility var(--t-reveal) allow-discrete; }
+@media (prefers-reduced-motion: reduce) { .pfas-sec::details-content { transition: none; } }
+.pfas-action-bar .btn-primary { transition: opacity var(--t-fast) var(--ease); }
+.pfas-placard.is-arriving { animation: pfas-placard-in var(--t-fast) var(--ease); }
+.pfas-placard-ghost.is-leaving { animation: pfas-placard-out var(--t-fast) var(--ease) forwards; }
+@keyframes pfas-placard-in { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes pfas-placard-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes pfas-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.pfas-pane.is-arriving { animation: pfas-card-in var(--t-reveal) var(--ease); }
+@view-transition { navigation: auto; }
+@media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
+::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+::view-transition-group(pfas-tab-pill) { animation-duration: var(--t-pill); animation-timing-function: var(--ease); }
+::view-transition-old(pfas-tab-pill), ::view-transition-new(pfas-tab-pill) { animation: none; }
+::view-transition-group(*.pfas-tab-item) { animation-duration: var(--t-pill); animation-timing-function: var(--ease); }
+::view-transition-group(pfas-tab-panel) { animation: none; }
+::view-transition-old(pfas-tab-panel) { animation: none; opacity: 0; }
+::view-transition-new(pfas-tab-panel) { animation: pfas-card-in var(--t-reveal) var(--ease) both; }
+::view-transition-group(pfas-page) { animation: none; }
+::view-transition-old(pfas-page) { animation: none; opacity: 0; }
+::view-transition-new(pfas-page) { animation: pfas-card-in var(--t-reveal) var(--ease) both; }
+@keyframes pfas-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes pfas-toast-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px); } }
+.pfas-toast.is-arriving { animation: pfas-toast-in var(--t-reveal) var(--ease); }
+.pfas-toast.is-leaving { animation: pfas-toast-out var(--t-quick) var(--ease) forwards; }
+:is(.pfas-banner, .alert, .portalMessage).is-arriving { animation: pfas-card-in var(--t-reveal) var(--ease); }
+.pfas-revealed { animation: pfas-card-in var(--t-reveal) var(--ease); }
+.pfas-ghost { animation: pfas-card-out var(--t-quick) var(--ease) forwards; }
+@keyframes pfas-pop { from { transform: scale(.88); } to { transform: none; } }
+.pfas-pop { animation: pfas-pop var(--t-fast) var(--ease-give); }
+#pfas-topbar [data-pfas-drop] + .dropdown-menu.show { animation: pfas-menu-in var(--t-quick) var(--ease); }
+#pfas-topbar [data-pfas-drop] + .dropdown-menu.is-leaving { animation: pfas-menu-out var(--t-quick) var(--ease) forwards; }
+.pfas-search-results:not([hidden]) { animation: pfas-menu-in var(--t-quick) var(--ease); }
+.pfas-search-results.is-leaving { animation: pfas-menu-out var(--t-quick) var(--ease) forwards; }
+.pfas-hint-in { animation: pfas-fade-in var(--t-fast) var(--ease); }
+@keyframes pfas-ring { from { opacity: 0; } to { opacity: 1; } }
+.pfas-ring { animation: pfas-ring var(--t-reveal) var(--ease) 2 alternate; }
+@keyframes pfas-row-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes pfas-body-in { from { opacity: .4; } to { opacity: 1; } }
+table.contentstable tr.is-filling { animation: pfas-row-in var(--t-reveal) var(--ease) both; animation-delay: calc(var(--pfas-i, 0) * var(--t-step)); }
+table.contentstable tbody.is-refreshing { animation: pfas-body-in var(--t-fast) var(--ease); }
+.pfas-content-area details:not(.pfas-sec):not(.row-more):not(.pick-list)::details-content { transition: height var(--t-reveal) var(--ease), opacity var(--t-reveal) var(--ease),
+    content-visibility var(--t-reveal) allow-discrete; }
+@media (prefers-reduced-motion: reduce) { .pfas-content-area details:not(.pfas-sec):not(.row-more):not(.pick-list)::details-content { transition: none; } }
+.pfas-sheet tr.is-arriving { animation: pfas-fade-in var(--t-fast) var(--ease); }
+@keyframes pfas-progress-turn { to { transform: rotate(360deg); } }
+.pfas-progress-ring { animation: pfas-progress-turn var(--t-turn) linear infinite; }
+@media (prefers-reduced-motion: reduce) { .pfas-progress-ring { animation: none; } }
+
+/* the Integration Guide's current box steps in; a deep link's target pulses
+   its ring three times, still under reduced motion */
+.pfas-flow-box.is-current { animation: pfas-flow-in var(--t-reveal) var(--ease); }
+@keyframes pfas-flow-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pfas-flow-box.is-current { animation: none; } }
+.is-deep-target { animation: pfas-deep-in calc(var(--t-reveal) * 2) var(--ease) 3 alternate both; }
+@keyframes pfas-deep-in { from { outline-color: transparent; } to { outline-color: var(--accent); } }
+@media (prefers-reduced-motion: reduce) { .is-deep-target { animation: none; } }
+
+/* ── from pfas-core-overlay.css ── */
+body:not(.pfas-app) #sidebar.pfas-nav { transition: none; }
+
+/* ── from pfas-shell.css ── */
+summary::before { transition: transform var(--t-fast) var(--ease); }
+@media (hover: hover) { tr .row-plus { transition: opacity var(--t-quick); } }
+.pfas-ws-card { transition: transform var(--t-fast) var(--ease); }
+.pfas-ws-card:active { transition-duration: var(--t-quick); }
+
+/* ── from pfas-sidebar.css ── */
+.pfas-rail-btn { transition: background var(--t-fast), color var(--t-fast); }
+.pfas-navtile { transition: background var(--t-fast), color var(--t-fast); }
+@keyframes pfas-panel-in { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+@keyframes pfas-panel-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(-12px); } }
+@keyframes pfas-sheet-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes pfas-sheet-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(16px); } }
+@keyframes pfas-scrim-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pfas-scrim-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes pfas-tiles-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+#sidebar.pfas-nav .pfas-panel.is-arriving { animation: pfas-panel-in var(--t-reveal) var(--ease); }
+#sidebar.pfas-nav.is-open .pfas-panel { animation: pfas-panel-in var(--t-reveal) var(--ease); }
+#sidebar.pfas-nav.is-closing .pfas-panel { animation: pfas-panel-out var(--t-quick) var(--ease) forwards; }
+.pfas-panel-section.is-arriving, .pfas-navtile.is-arriving { animation: pfas-tiles-in var(--t-fast) var(--ease); }
+@media (max-width: 768px) { #sidebar.pfas-nav .pfas-panel.is-arriving, #sidebar.pfas-nav.is-open .pfas-panel { animation-name: pfas-sheet-in; } #sidebar.pfas-nav.is-closing .pfas-panel { animation-name: pfas-sheet-out; } #sidebar.pfas-nav.is-open .pfas-nav-scrim { animation: pfas-scrim-in var(--t-fast) var(--ease); } #sidebar.pfas-nav.is-closing .pfas-nav-scrim { animation: pfas-scrim-out var(--t-quick) var(--ease) forwards; } }
+.pfas-nav-mark { transition: transform var(--t-pill) var(--ease-give); }
+@media (max-width: 768px) { .pfas-rail > .pfas-nav-mark { transition-timing-function: var(--ease); } }
+
+/* ── from pfas-tracker.css ── */
+@media (prefers-reduced-motion: reduce) { .stage-animation * { animation: none !important; } }
+
+/* ── from pfas-sampling.css ── */
+@media (prefers-reduced-motion: reduce) { .smp * { transition: none !important; animation: none !important; } }
+
+/* ── from extraction-stage.css ── */
+.progress-fill { transition: width var(--t-reveal) var(--ease); }
+
+/* ── from deviations.pt (the risk matrix) ── */
+.rm-cell { transition: outline var(--t-quick); }
+
+/* ── from raw_data.css ── */
+.raw-score-more svg { transition: transform var(--t-quick) var(--ease); }
+
+/* ── from the client tracker's stage pictures (tracker.py): each figure
+   moves once and rests; none moves under reduced motion (above) ── */
+/* stage 1 */
+.pfas-stage-1 .sci{animation:pfas-stage1-bob calc(var(--t-reveal) * 7) ease-in-out 1;}
+.pfas-stage-1 .box{animation:pfas-stage1-slide calc(var(--t-reveal) * 7) ease-in-out 1;}
+@keyframes pfas-stage1-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes pfas-stage1-slide{0%,100%{transform:translateX(0)}50%{transform:translateX(4px)}}
+/* stage 2 */
+.pfas-stage-2 .sci{animation:pfas-stage2-bob calc(var(--t-reveal) * 6) ease-in-out 1;}
+.pfas-stage-2 .flask{animation:pfas-stage2-swirl calc(var(--t-reveal) * 10) ease-in-out 1;}
+.pfas-stage-2 .bub{animation:pfas-stage2-bubble calc(var(--t-reveal) * 8) ease-in-out 1;}
+@keyframes pfas-stage2-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes pfas-stage2-swirl{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
+@keyframes pfas-stage2-bubble{0%,100%{opacity:1;transform:translateY(0)}50%{opacity:0.4;transform:translateY(-4px)}}
+/* stage 3 */
+.pfas-stage-3 .sci{animation:pfas-stage3-bob calc(var(--t-reveal) * 8) ease-in-out 1;}
+.pfas-stage-3 .screen{animation:pfas-stage3-blink calc(var(--t-reveal) * 9) step-start 1;}
+.pfas-stage-3 .led{animation:pfas-stage3-blink calc(var(--t-reveal) * 4.5) step-start 1;}
+@keyframes pfas-stage3-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes pfas-stage3-blink{0%,60%{opacity:1}61%,100%{opacity:0.3}}
+/* stage 4 */
+.pfas-stage-4 .sci{animation:pfas-stage4-lean calc(var(--t-reveal) * 10) ease-in-out 1;}
+.pfas-stage-4 .cursor{animation:pfas-stage4-blink calc(var(--t-reveal) * 5) step-start 1;}
+@keyframes pfas-stage4-lean{0%,100%{transform:translateX(0)}50%{transform:translateX(3px)}}
+@keyframes pfas-stage4-blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+/* stage 5 */
+.pfas-stage-5 .sci{animation:pfas-stage5-jump calc(var(--t-reveal) * 7) ease-in-out 1;}
+.pfas-stage-5 .doc{animation:pfas-stage5-wave calc(var(--t-reveal) * 7) ease-in-out 1;}
+.pfas-stage-5 .star{animation:pfas-stage5-twinkle calc(var(--t-reveal) * 5) ease-in-out 1;}
+.pfas-stage-5 .star2{animation:pfas-stage5-twinkle calc(var(--t-reveal) * 5) ease-in-out 1;animation-delay:calc(var(--t-reveal) * 1.5);}
+.pfas-stage-5 .star3{animation:pfas-stage5-twinkle calc(var(--t-reveal) * 5) ease-in-out 1;animation-delay:calc(var(--t-reveal) * 3);}
+@keyframes pfas-stage5-jump{0%,100%{transform:translateY(0)}40%{transform:translateY(-10px)}60%{transform:translateY(-10px)}}
+@keyframes pfas-stage5-wave{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
+@keyframes pfas-stage5-twinkle{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.2;transform:scale(0.5)}}
+
+/* ── Loading cues: one set for every wait (motion/motion.js) ─────────────
+   The line under the top bar, the press being answered, the note, the old
+   page faded back and the busy cursor. */
+/* the slow-page line: under the top bar, at once on the press, stepped on
+   by transform while the next page has not come */
+.pfas-progress { --progress-h: 2px; position: fixed; top: var(--pfas-header-h, 52px); left: 0; right: 0; z-index: 1060; height: var(--progress-h);
+  background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); opacity: 0; pointer-events: none;
+  transition: transform var(--t-reveal) var(--ease); }
+.pfas-progress.is-on { opacity: 1; }
+/* wider than the phone the bar floats: the line runs inside it along its
+   bottom edge, clear of its rounded corners, never across the gutters */
+@media not all and (max-width: 768px) {
+  .pfas-progress {
+    top: calc(var(--glass-gap) + var(--pfas-header-h) - var(--progress-h));
+    left: calc(var(--glass-gap) + var(--glass-radius));
+    right: calc(var(--glass-gap) + var(--glass-radius));
+  }
+}
+@media print { .pfas-progress { display: none; } }
+/* the press being answered: the link or button pressed breathes, opacity
+   only, until the next page takes over; with reduced motion it stands dimmed */
+@keyframes pfas-going { from { opacity: 1; } to { opacity: .55; } }
+.pfas-going { cursor: progress; animation: pfas-going var(--t-turn) var(--ease) infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .pfas-going { animation: none; opacity: .7; } }
+/* a slow page: after 1 s a note under the bar says so, and the page still
+   shown fades back, opacity only */
+.pfas-loading { position: fixed; z-index: 1060; left: 50%; top: calc(var(--pfas-header-h, 52px) + var(--sp-2));
+  transform: translate(-50%, -4px); max-width: calc(100vw - 2 * var(--sp-3)); padding: 6px 14px;
+  border-radius: var(--radius-pill); background: var(--frame); color: var(--on-frame);
+  font-size: var(--fs-sm); font-weight: var(--fw-strong); box-shadow: var(--shadow-pill); text-align: center;
+  opacity: 0; pointer-events: none; transition: opacity var(--t-reveal) var(--ease), transform var(--t-reveal) var(--ease); }
+.pfas-loading.is-on { opacity: 1; transform: translate(-50%, 0); }
+html.pfas-waiting :is(#pfas-content-area, #content) { opacity: .55; transition: opacity var(--t-reveal) var(--ease); }
+@media print { .pfas-loading { display: none; } }
+/* the busy cursor from the press on, over the whole page */
+html.pfas-waiting-now, html.pfas-waiting-now * { cursor: progress !important; }
+/* core's lists draw their own wait: four coloured dots (the loading list)
+   and a ring beside a row being changed. Both take this set's look: a
+   short bar that sweeps along a track, on the motion tokens; it stands
+   still, half drawn, with reduced motion */
+@keyframes pfas-wait-sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.loader:has(.dot) { position: relative; width: 120px; height: 3px; margin: 16px auto; overflow: hidden;
+  border-radius: var(--radius-pill); background: var(--line); }
+.loader:has(.dot) .dot { display: none; }
+.loader:has(.dot)::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40%;
+  border-radius: inherit; background: var(--accent); animation: pfas-wait-sweep var(--t-turn) var(--ease) infinite; }
+.spinner-border { display: inline-block; width: 1.2em; height: 3px; border: 0; border-radius: var(--radius-pill); vertical-align: middle;
+  background: var(--accent); animation: pfas-going var(--t-turn) var(--ease) infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .loader:has(.dot)::after { animation: none; transform: translateX(75%); } .spinner-border { animation: none; opacity: .7; } }

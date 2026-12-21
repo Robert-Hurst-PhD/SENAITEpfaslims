@@ -22,8 +22,10 @@
   <link rel="stylesheet" tal:attributes="href string:${purl}/++resource++senaite.pfas/pfas-shell.css?v=${view/asset_version}" />
   <link rel="stylesheet" tal:attributes="href string:${purl}/++resource++senaite.pfas/vendor/leaflet-1.9.4.css" />
   <link rel="stylesheet" tal:attributes="href string:${purl}/++resource++senaite.pfas/pfas-sampling.css?v=${view/asset_version}" />
+  <link rel="stylesheet" tal:attributes="href string:${purl}/++resource++senaite.pfas/motion/motion.css?v=${view/asset_version}" />
   <script type="application/json" id="pfas-type-icons" tal:content="structure context/@@pfas-type-icons/spec"></script>
   <script type="application/json" id="pfas-icons" tal:content="structure context/@@pfas-icons/spec"></script>
+  <script tal:attributes="src string:${purl}/++resource++senaite.pfas/motion/motion.js?v=${view/asset_version}"></script>
   <script tal:attributes="src string:${purl}/++resource++senaite.pfas/pfas-components.js?v=${view/asset_version}"></script>
   <!-- the map: Leaflet and the Turf modules, the add-on's own copies; no tile from any host -->
   <script tal:attributes="src string:${purl}/++resource++senaite.pfas/vendor/leaflet-1.9.4.js"></script>

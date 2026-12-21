@@ -46,7 +46,6 @@
                    image-rendering: pixelated; image-rendering: crisp-edges; }
 .stage-animation svg { width: 90px; height: 90px; }
 /* the stage art loops for ever; with reduced motion it holds still */
-@media (prefers-reduced-motion: reduce) { .stage-animation * { animation: none !important; } }
 
 .stage-hero-text h3 { font-size: var(--fs-xl); font-weight: 800; }
 .stage-1 .stage-hero-text h3 { color: var(--s-primary-dk); }
@@ -84,7 +83,6 @@
 .info-row .est-badge { background: var(--s-success-lt); color: var(--s-success-text); font-weight: 700;
                        padding: 3px 10px; border-radius: 10px; font-size: var(--fs-sm); }
 .info-row .est-na { color: var(--s-secondary); font-style: italic; font-size: var(--fs-sm); }
-
 
 /* ── The standalone page: no rail, panel, top bar or breadcrumb ────────── */
 body.pfas-tracker { font-family: var(--font-sans); font-size: var(--fs-base);

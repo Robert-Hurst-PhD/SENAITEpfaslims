@@ -303,7 +303,6 @@ body:not(.pfas-app) ol.breadcrumb > .breadcrumb-item.active > a.text-secondary {
 #pfas-topbar a:focus-visible, #pfas-topbar button:focus-visible, #pfas-topbar input:focus-visible {
   outline: 2px solid var(--s-dark) !important; outline-offset: 1px; }
 
-
 /* the theme switch in the user menu (pfas-components.js [data-theme-switch]) */
 .pfas-topbar .dropdown-item.pfas-theme-switch { cursor: pointer; font-weight: var(--fw-body); }
 .pfas-topbar .dropdown-menu { color: var(--text); border-color: var(--line); }
@@ -317,22 +316,6 @@ body:not(.pfas-app) ol.breadcrumb > .breadcrumb-item.active > a.text-secondary {
 .pfas-topbar .dropdown-item:hover { background: var(--surface-2); color: var(--text); }
 .pfas-topbar .dropdown-header { color: var(--text-muted-glass); }
 
-/* the slow-page line (pfas-topbar.js): under the top bar, stepped on by
-   transform when the next page has not painted 300 ms after the click */
-.pfas-progress { --progress-h: 2px; position: fixed; top: var(--pfas-header-h, 52px); left: 0; right: 0; z-index: 1060; height: var(--progress-h);
-  background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); opacity: 0; pointer-events: none;
-  transition: transform var(--t-reveal) var(--ease); }
-.pfas-progress.is-on { opacity: 1; }
-/* wider than the phone the bar floats: the line runs inside it along its
-   bottom edge, clear of its rounded corners, never across the gutters */
-@media not all and (max-width: 768px) {
-  .pfas-progress {
-    top: calc(var(--glass-gap) + var(--pfas-header-h) - var(--progress-h));
-    left: calc(var(--glass-gap) + var(--glass-radius));
-    right: calc(var(--glass-gap) + var(--glass-radius));
-  }
-}
-@media print { .pfas-progress { display: none; } }
 /* the bar's icons (icons.py) on the frame: its own colour, a 20 px picture */
 .pfas-topbar .nav-link svg.pfas-icon { color: inherit; display: block; }
 .pfas-topbar .dropdown-item svg.pfas-icon { color: var(--s-secondary); margin-right: var(--sp-1); }

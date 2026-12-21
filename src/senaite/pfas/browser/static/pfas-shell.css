@@ -258,7 +258,7 @@
     /* the disclosure chevron, drawn by two borders (never a text character) */
     summary::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 4px 1px 0;
                       border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
-                      transform: rotate(-45deg); transition: transform var(--t-fast) var(--ease); color: var(--s-secondary); }
+                      transform: rotate(-45deg); color: var(--s-secondary); }
     details[open] summary::before { transform: rotate(45deg); }
     .section-body, .pfas-card-body { padding: 16px; }
 
@@ -403,7 +403,7 @@
                                     border-top: 1px solid var(--line); }
     .row-more-menu .mp-issue-label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
     @media (hover: hover) {
-      tr .row-plus { opacity: 0; transition: opacity var(--t-quick); }
+      tr .row-plus { opacity: 0; }
       tr:hover .row-plus, tr:focus-within .row-plus, details.row-more[open] > .row-plus { opacity: 1; }
     }
     .pfas-attn { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 6px;
@@ -543,11 +543,10 @@
       gap: 6px;
       text-decoration: none;
       color: var(--s-body);
-      box-shadow: 0 1px 3px rgba(0,0,0,.06);
-      transition: transform var(--t-fast) var(--ease);   /* it lifts; its shadow and border change at once */
+      box-shadow: 0 1px 3px rgba(0,0,0,.06);   /* it lifts; its shadow and border change at once */
     }
     @media (hover: hover) { .pfas-ws-card:hover { transform: translateY(-2px); } }
-    .pfas-ws-card:active { transform: translateY(-1px); transition-duration: var(--t-quick); }
+    .pfas-ws-card:active { transform: translateY(-1px); }
     .pfas-ws-card:hover {
       box-shadow: 0 4px 12px rgba(0,0,0,.12);
       border-color: var(--s-primary);
@@ -581,6 +580,8 @@
     .btn:hover, .btn-sm:hover { background: var(--s-light); color: var(--s-body);
                                 text-decoration: none; }
     .btn:disabled, .btn-sm:disabled, .btn-save:disabled { opacity: .55; cursor: not-allowed; }
+    /* a button a script hides is gone: its own display never keeps it */
+    :is(.btn, .btn-sm, .btn-lg, .btn-save, .btn-primary, .btn-secondary, .btn-danger, .btn-warn, .btn-success)[hidden] { display: none; }
     .btn-sm { height: var(--ctl-h-sm); padding: 0 10px; font-size: var(--fs-sm); }
     /* Links are buttons, never underlined text: a page link
        is an <a class="btn-sm btn-secondary"> beside the text it acts on. */

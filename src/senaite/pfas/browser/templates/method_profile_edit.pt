@@ -668,7 +668,7 @@
         // drag reorder: SortableJS (mouse and touch); read-only templates stay put
         Sortable.create(list, {
           draggable: ".pfas-seqrow", handle: ".grip",
-          animation: 150, ghostClass: "dragging",
+          animation: (window.PFAS && window.PFAS.motionMs ? window.PFAS.motionMs("--t-fast") : 150), ghostClass: "dragging",
           disabled: !!list.closest(".is-readonly"),
           onEnd: function () { renumber(); edited(); }
         });

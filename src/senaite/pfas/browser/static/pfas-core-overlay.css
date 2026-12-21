@@ -88,7 +88,7 @@ body:not(.pfas-app) .progress { background-color: var(--surface-2); }
    block display on "#sidebar ul li a", a hover colour) outrank the
    navigation tiles' classes, and core's "transition: all" would animate the
    fold and the opening. The frame, the tiles' own values and no motion. */
-body:not(.pfas-app) #sidebar.pfas-nav { background: var(--frame) !important; transition: none; }
+body:not(.pfas-app) #sidebar.pfas-nav { background: var(--frame) !important; }
 /* wider than the phone the rail and the panel float as glass: the nav paints no ground */
 @media not all and (max-width: 768px) {
   body:not(.pfas-app) #sidebar.pfas-nav { background: transparent !important; }
@@ -409,7 +409,6 @@ body:not(.pfas-app) ol.breadcrumb {
   margin: var(--sp-3) 0 var(--sp-3);   /* the PFAS sub-bar's line (y = 73) */
   font-family: var(--font-subtitle);
 }
-
 
 /* ── One typeface on core pages too (pfas-tokens.css --font-sans): Samples,
    Batches, Worksheets and Setup used Bootstrap's system stack, so text changed

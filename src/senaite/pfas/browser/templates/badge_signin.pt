@@ -11,6 +11,8 @@
   <link rel="apple-touch-icon" tal:attributes="href string:${view/portal_url}/++resource++senaite.pfas/favicon-180.png" />
   <link rel="stylesheet" tal:attributes="href string:${view/portal_url}/++resource++senaite.pfas/pfas-tokens.css?v=${context/@@pfas-macros/asset_version}" />
   <link rel="stylesheet" tal:attributes="href string:${view/portal_url}/++resource++senaite.pfas/badge.css?v=${context/@@pfas-macros/asset_version}" />
+  <link rel="stylesheet" tal:attributes="href string:${view/portal_url}/++resource++senaite.pfas/motion/motion.css?v=${context/@@pfas-macros/asset_version}" />
+  <script tal:attributes="src string:${view/portal_url}/++resource++senaite.pfas/motion/motion.js?v=${context/@@pfas-macros/asset_version}"></script>
 </head>
 <body class="badge-page">
   <main class="badge-card">

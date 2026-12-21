@@ -29,7 +29,7 @@
     return [base + "/@@pfas-sampling", base + "/@@pfas-sampling-manifest",
             res + "favicon.ico", res + "favicon-180.png",
             res + "pfas-tokens.css?v=" + v, res + "pfas-components.css?v=" + v, res + "pfas-shell.css?v=" + v,
-            res + "vendor/leaflet-1.9.4.css", res + "pfas-sampling.css?v=" + v, res + "pfas-components.js?v=" + v,
+            res + "vendor/leaflet-1.9.4.css", res + "pfas-sampling.css?v=" + v, res + "motion/motion.css?v=" + v, res + "motion/motion.js?v=" + v, res + "pfas-components.js?v=" + v,
             res + "vendor/leaflet-1.9.4.js", res + "vendor/turf-modules-7.4.0.min.js", res + "pfas-field-geo.js?v=" + v,
             res + "pfas-sampling.js?v=" + v, res + "pfas-sampling-map.js?v=" + v];
   }

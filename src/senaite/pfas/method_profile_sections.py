@@ -1851,8 +1851,8 @@ def _pct_only_for_lab_blanks(row, values):
     """A "% of sample" limit only on a method or reagent blank: a solvent,
     matrix, field or trip blank is judged on its own limit alone."""
     if values.get(u"f__max_pct_of_sample") is not None and row["key"][0] not in SAMPLE_PCT_TYPES:
-        return u"%s: a %% of sample limit applies only to a method blank or a laboratory " \
-               u"reagent blank." % row.get("label")
+        return u"A share of sample result limit applies only to a method blank or a laboratory " \
+               u"reagent blank, not to the %s." % row.get("label")
     return None
 
 
@@ -1860,7 +1860,7 @@ BLANK_LIMITS = cf.Table(
     id=u"blk", title=u"Blank limits", base=("qc_acceptance",),
     columns=[cf.Field("max_conc_x_rl", u"x RL", greater_than=0, decimals=3),
              cf.Field("fails_at_limit", u"Fails at the limit", kind=cf.BOOL),
-             cf.Field("max_pct_of_sample", u"% of sample", unit=u"%", greater_than=0, decimals=1,
+             cf.Field("max_pct_of_sample", u"Share of sample result", unit=u"%", greater_than=0, decimals=1,
                       help=u"A method or reagent blank fails above this % of the batch's detected "
                            u"sample results (blank: not judged this way)"),
              cf.Field("sample_basis", u"Compared with", kind=cf.CHOICE, choices=SAMPLE_BASIS_CHOICES,

@@ -67,7 +67,7 @@
     .risk-matrix .rm-axis { background:var(--s-light); font-size:var(--fs-xs); font-weight:var(--fw-heading);
                              color:var(--s-secondary); cursor:default; }
     .rm-sub { font-weight:var(--fw-body); font-size:var(--fs-xs); }
-    .rm-cell { font-weight:var(--fw-heading); transition:outline .1s; }
+    .rm-cell { font-weight:var(--fw-heading); }
     .rm-cell.clickable { cursor:pointer; }
     .rm-cell.clickable:hover { outline:3px solid var(--text); outline-offset:-2px; }
     .rm-cell.rm-selected { outline:3px solid var(--text); outline-offset:-2px; }

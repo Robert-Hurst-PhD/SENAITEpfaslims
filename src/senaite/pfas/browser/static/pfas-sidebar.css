@@ -56,7 +56,6 @@
   white-space: normal;   /* a two-word label takes two lines */
   text-align: center;
   cursor: pointer;
-  transition: background var(--t-fast), color var(--t-fast);
 }
 .pfas-rail-btn svg {
   flex: none;
@@ -148,7 +147,6 @@
   white-space: normal;
   overflow-wrap: break-word;
   hyphens: auto;
-  transition: background var(--t-fast), color var(--t-fast);
 }
 .pfas-navtile svg {
   flex: none;
@@ -415,22 +413,14 @@ html:not(.pfas-panel-folded) #sidebar.pfas-nav.is-closing .pfas-panel { box-shad
    page's row, with a slight give. Only transform and opacity move; reduced motion zeroes the
    tokens, so all of it is at once. Nothing here transforms the nav itself:
    the phone's sheet and backdrop are fixed to the window. */
-@keyframes pfas-panel-in { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
-@keyframes pfas-panel-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(-12px); } }
-@keyframes pfas-sheet-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
-@keyframes pfas-sheet-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(16px); } }
-@keyframes pfas-scrim-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes pfas-scrim-out { from { opacity: 1; } to { opacity: 0; } }
-@keyframes pfas-tiles-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-#sidebar.pfas-nav .pfas-panel.is-arriving { animation: pfas-panel-in var(--t-reveal) var(--ease); }
-#sidebar.pfas-nav.is-open .pfas-panel { animation: pfas-panel-in var(--t-reveal) var(--ease); }
-#sidebar.pfas-nav.is-closing .pfas-panel { animation: pfas-panel-out var(--t-quick) var(--ease) forwards; pointer-events: none; }
-.pfas-panel-section.is-arriving, .pfas-navtile.is-arriving { animation: pfas-tiles-in var(--t-fast) var(--ease); }
+
+#sidebar.pfas-nav.is-closing .pfas-panel { pointer-events: none; }
+
 @media (max-width: 768px) {
-  #sidebar.pfas-nav .pfas-panel.is-arriving, #sidebar.pfas-nav.is-open .pfas-panel { animation-name: pfas-sheet-in; }
-  #sidebar.pfas-nav.is-closing .pfas-panel { animation-name: pfas-sheet-out; }
-  #sidebar.pfas-nav.is-open .pfas-nav-scrim { animation: pfas-scrim-in var(--t-fast) var(--ease); }
-  #sidebar.pfas-nav.is-closing .pfas-nav-scrim { animation: pfas-scrim-out var(--t-quick) var(--ease) forwards; pointer-events: none; }
+  
+  
+  
+  #sidebar.pfas-nav.is-closing .pfas-nav-scrim { pointer-events: none; }
 }
 .pfas-rail { position: relative; }
 .pfas-rail-btn { position: relative; z-index: 1; }
@@ -441,7 +431,6 @@ html:not(.pfas-panel-folded) #sidebar.pfas-nav.is-closing .pfas-panel { box-shad
   position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none;
   border-radius: var(--radius-card);
   background: var(--glass-mark); box-shadow: var(--glass-mark-edge);
-  transition: transform var(--t-pill) var(--ease-give);
 }
 .pfas-panel-section > .pfas-nav-mark { box-shadow: var(--glass-mark-edge), inset 3px 0 0 var(--accent-on-glass); }
 .pfas-nav-mark[hidden] { display: none; }
@@ -466,7 +455,6 @@ html:not(.pfas-panel-folded) #sidebar.pfas-nav.is-closing .pfas-panel { box-shad
     background: color-mix(in srgb, var(--on-frame) 16%, transparent);
     box-shadow: none;
     border-radius: 0;
-    transition-timing-function: var(--ease);
   }
 }
 

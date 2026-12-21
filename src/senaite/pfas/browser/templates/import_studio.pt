@@ -131,7 +131,7 @@
       }
     });
     if (window.Sortable) {
-      Sortable.create(tbody, {handle: '.grip', draggable: 'tr.inj-row', animation: 150,
+      Sortable.create(tbody, {handle: '.grip', draggable: 'tr.inj-row', animation: (window.PFAS && window.PFAS.motionMs ? window.PFAS.motionMs('--t-fast') : 150),
                               onEnd: function () { injRenumber(tbody); }});
     }
     form.addEventListener('submit', function () {

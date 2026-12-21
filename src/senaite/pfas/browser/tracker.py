@@ -80,19 +80,14 @@ def _record_failure(who, now):
 # ── Stage SVG animations (16-bit pixel-art style) ────────────────────────────
 # Each is a standalone SVG embedded directly in the tracker page. Each
 # animation plays once and the figure rests (a loop that never ends is
-# motion a client cannot stop); with reduced motion asked for, none plays
-# (static/pfas-tracker.css).
+# motion a client cannot stop); with reduced motion asked for, none plays.
+# How each figure moves is drawn in static/motion/motion.css (.pfas-stage-N),
+# with every other movement of the add-on.
 # Characters and props use blocky shapes with a limited palette to evoke
-# a 16-bit look.  CSS keyframe animations run entirely in the browser.
+# a 16-bit look.
 
 _SVG_STAGE1 = u"""\
-<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-<style>
-.sci{animation:bob 1.4s ease-in-out 1;}
-.box{animation:slide 1.4s ease-in-out 1;}
-@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
-@keyframes slide{0%,100%{transform:translateX(0)}50%{transform:translateX(4px)}}
-</style>
+<svg class="pfas-stage-art pfas-stage-1" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 <rect width="120" height="120" fill="#b3e5fc"/>
 <rect y="100" width="120" height="20" fill="#81d4fa"/>
 <g class="sci">
@@ -123,15 +118,7 @@ _SVG_STAGE1 = u"""\
 </svg>"""
 
 _SVG_STAGE2 = u"""\
-<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-<style>
-.sci{animation:bob 1.2s ease-in-out 1;}
-.flask{animation:swirl 2s ease-in-out 1;}
-.bub{animation:bubble 1.6s ease-in-out 1;}
-@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
-@keyframes swirl{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
-@keyframes bubble{0%,100%{opacity:1;transform:translateY(0)}50%{opacity:0.4;transform:translateY(-4px)}}
-</style>
+<svg class="pfas-stage-art pfas-stage-2" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 <rect width="120" height="120" fill="#fff3e0"/>
 <rect y="100" width="120" height="20" fill="#ffcc80"/>
 <rect x="14" y="86" width="30" height="14" rx="2" fill="#90a4ae"/>
@@ -166,14 +153,7 @@ _SVG_STAGE2 = u"""\
 </svg>"""
 
 _SVG_STAGE3 = u"""\
-<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-<style>
-.sci{animation:bob 1.6s ease-in-out 1;}
-.screen{animation:blink 1.8s step-start 1;}
-.led{animation:blink 0.9s step-start 1;}
-@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
-@keyframes blink{0%,60%{opacity:1}61%,100%{opacity:0.3}}
-</style>
+<svg class="pfas-stage-art pfas-stage-3" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 <rect width="120" height="120" fill="#fce4ec"/>
 <rect y="100" width="120" height="20" fill="#f48fb1"/>
 <rect x="8" y="46" width="36" height="58" rx="3" fill="#546e7a"/>
@@ -216,13 +196,7 @@ _SVG_STAGE3 = u"""\
 </svg>"""
 
 _SVG_STAGE4 = u"""\
-<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-<style>
-.sci{animation:lean 2s ease-in-out 1;}
-.cursor{animation:blink 1s step-start 1;}
-@keyframes lean{0%,100%{transform:translateX(0)}50%{transform:translateX(3px)}}
-@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
-</style>
+<svg class="pfas-stage-art pfas-stage-4" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 <rect width="120" height="120" fill="#f3e5f5"/>
 <rect y="100" width="120" height="20" fill="#ce93d8"/>
 <rect x="10" y="70" width="50" height="34" rx="2" fill="#37474f"/>
@@ -256,17 +230,7 @@ _SVG_STAGE4 = u"""\
 </svg>"""
 
 _SVG_STAGE5 = u"""\
-<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-<style>
-.sci{animation:jump 1.4s ease-in-out 1;}
-.doc{animation:wave 1.4s ease-in-out 1;}
-.star{animation:twinkle 1s ease-in-out 1;}
-.star2{animation:twinkle 1s ease-in-out 1;animation-delay:0.3s;}
-.star3{animation:twinkle 1s ease-in-out 1;animation-delay:0.6s;}
-@keyframes jump{0%,100%{transform:translateY(0)}40%{transform:translateY(-10px)}60%{transform:translateY(-10px)}}
-@keyframes wave{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
-@keyframes twinkle{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.2;transform:scale(0.5)}}
-</style>
+<svg class="pfas-stage-art pfas-stage-5" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 <rect width="120" height="120" fill="#e8f5e9"/>
 <rect y="100" width="120" height="20" fill="#a5d6a7"/>
 <g class="sci" style="transform-origin:60px 70px">

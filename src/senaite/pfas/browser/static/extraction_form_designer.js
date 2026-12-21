@@ -1205,25 +1205,25 @@
     }
     var list = $("#ef-stage-list", this.root);
     if (list) {
-      S.create(list, { handle: ".grip", animation: 120, onEnd: function (e) {
+      S.create(list, { handle: ".grip", animation: (window.PFAS && window.PFAS.motionMs ? window.PFAS.motionMs("--t-fast") : 150), onEnd: function (e) {
         var id = m.def.stages[e.oldIndex] && m.def.stages[e.oldIndex].id;
         if (id) { m.selectStage(id); steps({ kind: "stage", stage: id }, e.oldIndex, e.newIndex); }
       } });
     }
     var body = $(".eg-stage-body", this.canvas());
     if (body) {
-      S.create(body, { handle: ".grip", draggable: "[data-element], [data-block]", animation: 120, onEnd: function (e) {
+      S.create(body, { handle: ".grip", draggable: "[data-element], [data-block]", animation: (window.PFAS && window.PFAS.motionMs ? window.PFAS.motionMs("--t-fast") : 150), onEnd: function (e) {
         var el = body.children[e.newIndex], sel = el && selectionAt(el);
         if (sel) { steps(sel, e.oldIndex, e.newIndex); }
       } });
       $$("[data-block] tbody, [data-block] .eg-items", body).forEach(function (box) {
-        S.create(box, { handle: ".grip", animation: 120, onEnd: function (e) {
+        S.create(box, { handle: ".grip", animation: (window.PFAS && window.PFAS.motionMs ? window.PFAS.motionMs("--t-fast") : 150), onEnd: function (e) {
           var item = box.children[e.newIndex], sel = item && selectionAt(item);
           if (sel) { steps(sel, e.oldIndex, e.newIndex); }
         } });
       });
       $$("table[data-form-layout] thead tr", body).forEach(function (row) {
-        S.create(row, { handle: ".grip", draggable: "th[data-col]", animation: 120, onEnd: function (e) {
+        S.create(row, { handle: ".grip", draggable: "th[data-col]", animation: (window.PFAS && window.PFAS.motionMs ? window.PFAS.motionMs("--t-fast") : 150), onEnd: function (e) {
           var th = row.children[e.newIndex];
           if (th && th.getAttribute("data-col")) { steps({ kind: "column", col: th.getAttribute("data-col") }, e.oldIndex - 1, e.newIndex - 1); }
         } });

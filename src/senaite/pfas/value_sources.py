@@ -71,8 +71,24 @@ SOURCES = [
          "LC/MS/MS, EPA 815-B-19-020",
          "November 2019. 25 PFAS in drinking water. Its values are entered on the method's "
          "pages, each from its section or table."),
+    _doc("AOAC SMPR 2023.003",
+         "AOAC SMPR 2023.003, Standard Method Performance Requirements for PFAS in produce, "
+         "beverages, dairy products, eggs, seafood, meat products and feed",
+         "Final in October 2023. It sets performance requirements for 30 PFAS "
+         "in food and feed. It is not a method."),
 
     # ── sections read and confirmed ────────────────────────────────────────
+    _sec("AOAC SMPR 2023.003", "§6",
+         "Procedural blank levels should be at most 30 % of the levels in the samples of each "
+         "batch. The Blank limits table holds this as the share of sample result, compared with "
+         "the lowest detected sample."),
+    _sec("AOAC SMPR 2023.003", "§4, §8",
+         "A matrix blank is suitable when it holds no more than 30 % of the target LOQ. Where "
+         "background cannot be avoided, the LOQ is 10 times the standard deviation of seven blanks."),
+    _sec("AOAC SMPR 2023.003", "§8 (1)–(3)",
+         "Identification needs the retention time within 1 % of the calibration points' average "
+         "in the same sequence. Every visible qualifier transition needs S/N of at least 3, and "
+         "ion ratios within 30 % relative of the calibration points."),
     _sec(_537, "§8.5", "Samples are extracted within 14 days, and extracts analysed within 28 days "
                        "of extraction."),
     _sec(_537, "§9.3.1", "Laboratory reagent blank: background below one third of the MRL; at or "
